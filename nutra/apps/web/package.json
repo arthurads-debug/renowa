@@ -1,0 +1,32 @@
+{
+  "name": "@nutra/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 5300",
+    "build": "next build",
+    "start": "next start -p 5300",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@nutra/database": "*",
+    "@nutra/domain": "*",
+    "@nutra/shared": "*",
+    "@nutra/validation": "*",
+    "@supabase/ssr": "*",
+    "@supabase/supabase-js": "*",
+    "next": "^15",
+    "react": "^19",
+    "react-dom": "^19",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "*",
+    "@types/react-dom": "*",
+    "autoprefixer": "*",
+    "postcss": "*",
+    "tailwindcss": "^3"
+  }
+}

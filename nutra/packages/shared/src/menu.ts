@@ -1,0 +1,86 @@
+import type { Permission } from './rbac';
+
+/** Estado real de cada módulo. Itens "planned" aparecem desabilitados com a fase. */
+export type ModuleStatus = 'available' | 'planned';
+
+export interface MenuItem {
+  key: string;
+  label: string;
+  href: string;
+  permission: Permission;
+  phase: number;
+  status: ModuleStatus;
+}
+export interface MenuSection { key: string; label: string; items: MenuItem[] }
+
+const i = (key: string, label: string, href: string, permission: Permission, phase: number, status: ModuleStatus = 'planned'): MenuItem =>
+  ({ key, label, href, permission, phase, status });
+
+export const MENU: MenuSection[] = [
+  { key: 'principal', label: 'Principal', items: [
+    i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9),
+    i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9),
+    i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8),
+  ] },
+  { key: 'comercial', label: 'Comercial', items: [
+    i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3),
+    i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4),
+    i('crm', 'CRM e funis', '/crm', 'crm.read', 2),
+    i('clientes', 'Clientes', '/clientes', 'customers.read', 2),
+    i('pedidos', 'Pedidos', '/pedidos', 'orders.read', 2),
+    i('tarefas', 'Tarefas', '/tarefas', 'tasks.read', 8),
+  ] },
+  { key: 'logistica', label: 'Logística', items: [
+    i('rastreamento', 'Rastreamento', '/rastreamento', 'logistics.read', 5),
+    i('produtos', 'Produtos e kits', '/produtos', 'products.read', 2),
+    i('ocorrencias', 'Ocorrências', '/ocorrencias', 'logistics.read', 5),
+    i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5),
+  ] },
+  { key: 'marketing', label: 'Marketing', items: [
+    i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6),
+    i('meta-ads', 'Meta Ads', '/meta-ads', 'marketing.read', 6),
+    i('google-ads', 'Google Ads', '/google-ads', 'marketing.read', 6),
+    i('tracking', 'Tracking', '/tracking', 'tracking.read', 6),
+    i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9),
+  ] },
+  { key: 'financeiro', label: 'Financeiro', items: [
+    i('fin-visao', 'Visão financeira', '/financeiro', 'finance.read', 7),
+    i('receber', 'Contas a receber', '/financeiro/receber', 'finance.read', 7),
+    i('pagamentos', 'Pagamentos', '/financeiro/pagamentos', 'finance.read', 7),
+    i('conciliacao', 'Conciliação', '/financeiro/conciliacao', 'finance.reconcile', 7),
+    i('frustrados', 'Pedidos frustrados', '/financeiro/frustrados', 'finance.read', 7),
+    i('pagar', 'Contas a pagar', '/financeiro/pagar', 'finance.read', 7),
+    i('notas', 'Notas fiscais', '/financeiro/notas', 'invoices.manage', 7),
+    i('dre', 'DRE', '/financeiro/dre', 'finance.read', 7),
+  ] },
+  { key: 'equipe', label: 'Equipe', items: [
+    i('colaboradores', 'Colaboradores', '/equipe', 'team.read', 8),
+    i('desempenho', 'Desempenho', '/equipe/desempenho', 'team.read', 8),
+    i('comissoes', 'Comissões', '/equipe/comissoes', 'commissions.read', 8),
+    i('metas', 'Metas', '/equipe/metas', 'goals.manage', 8),
+    i('premiacoes', 'Premiações', '/equipe/premiacoes', 'goals.manage', 8),
+  ] },
+  { key: 'administracao', label: 'Administração', items: [
+    i('ia', 'IA', '/admin/ia', 'ai.manage', 10),
+    i('integracoes', 'Integrações', '/admin/integracoes', 'integrations.read', 1, 'available'),
+    i('permissoes', 'Permissões', '/admin/permissoes', 'permissions.read', 1, 'available'),
+    i('configuracoes', 'Configurações', '/admin/configuracoes', 'settings.manage', 1, 'available'),
+    i('auditoria', 'Auditoria', '/admin/auditoria', 'audit.read', 1, 'available'),
+    i('monitoramento', 'Monitoramento', '/admin/monitoramento', 'monitoring.read', 1, 'available'),
+  ] },
+];
+
+/** Menu visível para um conjunto de permissões (seções vazias somem). */
+export function buildMenu(perms: ReadonlySet<string>): MenuSection[] {
+  return MENU.map((s) => ({ ...s, items: s.items.filter((it) => perms.has(it.permission)) }))
+    .filter((s) => s.items.length > 0);
+}
+
+/** Encontra o item de menu que protege uma rota (prefixo mais longo). */
+export function routePermission(pathname: string): MenuItem | undefined {
+  let best: MenuItem | undefined;
+  for (const s of MENU) for (const it of s.items) {
+    if ((pathname === it.href || pathname.startsWith(it.href + '/')) && (!best || it.href.length > best.href.length)) best = it;
+  }
+  return best;
+}

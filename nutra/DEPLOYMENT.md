@@ -10,6 +10,7 @@
    `python3 scripts/app-db-role.py gen` gera a senha localmente e imprime só o verificador SCRAM-SHA-256; o `create role nutra_app ... password '<verificador>'` é executado no SQL do projeto;
    `python3 scripts/app-db-role.py test` testa os poolers de São Paulo e grava `DATABASE_URL` em `apps/web/.env.local` (a senha nunca é exibida). Em produção, copie essa `DATABASE_URL` para a Vercel.
    Estado em 2026-12-02: projeto `jxbcnwozlquawgiprsvs` (Nutra, org ads, sa-east-1) com migrations aplicadas e `nutra_app` criado.
+   Auth › URL Configuration (2026-12-02, autorizado): Site URL `https://renowa-theta.vercel.app/nutra`; Redirect URLs `https://renowa-theta.vercel.app/nutra/**` e `http://localhost:5300/nutra/**` (dev).
 
 ## 2. Projeto Vercel separado
 - Projeto `nutra` (`prj_kUqngtMLDTVpwEiqB3gYRCwyKrmO`) ligado a `arthurads-debug/renowa`, Root Directory `nutra/apps/web`, framework Next.js, Node 22, Install Command `cd ../.. && npm ci`, Build Command `next build`, "source files outside root directory" ligado, funções em `gru1`.

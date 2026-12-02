@@ -2,7 +2,7 @@
 
 Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta validar com credenciais reais · ⏳ não iniciado.
 
-## Fase 1 · Fundação — ✅ código e testes / 🟡 sem ambiente real
+## Fase 1 · Fundação — ✅ código, testes e web publicada / 🟡 worker sem host
 | Item | Estado | Evidência |
 |---|---|---|
 | Decisão de arquitetura (projeto Vercel separado, basePath `/nutra`) | ✅ | ARCHITECTURE.md (ADR-001) |
@@ -17,7 +17,8 @@ Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Worker com heartbeat | 🟡 | roda localmente; sem host de produção |
 | Telas: Início, Permissões, Auditoria, Integrações, Configurações, Monitoramento | ✅ local | usadas pelo proprietário com Supabase real; org "Renowa Nutra" criada; 9 registros de auditoria encadeados com ator; 9 eventos no outbox aguardando o worker (sem Redis) |
 | E2E Playwright | ✅ parcial | fluxo "Aguardando credenciais", cabeçalhos, basePath. **Fluxos logados aguardam Supabase.** |
-| Deploy | ⏳ | aguardando autorização e credenciais |
+| Deploy web | ✅ 2026-12-02 (autorizado) | projeto Vercel `nutra` (gru1) atrás do rewrite `renowa-theta.vercel.app/nutra`; redirecionamentos relativos e `allowedOrigins` das Server Actions para funcionar via proxy. Ver DEPLOYMENT.md |
+| Deploy worker + Redis | ⏳ | sem host nem Redis TCP: eventos do outbox ficam pendentes em produção até isso existir |
 
 ## Integrações
 | Provedor | Estado |

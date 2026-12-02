@@ -1,6 +1,6 @@
 # Deploy — Nutra
 
-> **Nada foi publicado.** Todos os passos abaixo exigem autorização explícita do usuário. Um push para `main` publica o **site principal** em produção (não o Nutra, que é ignorado via `.vercelignore`).
+> **Publicado em 2026-12-02** com autorização do usuário. Produção: `https://renowa-theta.vercel.app/nutra` (rewrite do site principal) → projeto Vercel `nutra` (`https://nutra-ashen.vercel.app/nutra`, time ads, região gru1). Um push para `main` publica **os dois** projetos: o site principal (que ignora `nutra/` pelo `.vercelignore` da raiz) e o Nutra (que usa o próprio `apps/web/.vercelignore`, por isso o da raiz não se aplica a ele). O worker **não** está publicado (passo 4).
 
 ## 1. Supabase
 1. Criar projeto (região São Paulo). Auth › Providers: e-mail com confirmação; Auth › URL Configuration: Site URL `https://renowa-theta.vercel.app/nutra`.
@@ -12,14 +12,15 @@
    Estado em 2026-12-02: projeto `jxbcnwozlquawgiprsvs` (Nutra, org ads, sa-east-1) com migrations aplicadas e `nutra_app` criado.
 
 ## 2. Projeto Vercel separado
-- New Project → mesmo repositório → Root Directory `nutra/apps/web`, framework Next.js, Install Command `cd ../.. && npm ci`, Build Command `npm run build`.
-- Variáveis: `NUTRA_SUPABASE_URL`, `NUTRA_SUPABASE_ANON_KEY`, `DATABASE_URL` (ver `.env.example`).
-- Ignored Build Step: `git diff --quiet HEAD^ HEAD -- ../../nutra` (só builda quando o Nutra muda).
+- Projeto `nutra` (`prj_kUqngtMLDTVpwEiqB3gYRCwyKrmO`) ligado a `arthurads-debug/renowa`, Root Directory `nutra/apps/web`, framework Next.js, Node 22, Install Command `cd ../.. && npm ci`, Build Command `next build`, "source files outside root directory" ligado, funções em `gru1`.
+- `apps/web/.vercelignore` é obrigatório: sem ele a Vercel usa o `.vercelignore` da raiz, que remove `nutra/` e quebra o `npm ci` (erro `missing_lock_file`).
+- Variáveis: `NUTRA_SUPABASE_URL` e `NUTRA_SUPABASE_ANON_KEY` (públicas), `DATABASE_URL` (tipo Sensitive, colada pelo usuário no painel; nunca passa pelo agente).
+- Ignored Build Step: `git diff --quiet HEAD^ HEAD -- ../..` (a partir de `nutra/apps/web`; só builda quando `nutra/` muda).
 
 ## 3. Rewrite no site principal (`Agency/vercel.json`)
 ```json
-{ "source": "/nutra", "destination": "https://<projeto-nutra>.vercel.app/nutra" },
-{ "source": "/nutra/:path*", "destination": "https://<projeto-nutra>.vercel.app/nutra/:path*" }
+{ "source": "/nutra", "destination": "https://nutra-ashen.vercel.app/nutra" },
+{ "source": "/nutra/:path*", "destination": "https://nutra-ashen.vercel.app/nutra/:path*" }
 ```
 Conferir depois que `/cliente`, `/admin` e `/priosafra` continuam respondendo.
 

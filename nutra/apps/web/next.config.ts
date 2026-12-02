@@ -15,6 +15,9 @@ const config: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@nutra/shared', '@nutra/domain', '@nutra/database', '@nutra/validation'],
   serverExternalPackages: ['pg'],
+  // Em produção o Nutra é servido via rewrite de renowa-theta.vercel.app/nutra: o Origin do navegador
+  // difere do host interno do projeto, e o Next recusaria as Server Actions sem esta lista.
+  experimental: { serverActions: { allowedOrigins: ['renowa-theta.vercel.app'] } },
   eslint: { ignoreDuringBuilds: true }, // lint roda na raiz (npm run lint)
   async headers() { return [{ source: '/:path*', headers: securityHeaders }]; },
 };

@@ -96,6 +96,14 @@
   ],
   "rewrites": [
     {
+      "source": "/nutra",
+      "destination": "https://nutra-ashen.vercel.app/nutra"
+    },
+    {
+      "source": "/nutra/:path*",
+      "destination": "https://nutra-ashen.vercel.app/nutra/:path*"
+    },
+    {
       "source": "/api/:path((?!router$).*)",
       "destination": "/api/router?__route=:path"
     }

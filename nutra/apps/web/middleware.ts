@@ -3,12 +3,20 @@ import { createServerClient } from '@supabase/ssr';
 
 const PUBLIC = ['/login', '/aguardando-credenciais'];
 
+// Em produção o Nutra é servido pelo rewrite de renowa-theta.vercel.app/nutra, mas req.url traz o host
+// interno do projeto (nutra-ashen.vercel.app). NUTRA_PUBLIC_URL (não secreta) fixa o domínio público;
+// sem ela (dev, testes) usa a origem da própria requisição. O middleware do Next exige URL absoluta.
+function redirectTo(req: NextRequest, path: string) {
+  const base = process.env.NUTRA_PUBLIC_URL || req.nextUrl.origin;
+  return NextResponse.redirect(new URL(`/nutra${path}`, base));
+}
+
 export async function middleware(req: NextRequest) {
   const url = process.env.NUTRA_SUPABASE_URL; const key = process.env.NUTRA_SUPABASE_ANON_KEY;
   const path = req.nextUrl.pathname;
   if (!url || !key || !process.env.DATABASE_URL) {
     if (path === '/aguardando-credenciais') return NextResponse.next();
-    return NextResponse.redirect(new URL('/nutra/aguardando-credenciais', req.url));
+    return redirectTo(req, '/aguardando-credenciais');
   }
   let res = NextResponse.next({ request: req });
   const sb = createServerClient(url, key, {
@@ -22,7 +30,7 @@ export async function middleware(req: NextRequest) {
     },
   });
   const { data } = await sb.auth.getUser();
-  if (!data.user && !PUBLIC.includes(path)) return NextResponse.redirect(new URL('/nutra/login', req.url));
+  if (!data.user && !PUBLIC.includes(path)) return redirectTo(req, '/login');
   return res;
 }
 

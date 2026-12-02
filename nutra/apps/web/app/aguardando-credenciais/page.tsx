@@ -1,9 +1,10 @@
-import { REQUIRED, missingConfig } from '@/lib/env';
+import { REQUIRED, databaseUrlProblem, missingConfig } from '@/lib/env';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page() {
   const missing = missingConfig();
+  const dbProblem = databaseUrlProblem();
   return (
     <main className="mx-auto max-w-xl p-8">
       <div className="card">
@@ -17,7 +18,9 @@ export default function Page() {
             <li key={k} className="flex items-center justify-between">
               <code>{k}</code>
               {missing.includes(k)
-                ? <span className="badge bg-amber-100 text-amber-800">Aguardando credenciais</span>
+                ? <span className="badge bg-amber-100 text-amber-800">
+                    {k === 'DATABASE_URL' && dbProblem && dbProblem !== 'vazia' ? `Inválida: ${dbProblem}` : 'Aguardando credenciais'}
+                  </span>
                 : <span className="badge bg-brand-100 text-brand-800">Configurada</span>}
             </li>
           ))}

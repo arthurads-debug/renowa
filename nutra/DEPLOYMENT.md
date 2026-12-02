@@ -5,7 +5,11 @@
 ## 1. Supabase
 1. Criar projeto (região São Paulo). Auth › Providers: e-mail com confirmação; Auth › URL Configuration: Site URL `https://renowa-theta.vercel.app/nutra`.
 2. Aplicar migrations: `supabase link --project-ref <ref>` e `supabase db push` (pasta `nutra/supabase/migrations`). **Não** aplicar `supabase/local/*`.
-3. Copiar URL, anon key e connection string (pooler, transaction, 6543) para as variáveis do passo 2.
+3. Copiar URL e chave publicável para as variáveis do passo 2.
+4. Conexão do backend **sem usar a senha do `postgres`**: usuário dedicado `nutra_app` (LOGIN, NOINHERIT, membro de `authenticated` e `service_role`, para o `set role` por transação).
+   `python3 scripts/app-db-role.py gen` gera a senha localmente e imprime só o verificador SCRAM-SHA-256; o `create role nutra_app ... password '<verificador>'` é executado no SQL do projeto;
+   `python3 scripts/app-db-role.py test` testa os poolers de São Paulo e grava `DATABASE_URL` em `apps/web/.env.local` (a senha nunca é exibida). Em produção, copie essa `DATABASE_URL` para a Vercel.
+   Estado em 2026-12-02: projeto `jxbcnwozlquawgiprsvs` (Nutra, org ads, sa-east-1) com migrations aplicadas e `nutra_app` criado.
 
 ## 2. Projeto Vercel separado
 - New Project → mesmo repositório → Root Directory `nutra/apps/web`, framework Next.js, Install Command `cd ../.. && npm ci`, Build Command `npm run build`.

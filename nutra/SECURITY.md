@@ -16,7 +16,7 @@
 13. **Sem `localStorage` como banco** (regra de lint).
 
 ## Riscos e decisões em aberto
-- `DATABASE_URL` com usuário `postgres` no backend: necessário para `set role authenticated`. Mitigação: só servidor; papel trocado em toda transação de usuário (`withUser`); `withService` restrito a worker/webhooks.
+- `DATABASE_URL` usa o usuário dedicado `nutra_app` (não o `postgres`): só pode assumir `authenticated` e `service_role`; senha gerada localmente, enviada ao banco apenas como verificador SCRAM. Mitigação: só servidor; papel trocado em toda transação de usuário (`withUser`); `withService` restrito a worker/webhooks.
 - O Postgres local de testes usa a camada `supabase/local/00_supabase_compat.sql` (nunca aplicar em produção).
 - Política de senha mínima: 8 caracteres no formulário; configure também no Supabase (Auth › Policies) e ative confirmação de e-mail.
 

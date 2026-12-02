@@ -7,22 +7,22 @@ Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 |---|---|---|
 | Decisão de arquitetura (projeto Vercel separado, basePath `/nutra`) | ✅ | ARCHITECTURE.md (ADR-001) |
 | Monorepo (apps/web, apps/worker, packages/*) | ✅ | `npm run build` |
-| Migrations (fundação, semente RBAC gerada, monitoramento) | ✅ local · 🟡 Supabase | aplicadas em Postgres 17 efêmero a cada `npm test` |
-| Auth (Supabase, Server Actions, cookies httpOnly, revalidação `getUser`) | 🟡 | build ok; **não testado contra um Supabase real** (sem credenciais) |
+| Migrations (fundação, semente RBAC gerada, monitoramento, endurecimento) | ✅ local · ✅ aplicadas no Supabase (2026-12-02; matriz de cargos conferida por hash) | aplicadas em Postgres 17 efêmero a cada `npm test` |
+| Auth (Supabase, Server Actions, cookies httpOnly, revalidação `getUser`) | ✅ | 2026-12-02: cadastro, confirmação por e-mail e login reais no projeto Nutra (app local) |
 | Organizações, operações, troca de organização | ✅ domínio · 🟡 UI | testes de integração |
 | 10 cargos, RBAC no backend + RLS, anti-escalonamento, último proprietário | ✅ | `tests/integration/foundation.test.ts` |
 | Menu por permissão (módulos futuros desabilitados com a fase) | ✅ | `tests/unit/rbac.test.ts` |
 | Auditoria imutável com cadeia de hash e verificação | ✅ | testes de imutabilidade e de adulteração |
 | Outbox transacional, relay concorrente, consumidores idempotentes, DLQ | ✅ | `tests/integration/outbox.test.ts` (com Redis real local) |
 | Worker com heartbeat | 🟡 | roda localmente; sem host de produção |
-| Telas: Início, Permissões, Auditoria, Integrações, Configurações, Monitoramento | 🟡 | renderização autenticada depende de Supabase |
+| Telas: Início, Permissões, Auditoria, Integrações, Configurações, Monitoramento | ✅ local | usadas pelo proprietário com Supabase real; org "Renowa Nutra" criada; 9 registros de auditoria encadeados com ator; 9 eventos no outbox aguardando o worker (sem Redis) |
 | E2E Playwright | ✅ parcial | fluxo "Aguardando credenciais", cabeçalhos, basePath. **Fluxos logados aguardam Supabase.** |
 | Deploy | ⏳ | aguardando autorização e credenciais |
 
 ## Integrações
 | Provedor | Estado |
 |---|---|
-| Supabase (Auth + Postgres) | Aguardando credenciais |
+| Supabase (Auth + Postgres) | Projeto "Nutra" criado (org ads, sa-east-1, ref jxbcnwozlquawgiprsvs) com as 4 migrations aplicadas e advisors revisados; app local conectado pelo usuário de banco `nutra_app` (pooler de transação, São Paulo) |
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Aguardando credenciais · Fase 3 |
 | Paylog | Aguardando credenciais · Fase 5 · documentação oficial lida (INTEGRATIONS.md) |

@@ -153,3 +153,16 @@ d('Fase 1 · organizações, RBAC, RLS e auditoria (Postgres real)', () => {
     await expect(asUser(db, seller.id, (tx) => monitoringSummary(tx, orgA))).rejects.toMatchObject({ code: 'forbidden' });
   });
 });
+
+const d2 = hasDb() ? describe : describe.skip;
+d2('endurecimento', () => {
+  it('papel anon não executa nenhuma RPC', async () => {
+    const db = testDb();
+    try {
+      for (const fn of ['create_organization(text,text)', 'add_member_by_email(uuid,text,text)', 'audit_verify_chain(uuid)', 'my_permissions(uuid)', 'monitoring_summary(uuid)']) {
+        const r = await asService(db, (tx) => tx.query(`select has_function_privilege('anon', 'public.${fn}', 'execute') as ok`));
+        expect(r.rows[0].ok, fn).toBe(false);
+      }
+    } finally { await db.end(); }
+  });
+});

@@ -1,0 +1,5 @@
+# Projeto Vercel "nutra" (Root Directory nutra/apps/web).
+# Existe para que o .vercelignore da raiz do repositório (que exclui nutra/ do site estático)
+# não seja aplicado a este projeto. Segredos locais nunca sobem.
+.env*.local
+.nutra-db-secret

@@ -4,3 +4,6 @@ export * from './organizations';
 export * from './audit';
 export * from './integrations';
 export * from './monitoring';
+export * from './commercial';
+export * from './team';
+export * from './dashboards';

@@ -35,12 +35,19 @@ Migrations em `supabase/migrations` (ordem lexicográfica). Timestamps `timestam
 - `audit_immutable`: bloqueia UPDATE/DELETE/TRUNCATE em audit_logs (inclusive para service_role).
 - `guard_membership`: ninguém atribui/altera cargo acima do próprio rank; ninguém altera o próprio vínculo; sempre resta ≥1 proprietário ativo (vale também para o sistema).
 
+## Fases 2, 8 e 9 (implementado — migrations `20261203000100/200/300`)
+Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_emit` (auditoria + outbox; colunas sensíveis mascaradas).
+- **Comercial:** `customers` (nome, telefone E.164, e-mail, etiquetas), `customer_private` (CPF, nascimento — só `customers.pii`), `customer_addresses` (só `customers.pii`), `products`, `kits`, `kit_items`, `org_counters` (numeração de pedidos por organização).
+- **Pedidos:** `orders` (centavos em `bigint`; eixos `commercial_status`, `logistics_status`, `financial_status`; endereço copiado no pedido), `order_items` (descrição e preço congelados), `order_status_history`, `order_transitions` (tabela de transições permitidas + permissão exigida; espelhada em `packages/shared/src/orders.ts`). Sem política de escrita: só pelas funções `create_order`, `order_transition`, `order_receive` (security definer, validam permissão e estado). Exclusão bloqueada.
+- **CRM:** `pipelines`, `pipeline_stages` (`kind` open/won/lost), `deals` (status sincronizado pela etapa). Funil padrão criado com cada organização.
+- **Equipe:** `tasks`, `notifications` (só o próprio usuário; só `read_at` é alterável), `goals`, `awards`, `commission_plans`, `commission_plan_versions` (imutável).
+- **Funções de leitura:** `goal_progress`, `commission_report`, `team_performance`, `member_directory`, `dashboard_summary`, `realtime_snapshot`, `sales_report` — calculadas ao vivo no fuso da organização. **Não há tabela `realtime_snapshots`**: o painel consulta essas funções a cada atualização.
+- **Endurecimento:** `execute` em todas as funções do schema `private` revogado de `public/anon/authenticated`; liberadas só `is_member`, `has_permission`, `my_rank`, `shares_org` (usadas por políticas).
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
-Fase 2: `customers`, `customer_addresses`, `products`, `kits`, `kit_items`, `orders`, `order_items`, `order_status_history` (3 máquinas de estado), `pipelines`, `pipeline_stages`, `deals`.
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.
 Fase 5: `paylog_sync` (estados rascunho/aguardando/processando/sincronizado/falha/incerto/revisão), `paylog_webhook_events` (único por `idempotency_key`), `shipments`, `tracking_events`.
 Fase 6: `ad_accounts`, `ad_assets`, `oauth_tokens` (cifrados), `touchpoints`, `attributions`.
 Fase 7: `ledger_entries` (partidas, imutável), `receivables`, `payables`, `reconciliations`, `frustrated_orders`, `invoices`.
-Fase 8: `commission_plans` + `commission_plan_versions`, `commission_entries`, `goals`, `awards`, `notifications`, `tasks`.
-Fase 9: `realtime_snapshots`. Fase 10: `ai_tools`, `ai_tool_calls`.
+Fase 7 poderá materializar `commission_entries` a partir do razão financeiro. Fase 10: `ai_tools`, `ai_tool_calls`.

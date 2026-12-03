@@ -12,14 +12,26 @@ Envelope (`DomainEvent`): `id` (uuid), `organizationId`, `type`, `version`, `agg
 | `membership.created` / `.updated` / `.deleted` | `memberships` | nenhum ainda (Fase 8: notificações) |
 | `integration.created` / `.updated` | `integration_connections` | nenhum ainda (Fase 9: monitoramento/alertas) |
 
+## Fases 2, 8 e 9 (emitidos a partir das migrations de 2026-12-03)
+| Tipo | Origem | Consumidores |
+|---|---|---|
+| `customer.*`, `customer.private.*` (CPF mascarado), `customer.address.*` | gatilhos | nenhum ainda |
+| `product.*`, `kit.*`, `kit.item.*` | gatilhos | nenhum ainda |
+| `order.created` / `.updated` | gatilho em `orders` | nenhum ainda (Fase 5: Paylog) |
+| `order.commercial_status_changed`, `order.logistics_status_changed`, `order.financial_status_changed` | funções `order_transition` / `order_receive` | nenhum ainda |
+| `pipeline.*`, `pipeline.stage.*`, `deal.*` | gatilhos | nenhum ainda |
+| `task.*`, `goal.*`, `commission.plan.*`, `commission.version.*` | gatilhos | nenhum ainda |
+| `award.granted` | gatilho em `awards` | nenhum ainda |
+| `notification.created` | `private.notify` | nenhum ainda (canal de push futuro) |
+
+As **notificações** em si são gravadas por gatilhos na mesma transação da mudança (tarefa atribuída, pedido entregue/com ocorrência/recebido, negócio atribuído, vínculo criado/cargo alterado, premiação) — não dependem do worker, que ainda não tem host em produção.
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|
-| `customer.created/updated` | 2 | tracking, IA (índice) |
-| `order.created`, `order.commercial_status_changed`, `order.logistics_status_changed`, `order.financial_status_changed` | 2 | Paylog sync, financeiro, comissões, dashboards |
 | `message.received`, `message.sent`, `conversation.assigned`, `conversation.closed` | 3 | automações, desempenho, tempo real |
 | `automation.run.started/completed/failed` | 4 | monitoramento |
 | `paylog.order.synced`, `paylog.order.sync_failed`, `paylog.order.uncertain`, `shipment.status_changed`, `shipment.delivered` | 5 | notificação ao vendedor (link `/atendimentos/{conversationId}?order={orderId}`), financeiro |
 | `ad.spend.imported`, `touchpoint.recorded`, `attribution.computed` | 6 | relatórios |
 | `ledger.entry.posted`, `payment.received`, `payment.reconciled`, `order.frustrated`, `invoice.issued` | 7 | comissões, metas, DRE |
-| `commission.calculated`, `goal.progressed`, `award.granted`, `task.created`, `notification.created` | 8 | tempo real |
+| `commission.calculated`, `goal.progressed` | 8+ | tempo real (hoje o progresso é calculado ao vivo, sem evento) |

@@ -1,0 +1,298 @@
+import type { Tx } from '@nutra/database';
+import {
+  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderInput,
+  orderReceiveInput, orderTransitionInput, pipelineInput, productInput, stageInput, uuid,
+} from '@nutra/validation';
+import { requirePermission } from './access';
+import { DomainError, guard } from './errors';
+
+const has = async (tx: Tx, org: string, perm: string) =>
+  (await tx.query<{ ok: boolean }>('select private.has_permission($1, $2) as ok', [org, perm])).rows[0]?.ok === true;
+const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+
+// =====================================================================
+// Clientes
+// =====================================================================
+export interface CustomerRow { id: string; name: string; phone: string | null; email: string | null; tags: string[]; notes: string | null; ownerUserId: string | null; createdAt: Date; ordersCount: number; totalCents: number }
+
+export async function listCustomers(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: CustomerRow[]; total: number }> {
+  const f = customerFilter.parse(raw);
+  await requirePermission(tx, org, 'customers.read');
+  const q = f.q ? `%${f.q.toLowerCase()}%` : null;
+  const qd = f.q ? f.q.replace(/\D/g, '') : '';
+  const { rows } = await tx.query(`
+    select c.id, c.name, c.phone, c.email, c.tags, c.notes, c.owner_user_id, c.created_at, count(*) over() as total,
+           (select count(*) from public.orders o where o.customer_id = c.id and o.commercial_status = 'confirmed') as orders_count,
+           (select coalesce(sum(o.total_cents), 0) from public.orders o where o.customer_id = c.id and o.commercial_status = 'confirmed') as total_cents
+      from public.customers c
+     where c.organization_id = $1
+       and ($2::text is null or lower(c.name) like $2 or lower(coalesce(c.email, '')) like $2 or ($3 <> '' and c.phone like '%' || $3 || '%'))
+     order by c.created_at desc limit $4 offset $5`, [org, q, qd, f.limit, f.offset]);
+  return {
+    total: n(rows[0]?.total),
+    rows: rows.map((r) => ({ id: r.id, name: r.name, phone: r.phone, email: r.email, tags: r.tags, notes: r.notes, ownerUserId: r.owner_user_id, createdAt: r.created_at, ordersCount: n(r.orders_count), totalCents: n(r.total_cents) })),
+  };
+}
+
+export async function getCustomer(tx: Tx, org: string, id: string) {
+  uuid.parse(id);
+  await requirePermission(tx, org, 'customers.read');
+  const { rows } = await tx.query('select * from public.customers where organization_id = $1 and id = $2', [org, id]);
+  if (!rows[0]) throw new DomainError('not_found', 'Cliente não encontrado.');
+  const canPii = await has(tx, org, 'customers.pii');
+  const priv = canPii ? (await tx.query('select cpf, birth_date from public.customer_private where customer_id = $1', [id])).rows[0] ?? null : null;
+  const addresses = canPii ? (await tx.query('select * from public.customer_addresses where customer_id = $1 order by is_default desc, created_at', [id])).rows : [];
+  return { customer: rows[0] as { id: string; name: string; phone: string | null; email: string | null; notes: string | null; tags: string[]; created_at: Date }, private: priv as { cpf: string | null; birth_date: Date | null } | null, addresses, canPii };
+}
+
+export async function createCustomer(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const c = customerInput.parse(raw);
+  await requirePermission(tx, org, 'customers.manage');
+  const { rows } = await guard(tx.query<{ id: string }>(
+    'insert into public.customers (organization_id, name, phone, email, notes, tags, owner_user_id) values ($1,$2,$3,$4,$5,$6,auth.uid()) returning id',
+    [org, c.name, c.phone ?? null, c.email ?? null, c.notes ?? null, c.tags]));
+  return rows[0]!.id;
+}
+
+export async function updateCustomer(tx: Tx, org: string, id: string, raw: unknown): Promise<void> {
+  uuid.parse(id);
+  const c = customerInput.parse(raw);
+  await requirePermission(tx, org, 'customers.manage');
+  const r = await guard(tx.query('update public.customers set name=$3, phone=$4, email=$5, notes=$6, tags=$7 where organization_id=$1 and id=$2',
+    [org, id, c.name, c.phone ?? null, c.email ?? null, c.notes ?? null, c.tags]));
+  if (!r.rowCount) throw new DomainError('not_found', 'Cliente não encontrado.');
+}
+
+export async function saveCustomerPrivate(tx: Tx, org: string, id: string, raw: unknown): Promise<void> {
+  uuid.parse(id);
+  const p = customerPrivateInput.parse(raw);
+  await requirePermission(tx, org, 'customers.pii');
+  await requirePermission(tx, org, 'customers.manage');
+  await guard(tx.query(`insert into public.customer_private (customer_id, organization_id, cpf, birth_date) values ($2, $1, $3, $4)
+    on conflict (customer_id) do update set cpf = excluded.cpf, birth_date = excluded.birth_date`, [org, id, p.cpf ?? null, p.birthDate ?? null]));
+}
+
+export async function addAddress(tx: Tx, org: string, customerId: string, raw: unknown): Promise<string> {
+  uuid.parse(customerId);
+  const a = addressInput.parse(raw);
+  await requirePermission(tx, org, 'customers.pii');
+  await requirePermission(tx, org, 'customers.manage');
+  await guard(tx.query('update public.customer_addresses set is_default = false where organization_id = $1 and customer_id = $2', [org, customerId]));
+  const { rows } = await guard(tx.query<{ id: string }>(`insert into public.customer_addresses
+    (organization_id, customer_id, label, zip, street, number, complement, district, city, state, is_default)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true) returning id`,
+    [org, customerId, a.label, a.zip, a.street, a.number, a.complement ?? null, a.district, a.city, a.state]));
+  return rows[0]!.id;
+}
+
+export async function removeAddress(tx: Tx, org: string, addressId: string): Promise<void> {
+  uuid.parse(addressId);
+  await requirePermission(tx, org, 'customers.manage');
+  const r = await guard(tx.query('delete from public.customer_addresses where organization_id = $1 and id = $2', [org, addressId]));
+  if (!r.rowCount) throw new DomainError('not_found', 'Endereço não encontrado.');
+}
+
+// =====================================================================
+// Produtos e kits
+// =====================================================================
+export async function listProducts(tx: Tx, org: string, onlyActive = false) {
+  await requirePermission(tx, org, 'products.read').catch(async (e) => { if (!(await has(tx, org, 'orders.read'))) throw e; });
+  const { rows } = await tx.query(`select id, sku, name, description, price_cents, cost_cents, weight_grams, active, created_at,
+      (select coalesce(sum(i.quantity), 0) from public.order_items i join public.orders o on o.id = i.order_id
+        where i.product_id = p.id and o.commercial_status = 'confirmed') as sold
+    from public.products p where organization_id = $1 and ($2 = false or active) order by active desc, name`, [org, onlyActive]);
+  return rows.map((r) => ({ id: r.id as string, sku: r.sku as string, name: r.name as string, description: r.description as string | null, priceCents: n(r.price_cents), costCents: n(r.cost_cents), weightGrams: r.weight_grams as number | null, active: r.active as boolean, sold: n(r.sold) }));
+}
+
+export async function saveProduct(tx: Tx, org: string, id: string | null, raw: unknown): Promise<string> {
+  const p = productInput.parse(raw);
+  await requirePermission(tx, org, 'products.manage');
+  if (id) {
+    uuid.parse(id);
+    const r = await guard(tx.query(`update public.products set sku=$3, name=$4, description=$5, price_cents=$6, cost_cents=$7, weight_grams=$8, active=$9
+      where organization_id=$1 and id=$2`, [org, id, p.sku, p.name, p.description ?? null, p.priceCents, p.costCents, p.weightGrams ?? null, p.active]));
+    if (!r.rowCount) throw new DomainError('not_found', 'Produto não encontrado.');
+    return id;
+  }
+  const { rows } = await guard(tx.query<{ id: string }>(`insert into public.products (organization_id, sku, name, description, price_cents, cost_cents, weight_grams, active)
+    values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [org, p.sku, p.name, p.description ?? null, p.priceCents, p.costCents, p.weightGrams ?? null, p.active]));
+  return rows[0]!.id;
+}
+
+export async function listKits(tx: Tx, org: string, onlyActive = false) {
+  await requirePermission(tx, org, 'products.read').catch(async (e) => { if (!(await has(tx, org, 'orders.read'))) throw e; });
+  const { rows } = await tx.query(`select k.id, k.sku, k.name, k.description, k.price_cents, k.active,
+      coalesce((select jsonb_agg(jsonb_build_object('productId', ki.product_id, 'name', p.name, 'quantity', ki.quantity, 'priceCents', p.price_cents) order by p.name)
+        from public.kit_items ki join public.products p on p.id = ki.product_id where ki.kit_id = k.id), '[]') as items
+    from public.kits k where k.organization_id = $1 and ($2 = false or k.active) order by k.active desc, k.name`, [org, onlyActive]);
+  return rows.map((r) => ({ id: r.id as string, sku: r.sku as string, name: r.name as string, description: r.description as string | null, priceCents: n(r.price_cents), active: r.active as boolean,
+    items: (r.items as { productId: string; name: string; quantity: number; priceCents: number }[]).map((i) => ({ ...i, priceCents: n(i.priceCents) })) }));
+}
+
+export async function saveKit(tx: Tx, org: string, id: string | null, raw: unknown): Promise<string> {
+  const k = kitInput.parse(raw);
+  await requirePermission(tx, org, 'products.manage');
+  let kitId = id;
+  if (kitId) {
+    uuid.parse(kitId);
+    const r = await guard(tx.query('update public.kits set sku=$3, name=$4, description=$5, price_cents=$6, active=$7 where organization_id=$1 and id=$2',
+      [org, kitId, k.sku, k.name, k.description ?? null, k.priceCents, k.active]));
+    if (!r.rowCount) throw new DomainError('not_found', 'Kit não encontrado.');
+    await guard(tx.query('delete from public.kit_items where organization_id = $1 and kit_id = $2', [org, kitId]));
+  } else {
+    kitId = (await guard(tx.query<{ id: string }>('insert into public.kits (organization_id, sku, name, description, price_cents, active) values ($1,$2,$3,$4,$5,$6) returning id',
+      [org, k.sku, k.name, k.description ?? null, k.priceCents, k.active]))).rows[0]!.id;
+  }
+  const merged = new Map<string, number>();
+  for (const it of k.items) merged.set(it.productId, (merged.get(it.productId) ?? 0) + it.quantity);
+  for (const [productId, quantity] of merged)
+    await guard(tx.query('insert into public.kit_items (kit_id, organization_id, product_id, quantity) values ($1,$2,$3,$4)', [kitId, org, productId, quantity]));
+  return kitId;
+}
+
+// =====================================================================
+// Pedidos
+// =====================================================================
+export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null }
+
+export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: OrderRow[]; total: number }> {
+  const f = orderFilter.parse(raw);
+  await requirePermission(tx, org, 'orders.read');
+  const num = f.q && /^#?\d+$/.test(f.q) ? Number(f.q.replace('#', '')) : null;
+  const q = f.q && num === null ? `%${f.q.toLowerCase()}%` : null;
+  const { rows } = await tx.query(`
+    select o.id, o.number, o.customer_id, c.name as customer_name, coalesce(p.full_name, p.email) as seller_name, o.seller_user_id,
+           o.commercial_status, o.logistics_status, o.financial_status, o.total_cents, o.received_cents, o.created_at, o.confirmed_at,
+           count(*) over() as total
+      from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
+     where o.organization_id = $1
+       and ($2::bigint is null or o.number = $2) and ($3::text is null or lower(c.name) like $3)
+       and ($4::text is null or o.commercial_status = $4) and ($5::text is null or o.logistics_status = $5)
+       and ($6::text is null or o.financial_status = $6) and ($7 = false or o.seller_user_id = auth.uid())
+       and ($10::uuid is null or o.customer_id = $10)
+     order by o.created_at desc limit $8 offset $9`,
+    [org, num, q, f.commercial ?? null, f.logistics ?? null, f.financial ?? null, f.mine, f.limit, f.offset, f.customerId ?? null]);
+  return {
+    total: n(rows[0]?.total),
+    rows: rows.map((r) => ({ id: r.id, number: n(r.number), customerId: r.customer_id, customerName: r.customer_name, sellerName: r.seller_name, sellerUserId: r.seller_user_id,
+      commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at })),
+  };
+}
+
+export async function getOrder(tx: Tx, org: string, id: string) {
+  uuid.parse(id);
+  await requirePermission(tx, org, 'orders.read');
+  const { rows } = await tx.query(`select o.*, c.name as customer_name, c.phone as customer_phone, coalesce(p.full_name, p.email) as seller_name
+      from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
+     where o.organization_id = $1 and o.id = $2`, [org, id]);
+  const o = rows[0];
+  if (!o) throw new DomainError('not_found', 'Pedido não encontrado.');
+  const items = (await tx.query('select id, description, quantity, unit_price_cents, total_cents, product_id, kit_id from public.order_items where order_id = $1 order by description', [id])).rows;
+  const history = (await tx.query(`select h.id, h.axis, h.from_status, h.to_status, h.amount_cents, h.note, h.occurred_at, coalesce(p.full_name, p.email) as actor
+      from public.order_status_history h left join public.profiles p on p.id = h.actor_user_id where h.order_id = $1 order by h.id desc`, [id])).rows;
+  const canPii = await has(tx, org, 'customers.pii');
+  return {
+    order: {
+      id: o.id as string, number: n(o.number), customerId: o.customer_id as string, customerName: o.customer_name as string | null, customerPhone: o.customer_phone as string | null,
+      sellerName: o.seller_name as string | null, commercial: o.commercial_status as string, logistics: o.logistics_status as string, financial: o.financial_status as string,
+      subtotalCents: n(o.subtotal_cents), discountCents: n(o.discount_cents), shippingCents: n(o.shipping_cents), totalCents: n(o.total_cents), receivedCents: n(o.received_cents),
+      shippingAddress: canPii ? (o.shipping_address as Record<string, string> | null) : null, hasAddress: o.shipping_address !== null,
+      notes: o.notes as string | null, createdAt: o.created_at as Date, confirmedAt: o.confirmed_at as Date | null, deliveredAt: o.delivered_at as Date | null, receivedAt: o.received_at as Date | null,
+    },
+    items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null })),
+    history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),
+  };
+}
+
+export async function createOrder(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const o = orderInput.parse(raw);
+  await requirePermission(tx, org, 'orders.create');
+  const items = o.items.map((i) => ({ product_id: i.productId ?? null, kit_id: i.kitId ?? null, quantity: i.quantity }));
+  const { rows } = await guard(tx.query<{ id: string }>('select public.create_order($1,$2,$3::jsonb,$4,$5,$6,$7,$8,$9) as id',
+    [org, o.customerId, JSON.stringify(items), o.discountCents, o.shippingCents, o.notes ?? null, o.addressId ?? null, o.dealId ?? null, o.sellerId ?? null]));
+  return rows[0]!.id;
+}
+
+export async function transitionOrder(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const t = orderTransitionInput.parse(raw);
+  await requirePermission(tx, org, 'orders.read');
+  await guard(tx.query('select public.order_transition($1,$2,$3,$4,$5)', [org, t.orderId, t.axis, t.to, t.note ?? null]));
+}
+
+export async function receiveOrder(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const r = orderReceiveInput.parse(raw);
+  await requirePermission(tx, org, 'finance.manage');
+  await guard(tx.query('select public.order_receive($1,$2,$3,$4)', [org, r.orderId, r.amountCents, r.note ?? null]));
+}
+
+// =====================================================================
+// CRM
+// =====================================================================
+export async function getBoard(tx: Tx, org: string, pipelineId?: string) {
+  await requirePermission(tx, org, 'crm.read');
+  const pipelines = (await tx.query('select id, name from public.pipelines where organization_id = $1 and not archived order by position, created_at', [org])).rows as { id: string; name: string }[];
+  const current = pipelines.find((p) => p.id === pipelineId) ?? pipelines[0];
+  if (!current) return { pipelines, current: null, stages: [] };
+  const stages = (await tx.query('select id, name, kind, position from public.pipeline_stages where pipeline_id = $1 order by position', [current.id])).rows;
+  const deals = (await tx.query(`select d.id, d.title, d.value_cents, d.stage_id, d.status, d.owner_user_id, d.created_by, d.customer_id, c.name as customer_name,
+        coalesce(p.full_name, p.email) as owner_name, d.updated_at
+      from public.deals d left join public.customers c on c.id = d.customer_id left join public.profiles p on p.id = d.owner_user_id
+     where d.pipeline_id = $1 order by d.updated_at desc`, [current.id])).rows;
+  return {
+    pipelines, current,
+    stages: stages.map((s) => ({ id: s.id as string, name: s.name as string, kind: s.kind as 'open' | 'won' | 'lost',
+      deals: deals.filter((d) => d.stage_id === s.id).map((d) => ({ id: d.id as string, title: d.title as string, valueCents: n(d.value_cents), customerName: d.customer_name as string | null,
+        ownerName: d.owner_name as string | null, ownerUserId: d.owner_user_id as string | null, createdBy: d.created_by as string | null, updatedAt: d.updated_at as Date })) })),
+  };
+}
+
+export async function createPipeline(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const p = pipelineInput.parse(raw);
+  await requirePermission(tx, org, 'crm.manage');
+  const id = (await guard(tx.query<{ id: string }>('insert into public.pipelines (organization_id, name, position) values ($1, $2, (select coalesce(max(position), 0) + 1 from public.pipelines where organization_id = $1)) returning id', [org, p.name]))).rows[0]!.id;
+  await guard(tx.query(`insert into public.pipeline_stages (organization_id, pipeline_id, name, position, kind) values
+    ($1,$2,'Novo',1,'open'),($1,$2,'Ganho',2,'won'),($1,$2,'Perdido',3,'lost')`, [org, id]));
+  return id;
+}
+
+export async function addStage(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const s = stageInput.parse(raw);
+  await requirePermission(tx, org, 'crm.manage');
+  // novas etapas abertas entram antes das etapas de fechamento
+  const { rows } = await guard(tx.query<{ id: string }>(`with mx as (
+      select coalesce(max(position) filter (where kind = 'open'), 0) + 1 as pos from public.pipeline_stages where pipeline_id = $2)
+    , shift as (update public.pipeline_stages set position = position + 1 where pipeline_id = $2 and position >= (select pos from mx) and $4 = 'open')
+    insert into public.pipeline_stages (organization_id, pipeline_id, name, position, kind)
+    values ($1, $2, $3, case when $4 = 'open' then (select pos from mx) else (select coalesce(max(position), 0) + 100 from public.pipeline_stages where pipeline_id = $2) end, $4)
+    returning id`, [org, s.pipelineId, s.name, s.kind]));
+  return rows[0]!.id;
+}
+
+export async function removeStage(tx: Tx, org: string, stageId: string): Promise<void> {
+  uuid.parse(stageId);
+  await requirePermission(tx, org, 'crm.manage');
+  const r = await guard(tx.query('delete from public.pipeline_stages where organization_id = $1 and id = $2', [org, stageId]));
+  if (!r.rowCount) throw new DomainError('not_found', 'Etapa não encontrada.');
+}
+
+export async function createDeal(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const d = dealInput.parse(raw);
+  await requirePermission(tx, org, 'crm.read');
+  const { rows } = await guard(tx.query<{ id: string }>(`insert into public.deals (organization_id, pipeline_id, stage_id, title, value_cents, customer_id, owner_user_id)
+    values ($1,$2,$3,$4,$5,$6,coalesce($7, auth.uid())) returning id`, [org, d.pipelineId, d.stageId, d.title, d.valueCents, d.customerId ?? null, d.ownerId ?? null]));
+  return rows[0]!.id;
+}
+
+export async function moveDeal(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const m = moveDealInput.parse(raw);
+  await requirePermission(tx, org, 'crm.read');
+  const r = await guard(tx.query(`update public.deals set stage_id = $3 where organization_id = $1 and id = $2
+     and exists (select 1 from public.pipeline_stages s where s.id = $3 and s.pipeline_id = deals.pipeline_id)`, [org, m.dealId, m.stageId]));
+  if (!r.rowCount) throw new DomainError('forbidden', 'Você não pode mover este negócio (só o responsável ou quem configura o CRM).');
+}
+
+/** Pessoas ativas da organização (para escolher responsáveis). Sem dados de clientes. */
+export async function listActiveMembers(tx: Tx, org: string): Promise<{ userId: string; name: string; role: string }[]> {
+  const { rows } = await tx.query('select user_id, name, role_key from public.member_directory($1)', [org]);
+  return rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role_key }));
+}

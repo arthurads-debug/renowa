@@ -1,9 +1,7 @@
 import type { Tx } from '@nutra/database';
 import { addMemberInput, changeRoleInput, createOperationInput, createOrganizationInput, memberStatusInput, updateOrganizationInput } from '@nutra/validation';
 import { requirePermission } from './access';
-import { DomainError, mapPgError } from './errors';
-
-const guard = async <T>(p: Promise<T>): Promise<T> => { try { return await p; } catch (e) { return mapPgError(e); } };
+import { DomainError, guard } from './errors';
 
 export async function createOrganization(tx: Tx, raw: unknown): Promise<string> {
   const input = createOrganizationInput.parse(raw);

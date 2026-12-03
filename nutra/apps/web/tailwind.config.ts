@@ -37,6 +37,7 @@ export default {
         floaty: { '0%,100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-6px)' } },
         spinSlow: { to: { transform: 'rotate(360deg)' } },
         grow: { from: { transform: 'scaleX(0)' }, to: { transform: 'scaleX(1)' } },
+        barUp: { from: { transform: 'scaleY(0)' }, to: { transform: 'scaleY(1)' } },
       },
       animation: {
         rise: 'rise .8s cubic-bezier(.16,1,.3,1) both',
@@ -46,6 +47,7 @@ export default {
         floaty: 'floaty 6s ease-in-out infinite',
         spinSlow: 'spinSlow 40s linear infinite',
         grow: 'grow 1.2s cubic-bezier(.16,1,.3,1) both',
+        barUp: 'barUp .9s cubic-bezier(.16,1,.3,1) both',
       },
     },
   },

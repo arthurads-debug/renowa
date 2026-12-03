@@ -11,12 +11,22 @@
 - **Integrações:** só ficam "conectadas" após teste real registrado (`last_tested_at`, garantido por CHECK). Sem credenciais: "Aguardando credenciais".
 - **Auditoria:** toda mudança em entidades auditadas grava antes/depois e ator; registros são imutáveis e encadeados por hash.
 
-## Pay After — máquinas de estado (a implementar na Fase 2)
+## Pay After — máquinas de estado (implementado na Fase 2)
 Três eixos independentes por pedido, cada transição validada no servidor e registrada em histórico:
 - **Comercial:** rascunho → confirmado → (cancelado). Só `orders.create` cria; só `orders.manage` cancela.
 - **Logístico:** aguardando envio → postado → em trânsito → saiu para entrega → entregue | aguardando retirada | devolvendo → devolvido | ocorrência.
 - **Financeiro:** a receber → parcialmente recebido → recebido (conciliado) | frustrado | estornado.
+- Transições permitidas e permissão exigida ficam na tabela `order_transitions` (o código espelha; um teste compara). Logística e financeiro só andam com o pedido confirmado. Recebimento (`finance.manage`) aceita valor parcial; ao atingir o total passa a recebido; não aceita valor acima do saldo.
+- Totais (subtotal, desconto, frete, total) são calculados **no banco** a partir do preço do cadastro no momento da criação; a tela mostra só uma estimativa. Desconto não pode passar do subtotal.
+- Pedido nasce como rascunho com número sequencial por organização; o vendedor é quem cria (ou outro escolhido por quem tem `orders.manage`).
 Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
+
+## CRM e tarefas (Fases 2 e 8)
+- O status do negócio segue o tipo da etapa (aberta/ganho/perdido). Só o responsável, quem criou ou `crm.manage` move um negócio. Etapa com negócios não pode ser removida.
+- Tarefa: quem tem `tasks.manage` cria e atribui; o responsável é notificado e pode só mudar o status.
+
+## Painéis (Fase 9)
+- Vendas contam pela data de **confirmação** no fuso da organização; recebido, pela data do recebimento. Modo TV (`realtime.tv` sem `realtime.read`) não recebe ranking com nomes nem dados de clientes.
 
 ## Paylog (Fase 5) — baseado na documentação oficial v1
 - Estados de sincronização: `draft`, `pending`, `processing`, `synced`, `failed`, `uncertain`, `review`.
@@ -28,7 +38,7 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 - Atribuição com controle de concorrência (versão otimista + `SELECT … FOR UPDATE SKIP LOCKED`); métodos: round robin, menor carga, fixo por carteira, por habilidade/fila. Um atendimento tem no máximo um responsável.
 
 ## Comissões (Fase 8)
-- Base recomendada: **recebimentos conciliados** (não pedidos criados). Plano de comissão versionado; o cálculo usa a versão vigente na data do fato gerador; mudanças não reescrevem o passado.
+- Implementado: base = **valor recebido** dos pedidos com recebimento registrado no período (a conciliação bancária entra na Fase 7). Plano individual tem prioridade sobre o padrão da equipe. Versões de taxa são imutáveis; o cálculo usa a versão vigente na data do recebimento, com arredondamento bancário (meio para o par) igual ao do código. Quem não tem `commissions.manage` nem `team.read` vê só a própria linha.
 
 ## Pedidos frustrados (Fase 7)
 - Contato cordial e limitado (sem cobrança agressiva): número máximo de tentativas e intervalos configuráveis; registro de cada contato.

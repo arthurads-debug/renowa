@@ -3,6 +3,7 @@ import { NutraScene } from '@/components/three/nutra-scene';
 import { CountUp } from '@/components/ui/count-up';
 import { Icon } from '@/components/ui/icons';
 import { Spotlight } from '@/components/ui/spotlight';
+import { redirect } from 'next/navigation';
 import { appContext } from '@/lib/session';
 
 export const metadata = { title: 'Início' };
@@ -19,6 +20,8 @@ function greeting() {
 
 export default async function Home() {
   const ctx = await appContext();
+  // Conta só de TV (sem nenhuma outra tela) vai direto para o painel.
+  if (ctx.permissions.size === 1 && ctx.permissions.has('realtime.tv')) redirect('/tv');
   const items = MENU.flatMap((s) => s.items.map((i) => ({ ...i, section: s.label, sectionKey: s.key })));
   const available = items.filter((i) => i.status === 'available').length;
   const access = items.filter((i) => ctx.permissions.has(i.permission)).length;

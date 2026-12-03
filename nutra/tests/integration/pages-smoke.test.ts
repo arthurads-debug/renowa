@@ -1,0 +1,68 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Db, Tx } from '@nutra/database';
+import { MENU, ROLE_KEYS, ROLES, type RoleKey } from '@nutra/shared';
+import {
+  addMember, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
+  listActiveMembers, listAwards, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot,
+  salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
+} from '@nutra/domain';
+import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+
+const d = hasDb() ? describe : describe.skip;
+const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
+
+/**
+ * Para cada cargo, todo item de menu "available" que ele enxerga precisa carregar sem erro
+ * (as mesmas consultas que a página faz no servidor). Itens sem permissão não aparecem no menu.
+ */
+d('Telas do menu carregam para cada cargo (Postgres real)', () => {
+  let db: Db; let org: string; let customerId: string; let orderId: string;
+  const users = {} as Record<RoleKey, { id: string; email: string }>;
+  const period = () => ({ from: `${day().slice(0, 8)}01`, to: day() });
+  const LOADERS: Record<string, (tx: Tx, perms: Set<string>) => Promise<unknown>> = {
+    'visao-geral': (tx) => dashboardSummary(tx, org),
+    'tempo-real': (tx) => realtimeSnapshot(tx, org),
+    notificacoes: async (tx) => { await listNotifications(tx, org); await unreadCount(tx, org); },
+    crm: async (tx, p) => { await getBoard(tx, org); if (p.has('crm.manage')) await listActiveMembers(tx, org); },
+    clientes: async (tx, p) => { await listCustomers(tx, org, { q: 'Teste' }); await getCustomer(tx, org, customerId); if (p.has('orders.read')) await listOrders(tx, org, { customerId }); },
+    pedidos: async (tx) => { await listOrders(tx, org, { commercial: 'confirmed', mine: '1' }); await getOrder(tx, org, orderId); },
+    tarefas: async (tx) => { await listTasks(tx, org, { scope: 'mine', status: 'open' }); await listTasks(tx, org, { scope: 'all', status: 'done' }); },
+    produtos: async (tx) => { await listProducts(tx, org); await listKits(tx, org); },
+    relatorios: async (tx) => { for (const group of ['day', 'seller', 'product']) await salesReport(tx, org, { ...period(), group }); },
+    colaboradores: async (tx) => { await listActiveMembers(tx, org); await teamPerformance(tx, org, period()); },
+    desempenho: (tx) => teamPerformance(tx, org, period()),
+    comissoes: async (tx) => { await commissionReport(tx, org, period()); await listCommissionPlans(tx, org); },
+    metas: async (tx) => { await goalProgress(tx, org); await listActiveMembers(tx, org); },
+    premiacoes: async (tx) => { await listAwards(tx, org); await goalProgress(tx, org); },
+  };
+
+  beforeAll(async () => {
+    db = testDb();
+    users.owner = await createUser(db, 'smoke-owner');
+    org = await asUser(db, users.owner.id, (tx) => createOrganization(tx, { name: 'Smoke', slug: uniqueSlug('s') }));
+    for (const r of ROLE_KEYS.filter((r) => r !== 'owner')) {
+      users[r] = await createUser(db, `smoke-${r}`);
+      await asUser(db, users.owner.id, (tx) => addMember(tx, org, { email: users[r].email, role: r }));
+    }
+    const p = await asUser(db, users.owner.id, (tx) => saveProduct(tx, org, null, { sku: 'SMK-1', name: 'Produto teste', priceCents: '10,00', costCents: '1', active: 'on' }));
+    customerId = await asUser(db, users.owner.id, (tx) => createCustomer(tx, org, { name: 'Cliente Teste', tags: '' }));
+    orderId = await asUser(db, users.owner.id, (tx) => createOrder(tx, org, { customerId, items: [{ productId: p, quantity: 2 }], discountCents: '0', shippingCents: '0' }));
+    await asUser(db, users.owner.id, (tx) => transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed' }));
+  });
+  afterAll(() => db.end());
+
+  it('todo item disponível do menu tem tela com carregamento testado', () => {
+    const available = MENU.flatMap((s) => s.items).filter((i) => i.status === 'available' && !i.href.startsWith('/admin'));
+    expect(available.map((i) => i.key).sort()).toEqual(Object.keys(LOADERS).sort());
+  });
+
+  for (const role of ROLE_KEYS) {
+    it(`cargo ${role}: telas visíveis carregam`, async () => {
+      const perms = new Set<string>(ROLES[role].permissions);
+      const visible = MENU.flatMap((s) => s.items).filter((i) => i.status === 'available' && LOADERS[i.key] && perms.has(i.permission));
+      for (const item of visible) {
+        await expect(asUser(db, users[role].id, (tx) => LOADERS[item.key]!(tx, perms)), `${role} → ${item.href}`).resolves.not.toThrow();
+      }
+    });
+  }
+});

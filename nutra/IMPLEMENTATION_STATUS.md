@@ -1,6 +1,6 @@
 # Status de implementação — Nutra
 
-Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta validar com credenciais reais · ⏳ não iniciado.
+Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta validar com credenciais reais · ⏳ não iniciado.
 
 ## Fase 1 · Fundação — ✅ código, testes e web publicada / 🟡 worker sem host
 | Item | Estado | Evidência |
@@ -32,8 +32,22 @@ Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Emissor de NF | Provedor não definido · Fase 7 |
 | IA | Aguardando credenciais · Fase 10 |
 
-## Fases 2–10
-⏳ Não iniciadas. Escopo em PROJECT_PLAN.md; tabelas previstas em DATABASE_SCHEMA.md; regras em BUSINESS_RULES.md.
+## Fases 2, 8 e 9 · Comercial, Equipe e Painéis — ✅ código, testes e banco de produção (2026-12-03, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Migrations `20261203000100_phase2_commercial`, `…0200_phase8_team`, `…0300_phase9_dashboards` | ✅ local · ✅ aplicadas no Supabase em 2026-12-03 (autorizado): funil padrão criado para a org existente, 31 transições, nenhuma tabela sem RLS, só `is_member/has_permission/my_rank/shares_org` chamáveis em `private` | aplicadas no Postgres efêmero a cada `npm test` |
+| Clientes (cadastro, busca, etiquetas; CPF/nascimento/endereços em tabelas separadas só com `customers.pii`; auditoria mascara CPF) | ✅ | `commercial-team.test.ts` |
+| Produtos e kits (preço/custo em centavos, kit com composição) | ✅ | idem |
+| Pedidos Pay After: 3 eixos de status (comercial, logística, financeiro), transições numa tabela do banco espelhada no código, histórico, recebimento parcial/total; totais calculados só no banco a partir do cadastro | ✅ | idem (teste compara transições código × banco) |
+| CRM: funis, etapas (aberta/ganho/perdido), negócios, quadro com arrastar e soltar; só o responsável ou `crm.manage` move | ✅ | idem |
+| Tarefas, notificações (geradas por gatilhos do banco na mesma transação — não dependem do worker) | ✅ | idem |
+| Metas (progresso ao vivo), premiações, planos de comissão versionados e imutáveis (taxa vigente na data do recebimento, arredondamento bancário), desempenho da equipe | ✅ | idem |
+| Visão geral, Tempo real (atualiza a cada 15 s), modo TV (sem nomes de clientes; sem ranking para quem só tem `realtime.tv`), Relatórios por dia/vendedor/produto com exportação CSV | ✅ | idem; painéis são calculados ao vivo por funções do banco (não há tabela de snapshots) |
+| Endurecimento: funções do schema `private` deixam de ser chamáveis por usuários (exceto as usadas pelas políticas) | ✅ | teste "funções internas não podem ser chamadas" |
+| Telas de todos os itens acima, ligadas ao menu | ✅ build/typecheck · 🟡 não abertas logado no navegador | `pages-smoke.test.ts`: para cada um dos 10 cargos, cada item de menu visível executa as mesmas consultas da página sem erro. A área logada não foi aberta no navegador do agente (login é do usuário) |
+
+## Fases 3–7 e 10
+⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Paylog, Ads, emissor de NF, IA). Itens aparecem desabilitados no menu com a fase.
 
 ## Pendências conhecidas da Fase 1
 - Convite por e-mail de quem ainda não tem conta (hoje: a pessoa cria a conta e o admin adiciona pelo e-mail). Requer service role key no servidor — decidir na Fase 2.

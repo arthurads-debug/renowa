@@ -3,7 +3,8 @@ import { buildMenu, ROLES } from '@nutra/shared';
 import { NutraLogo } from '@/components/brand/logo';
 import { Icon } from '@/components/ui/icons';
 import { NavLink } from '@/components/ui/nav-link';
-import { appContext } from '@/lib/session';
+import { unreadCount } from '@nutra/domain';
+import { appContext, asCurrentUser } from '@/lib/session';
 import { signOut } from '../login/actions';
 import { switchOrg } from './actions';
 
@@ -12,6 +13,7 @@ export const dynamic = 'force-dynamic';
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await appContext();
   const menu = buildMenu(ctx.permissions);
+  const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const initials = (ctx.user.email ?? '?').slice(0, 2).toUpperCase();
   return (
     <div className="relative flex min-h-screen">
@@ -50,7 +52,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {section.items.map((it) => (
                   <li key={it.key}>
                     {it.status === 'available'
-                      ? <NavLink href={it.href}><span className="h-1 w-1 rounded-full bg-current opacity-50" />{it.label}</NavLink>
+                      ? <NavLink href={it.href} exact={it.href === "/equipe"}><span className="h-1 w-1 rounded-full bg-current opacity-50" />{it.label}
+                          {it.key === 'notificacoes' && unread > 0 && <span className="ml-auto rounded-full bg-lime-300 px-1.5 text-[10px] font-bold text-forest-900" aria-label={`${unread} não lidas`}>{unread > 99 ? '99+' : unread}</span>}</NavLink>
                       : <span className="flex cursor-not-allowed items-center justify-between rounded-xl px-3 py-1.5 text-[13px] text-white/25" title="Módulo ainda não implementado" aria-disabled="true">
                           {it.label}<span className="rounded-full border border-white/10 px-1.5 py-px text-[10px] text-white/30">Fase {it.phase}</span>
                         </span>}
@@ -80,7 +83,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <summary className="cursor-pointer list-none rounded-lg border border-forest-200 px-3 py-1.5 text-xs font-semibold text-forest-800">Menu</summary>
             <div className="absolute right-0 mt-2 max-h-[70vh] w-64 overflow-y-auto rounded-2xl bg-forest-900 p-3 shadow-lift">
               <NavLink href="/" exact>Início</NavLink>
-              {menu.flatMap((s) => s.items.filter((i) => i.status === 'available')).map((it) => <NavLink key={it.key} href={it.href}>{it.label}</NavLink>)}
+              {menu.flatMap((s) => s.items.filter((i) => i.status === 'available')).map((it) => <NavLink key={it.key} href={it.href}>{it.label}{it.key === 'notificacoes' && unread > 0 ? ` (${unread})` : ''}</NavLink>)}
               <form action={signOut} className="mt-2 border-t border-white/10 pt-2"><button className="nav-link w-full">Sair</button></form>
             </div>
           </details>

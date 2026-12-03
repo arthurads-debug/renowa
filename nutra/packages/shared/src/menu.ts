@@ -18,21 +18,21 @@ const i = (key: string, label: string, href: string, permission: Permission, pha
 
 export const MENU: MenuSection[] = [
   { key: 'principal', label: 'Principal', items: [
-    i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9),
-    i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9),
-    i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8),
+    i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9, 'available'),
+    i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9, 'available'),
+    i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8, 'available'),
   ] },
   { key: 'comercial', label: 'Comercial', items: [
     i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3),
     i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4),
-    i('crm', 'CRM e funis', '/crm', 'crm.read', 2),
-    i('clientes', 'Clientes', '/clientes', 'customers.read', 2),
-    i('pedidos', 'Pedidos', '/pedidos', 'orders.read', 2),
-    i('tarefas', 'Tarefas', '/tarefas', 'tasks.read', 8),
+    i('crm', 'CRM e funis', '/crm', 'crm.read', 2, 'available'),
+    i('clientes', 'Clientes', '/clientes', 'customers.read', 2, 'available'),
+    i('pedidos', 'Pedidos', '/pedidos', 'orders.read', 2, 'available'),
+    i('tarefas', 'Tarefas', '/tarefas', 'tasks.read', 8, 'available'),
   ] },
   { key: 'logistica', label: 'Logística', items: [
     i('rastreamento', 'Rastreamento', '/rastreamento', 'logistics.read', 5),
-    i('produtos', 'Produtos e kits', '/produtos', 'products.read', 2),
+    i('produtos', 'Produtos e kits', '/produtos', 'products.read', 2, 'available'),
     i('ocorrencias', 'Ocorrências', '/ocorrencias', 'logistics.read', 5),
     i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5),
   ] },
@@ -41,7 +41,7 @@ export const MENU: MenuSection[] = [
     i('meta-ads', 'Meta Ads', '/meta-ads', 'marketing.read', 6),
     i('google-ads', 'Google Ads', '/google-ads', 'marketing.read', 6),
     i('tracking', 'Tracking', '/tracking', 'tracking.read', 6),
-    i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9),
+    i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9, 'available'),
   ] },
   { key: 'financeiro', label: 'Financeiro', items: [
     i('fin-visao', 'Visão financeira', '/financeiro', 'finance.read', 7),
@@ -54,11 +54,11 @@ export const MENU: MenuSection[] = [
     i('dre', 'DRE', '/financeiro/dre', 'finance.read', 7),
   ] },
   { key: 'equipe', label: 'Equipe', items: [
-    i('colaboradores', 'Colaboradores', '/equipe', 'team.read', 8),
-    i('desempenho', 'Desempenho', '/equipe/desempenho', 'team.read', 8),
-    i('comissoes', 'Comissões', '/equipe/comissoes', 'commissions.read', 8),
-    i('metas', 'Metas', '/equipe/metas', 'goals.manage', 8),
-    i('premiacoes', 'Premiações', '/equipe/premiacoes', 'goals.manage', 8),
+    i('colaboradores', 'Colaboradores', '/equipe', 'team.read', 8, 'available'),
+    i('desempenho', 'Desempenho', '/equipe/desempenho', 'team.read', 8, 'available'),
+    i('comissoes', 'Comissões', '/equipe/comissoes', 'commissions.read', 8, 'available'),
+    i('metas', 'Metas', '/equipe/metas', 'goals.manage', 8, 'available'),
+    i('premiacoes', 'Premiações', '/equipe/premiacoes', 'goals.manage', 8, 'available'),
   ] },
   { key: 'administracao', label: 'Administração', items: [
     i('ia', 'IA', '/admin/ia', 'ai.manage', 10),

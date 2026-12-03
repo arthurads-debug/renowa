@@ -11,6 +11,9 @@ const securityHeaders = [
 
 const config: NextConfig = {
   basePath: '/nutra',
+  // O servidor de desenvolvimento usa outra pasta (.next-dev): assim `npm run build` (checagens, e2e)
+  // não sobrescreve os arquivos do dev em execução, o que derrubava a tela de login com erro 500.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ['@nutra/shared', '@nutra/domain', '@nutra/database', '@nutra/validation'],

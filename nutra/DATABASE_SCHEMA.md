@@ -44,6 +44,10 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - **Funções de leitura:** `goal_progress`, `commission_report`, `team_performance`, `member_directory`, `dashboard_summary`, `realtime_snapshot`, `sales_report` — calculadas ao vivo no fuso da organização. **Não há tabela `realtime_snapshots`**: o painel consulta essas funções a cada atualização.
 - **Endurecimento:** `execute` em todas as funções do schema `private` revogado de `public/anon/authenticated`; liberadas só `is_member`, `has_permission`, `my_rank`, `shares_org` (usadas por políticas).
 
+## Convites (migration `20261203000400`)
+- `invitations` (e-mail em minúsculas, cargo, quem convidou, aceito/cancelado). Um convite pendente por e-mail e organização. Leitura com `permissions.read`; escrita só pelas funções `invite_member` (valida `permissions.manage` e o rank do cargo), `revoke_invitation` e `accept_my_invitations` (chamada a cada acesso do usuário logado; cria o vínculo com o cargo do convite).
+- `guard_membership` ganhou uma exceção: o próprio convidado pode criar o seu vínculo somente no instante em que aceita um convite válido.
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.

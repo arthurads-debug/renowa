@@ -9,7 +9,7 @@ export function mapPgError(e: unknown): never {
   if (err instanceof DomainError) throw err;
   switch (err.code) {
     case '42501': throw new DomainError('forbidden', err.message && !/row-level security|permission denied/.test(err.message) ? err.message : 'Você não tem permissão para esta ação.');
-    case '23505': throw new DomainError('conflict', 'Já existe um registro com esses dados.');
+    case '23505': throw new DomainError('conflict', err.message && !/duplicate key/.test(err.message) ? err.message : 'Já existe um registro com esses dados.');
     case 'P0002': throw new DomainError('not_found', err.message ?? 'Não encontrado.');
     case '28000': throw new DomainError('unauthenticated', 'Sessão inválida.');
     case '23514': throw new DomainError('invalid', err.message && !/violates check constraint/.test(err.message) ? err.message : 'Dados inválidos.');

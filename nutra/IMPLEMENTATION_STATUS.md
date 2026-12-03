@@ -49,7 +49,9 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 ## Fases 3–7 e 10
 ⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Paylog, Ads, emissor de NF, IA). Itens aparecem desabilitados no menu com a fase.
 
-## Pendências conhecidas da Fase 1
-- Convite por e-mail de quem ainda não tem conta (hoje: a pessoa cria a conta e o admin adiciona pelo e-mail). Requer service role key no servidor — decidir na Fase 2.
-- Restrição de membro por operação existe no banco (`membership_operations`) mas ainda não tem tela.
-- Recuperação de senha (Supabase envia o e-mail; falta a página de redefinição).
+## Pendências da Fase 1
+| Item | Estado | Evidência |
+|---|---|---|
+| Convite de quem ainda não tem conta | ✅ código, testes e migration `20261203000400_invitations` aplicada em produção (03/12/2026) | `invitations.test.ts`: convite pendente vira vínculo no primeiro login com o cargo do convite; quem já tem conta entra na hora; anti-escalonamento; convite cancelado não dá acesso; ninguém cria vínculo para si sem convite. O Nutra **não envia e-mail de convite** (exigiria service role key ou SMTP próprio): o administrador avisa a pessoa |
+| Recuperação de senha | ✅ código · 🟡 envio real não testado pelo agente (mandaria e-mail a uma pessoa real) | `/recuperar-senha` → e-mail do Supabase → `/auth/callback` (PKCE ou token) → `/redefinir-senha`. Resposta igual exista ou não a conta; `next` só aceita caminho interno. O cadastro também passa a voltar logado pelo `/auth/callback`. Limitação do PKCE: o link deve ser aberto no mesmo navegador em que foi pedido |
+| Restrição de membro por operação | ⏳ | a tabela `membership_operations` existe, mas pedidos, clientes e negócios ainda não têm operação; uma tela agora não teria efeito real. Decisão pendente com o usuário |

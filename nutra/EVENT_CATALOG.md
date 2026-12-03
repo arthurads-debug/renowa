@@ -22,6 +22,7 @@ Envelope (`DomainEvent`): `id` (uuid), `organizationId`, `type`, `version`, `agg
 | `pipeline.*`, `pipeline.stage.*`, `deal.*` | gatilhos | nenhum ainda |
 | `task.*`, `goal.*`, `commission.plan.*`, `commission.version.*` | gatilhos | nenhum ainda |
 | `award.granted` | gatilho em `awards` | nenhum ainda |
+| `invitation.created` / `.updated` | gatilho em `invitations` | nenhum ainda |
 | `notification.created` | `private.notify` | nenhum ainda (canal de push futuro) |
 
 As **notificações** em si são gravadas por gatilhos na mesma transação da mudança (tarefa atribuída, pedido entregue/com ocorrência/recebido, negócio atribuído, vínculo criado/cargo alterado, premiação) — não dependem do worker, que ainda não tem host em produção.

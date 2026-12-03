@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 import { Icon } from '@/components/ui/icons';
 import { signIn, signUp } from './actions';
@@ -29,6 +30,7 @@ export function AuthForms() {
         {mode === 'up' && (<div className="reveal"><label className="label-dark" htmlFor="fullName">Nome</label><input className="input-dark" id="fullName" name="fullName" autoComplete="name" required /></div>)}
         <div className="reveal" style={{ '--i': 1 } as React.CSSProperties}><label className="label-dark" htmlFor="email">E-mail</label><input className="input-dark" id="email" name="email" type="email" autoComplete="email" placeholder="voce@empresa.com.br" required /></div>
         <div className="reveal" style={{ '--i': 2 } as React.CSSProperties}><label className="label-dark" htmlFor="password">Senha</label><input className="input-dark" id="password" name="password" type="password" minLength={8} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} placeholder="mínimo 8 caracteres" required /></div>
+        {mode === 'in' && <p className="-mt-1 text-right text-xs"><Link href="/recuperar-senha" className="text-lime-300/70 hover:text-lime-200">Esqueci minha senha</Link></p>}
         {state && (
           <p role="status" className={`rounded-xl px-3 py-2 text-sm ${state.ok ? 'bg-lime-300/10 text-lime-200' : 'bg-red-500/10 text-red-300'}`}>{state.message}</p>
         )}

@@ -70,3 +70,36 @@ export async function setMemberStatus(tx: Tx, orgId: string, raw: unknown): Prom
   const r = await guard(tx.query('update public.memberships set status = $3 where organization_id = $1 and id = $2', [orgId, input.membershipId, input.status]));
   if (r.rowCount === 0) throw new DomainError('not_found', 'Membro não encontrado.');
 }
+
+// ---------------------------------------------------------------------
+// Convites: quem já tem conta vira membro na hora; quem não tem recebe o acesso
+// automaticamente no primeiro login com o e-mail convidado.
+// ---------------------------------------------------------------------
+export async function inviteMember(tx: Tx, orgId: string, raw: unknown): Promise<{ kind: 'member' | 'invited'; id: string }> {
+  const input = addMemberInput.parse(raw);
+  await requirePermission(tx, orgId, 'permissions.manage');
+  const { rows } = await guard(tx.query<{ r: { kind: 'member' | 'invited'; id: string } }>('select public.invite_member($1, $2, $3) as r', [orgId, input.email, input.role]));
+  return rows[0]!.r;
+}
+
+export interface InvitationRow { id: string; email: string; role: string; invitedBy: string | null; createdAt: Date }
+
+export async function listInvitations(tx: Tx, orgId: string): Promise<InvitationRow[]> {
+  await requirePermission(tx, orgId, 'permissions.read');
+  const { rows } = await tx.query(`select i.id, i.email, i.role_key, coalesce(p.full_name, p.email) as invited_by, i.created_at
+      from public.invitations i left join public.profiles p on p.id = i.invited_by
+     where i.organization_id = $1 and i.accepted_at is null and i.revoked_at is null order by i.created_at desc`, [orgId]);
+  return rows.map((r) => ({ id: r.id, email: r.email, role: r.role_key, invitedBy: r.invited_by, createdAt: r.created_at }));
+}
+
+export async function revokeInvitation(tx: Tx, orgId: string, id: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new DomainError('invalid', 'Convite inválido.');
+  await requirePermission(tx, orgId, 'permissions.manage');
+  await guard(tx.query('select public.revoke_invitation($1, $2)', [orgId, id]));
+}
+
+/** Aceita convites pendentes do e-mail do usuário logado. Devolve quantos vínculos criou. */
+export async function acceptMyInvitations(tx: Tx): Promise<number> {
+  const { rows } = await guard(tx.query<{ n: number }>('select public.accept_my_invitations() as n'));
+  return Number(rows[0]?.n ?? 0);
+}

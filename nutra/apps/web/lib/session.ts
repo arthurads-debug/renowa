@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getDb, withUser, type Tx } from '@nutra/database';
-import { myMemberships, myPermissions, type MembershipSummary } from '@nutra/domain';
+import { acceptMyInvitations, myMemberships, myPermissions, type MembershipSummary } from '@nutra/domain';
 import type { Permission } from '@nutra/shared';
 import { missingConfig } from './env';
 import { supabaseServer } from './supabase';
@@ -33,6 +33,7 @@ export const appContext = cache(async (): Promise<AppContext> => {
   const store = await cookies();
   const wanted = store.get(ORG_COOKIE)?.value;
   const { memberships, org, permissions } = await withUser(getDb(), user.id, async (tx) => {
+    await acceptMyInvitations(tx); // convites pendentes do e-mail viram vínculo no primeiro acesso
     const ms = await myMemberships(tx);
     const org = ms.find((m) => m.organizationId === wanted) ?? ms[0];
     const permissions = org ? await myPermissions(tx, org.organizationId) : new Set<string>();

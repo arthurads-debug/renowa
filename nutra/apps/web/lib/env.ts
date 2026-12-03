@@ -20,3 +20,17 @@ export function supabaseEnv() {
   if (!url || !key) return null;
   return { url, key };
 }
+
+/** Origem pública do site (sem /nutra). Em produção vem de NUTRA_PUBLIC_URL (não secreta), pois o
+ *  Nutra é servido por um rewrite e o host interno não é o que o usuário vê. */
+export function publicOrigin(h: { get(name: string): string | null }): string {
+  if (process.env.NUTRA_PUBLIC_URL) return process.env.NUTRA_PUBLIC_URL.replace(/\/+$/, '');
+  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:5300';
+  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') || host.startsWith('127.') ? 'http' : 'https');
+  return `${proto}://${host}`;
+}
+
+/** Só caminhos internos (evita redirecionamento aberto). */
+export function safeNext(v: string | null | undefined, fallback = '/'): string {
+  return v && /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/.test(v) ? v : fallback;
+}

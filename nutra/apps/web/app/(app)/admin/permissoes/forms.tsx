@@ -1,6 +1,6 @@
 'use client';
 import { useActionState } from 'react';
-import { addMemberAction, changeRoleAction, statusAction } from './actions';
+import { addMemberAction, changeRoleAction, revokeInvitationAction, statusAction } from './actions';
 
 type RoleOpt = { key: string; name: string };
 const Msg = ({ s }: { s: { ok: boolean; message: string } | null }) => s && <span role="status" className={`text-xs ${s.ok ? 'text-brand-700' : 'text-red-600'}`}>{s.message}</span>;
@@ -9,9 +9,9 @@ export function AddMember({ roles }: { roles: RoleOpt[] }) {
   const [s, a, p] = useActionState(addMemberAction, null);
   return (
     <form action={a} className="flex flex-wrap items-end gap-2">
-      <div className="min-w-64 flex-1"><label className="label" htmlFor="email">E-mail (a pessoa já precisa ter conta)</label><input className="input" id="email" name="email" type="email" required /></div>
+      <div className="min-w-64 flex-1"><label className="label" htmlFor="email">E-mail (com ou sem conta no Nutra)</label><input className="input" id="email" name="email" type="email" required /></div>
       <div><label className="label" htmlFor="role">Cargo</label><select className="input" id="role" name="role">{roles.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</select></div>
-      <button className="btn" disabled={p}>Adicionar</button><Msg s={s} />
+      <button className="btn" disabled={p}>Convidar</button><Msg s={s} />
     </form>
   );
 }
@@ -34,5 +34,15 @@ export function MemberRow({ membershipId, role, status, roles, editable }: { mem
       </form>
       <Msg s={rs ?? ss} />
     </div>
+  );
+}
+
+export function RevokeInvitation({ id }: { id: string }) {
+  const [s, a, p] = useActionState(revokeInvitationAction, null);
+  return (
+    <form action={a} className="flex items-center gap-2" onSubmit={(e) => { if (!window.confirm('Cancelar este convite?')) e.preventDefault(); }}>
+      <input type="hidden" name="id" value={id} />
+      <button className="btn-secondary px-2 py-1 text-xs" disabled={p}>Cancelar convite</button><Msg s={s} />
+    </form>
   );
 }

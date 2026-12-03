@@ -1,18 +1,32 @@
-import { listMembers } from '@nutra/domain';
+import { listInvitations, listMembers } from '@nutra/domain';
 import { ALL_PERMISSIONS, PERMISSIONS, ROLES, ROLE_KEYS, canAssignRole } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { formatDateTime } from '@nutra/shared';
-import { AddMember, MemberRow } from './forms';
+import { AddMember, MemberRow, RevokeInvitation } from './forms';
 
 export default async function Page() {
   const ctx = await requirePermission('permissions.read');
-  const members = await asCurrentUser((tx) => listMembers(tx, ctx.org.organizationId));
+  const [members, invitations] = await asCurrentUser((tx) => Promise.all([listMembers(tx, ctx.org.organizationId), listInvitations(tx, ctx.org.organizationId)]));
   const canManage = ctx.permissions.has('permissions.manage');
   const assignable = ROLE_KEYS.filter((r) => canAssignRole(ctx.org.role, r)).map((k) => ({ key: k, name: ROLES[k].name }));
   return (
     <div className="space-y-6">
       <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Permissões</h1></header>
-      {canManage && <div className="card"><h2 className="mb-3 text-lg font-bold text-forest-900">Adicionar membro</h2><AddMember roles={assignable} /></div>}
+      {canManage && <div className="card"><h2 className="mb-1 text-lg font-bold text-forest-900">Convidar membro</h2>
+        <p className="mb-3 text-sm text-forest-400">Se a pessoa já tem conta, entra na hora. Se não tem, o convite fica pendente e vira acesso quando ela criar a conta com este e-mail e entrar (o Nutra não envia e-mail de convite: envie o link de acesso você mesmo).</p>
+        <AddMember roles={assignable} /></div>}
+      {invitations.length > 0 && (
+        <div className="card overflow-x-auto">
+          <h2 className="mb-3 text-lg font-bold text-forest-900">Convites pendentes ({invitations.length})</h2>
+          <table className="table">
+            <thead><tr><th>E-mail</th><th>Cargo</th><th>Convidado por</th><th>Desde</th>{canManage && <th />}</tr></thead>
+            <tbody>{invitations.map((i) => (
+              <tr key={i.id}><td>{i.email}</td><td>{ROLES[i.role as keyof typeof ROLES]?.name ?? i.role}</td><td className="text-xs">{i.invitedBy ?? '—'}</td>
+                <td className="whitespace-nowrap text-xs">{formatDateTime(i.createdAt)}</td>{canManage && <td><RevokeInvitation id={i.id} /></td>}</tr>))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="card overflow-x-auto">
         <h2 className="mb-3 text-lg font-bold text-forest-900">Membros ({members.length})</h2>
         <table className="table">

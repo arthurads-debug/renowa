@@ -1,8 +1,10 @@
 'use server';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { supabaseServer } from '@/lib/supabase';
 import type { ActionState } from '@/lib/actions';
+import { publicOrigin } from '@/lib/env';
 
 const creds = z.object({ email: z.string().trim().email(), password: z.string().min(8, 'mínimo de 8 caracteres') });
 
@@ -22,7 +24,10 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
   if (!p.success) return { ok: false, message: p.error.issues.map((i) => i.message).join('; ') };
   const sb = await supabaseServer();
   if (!sb) redirect('/aguardando-credenciais');
-  const { error } = await sb.auth.signUp({ email: p.data.email, password: p.data.password, options: { data: { full_name: p.data.fullName } } });
+  const { error } = await sb.auth.signUp({ email: p.data.email, password: p.data.password, options: {
+    data: { full_name: p.data.fullName },
+    emailRedirectTo: `${publicOrigin(await headers())}/nutra/auth/callback?next=/`, // confirmou o e-mail → já entra
+  } });
   if (error) return { ok: false, message: 'Não foi possível criar a conta. Verifique os dados.' };
   return { ok: true, message: 'Conta criada. Confirme o e-mail recebido e depois entre.' };
 }

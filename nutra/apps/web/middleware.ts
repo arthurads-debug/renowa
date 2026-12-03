@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
-const PUBLIC = ['/login', '/aguardando-credenciais'];
+const PUBLIC = ['/login', '/aguardando-credenciais', '/recuperar-senha', '/auth/callback'];
 
 // Em produção o Nutra é servido pelo rewrite de renowa-theta.vercel.app/nutra, mas req.url traz o host
 // interno do projeto (nutra-ashen.vercel.app). NUTRA_PUBLIC_URL (não secreta) fixa o domínio público;

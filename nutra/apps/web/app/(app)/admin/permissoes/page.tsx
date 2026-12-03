@@ -11,15 +11,15 @@ export default async function Page() {
   const assignable = ROLE_KEYS.filter((r) => canAssignRole(ctx.org.role, r)).map((k) => ({ key: k, name: ROLES[k].name }));
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Permissões</h1>
-      {canManage && <div className="card"><h2 className="mb-3 font-semibold">Adicionar membro</h2><AddMember roles={assignable} /></div>}
+      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Permissões</h1></header>
+      {canManage && <div className="card"><h2 className="mb-3 text-lg font-bold text-forest-900">Adicionar membro</h2><AddMember roles={assignable} /></div>}
       <div className="card overflow-x-auto">
-        <h2 className="mb-3 font-semibold">Membros ({members.length})</h2>
+        <h2 className="mb-3 text-lg font-bold text-forest-900">Membros ({members.length})</h2>
         <table className="table">
           <thead><tr><th>Pessoa</th><th>Cargo</th><th>Situação</th><th>Desde</th><th>Ações</th></tr></thead>
           <tbody>{members.map((m) => (
             <tr key={m.membershipId}>
-              <td>{m.fullName ?? '—'}<div className="text-xs text-slate-500">{m.email}</div></td>
+              <td>{m.fullName ?? '—'}<div className="text-xs text-forest-400">{m.email}</div></td>
               <td>{ROLES[m.role as keyof typeof ROLES]?.name ?? m.role}</td>
               <td>{m.status === 'active' ? 'Ativo' : 'Suspenso'}</td>
               <td className="whitespace-nowrap text-xs">{formatDateTime(m.createdAt)}</td>
@@ -30,7 +30,7 @@ export default async function Page() {
         </table>
       </div>
       <div className="card overflow-x-auto">
-        <h2 className="mb-3 font-semibold">Matriz de cargos × permissões</h2>
+        <h2 className="mb-3 text-lg font-bold text-forest-900">Matriz de cargos × permissões</h2>
         <table className="table text-xs">
           <thead><tr><th>Permissão</th>{ROLE_KEYS.map((r) => <th key={r} className="whitespace-nowrap">{ROLES[r].name}</th>)}</tr></thead>
           <tbody>{ALL_PERMISSIONS.map((p) => (

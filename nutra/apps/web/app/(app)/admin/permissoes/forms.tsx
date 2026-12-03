@@ -19,7 +19,7 @@ export function AddMember({ roles }: { roles: RoleOpt[] }) {
 export function MemberRow({ membershipId, role, status, roles, editable }: { membershipId: string; role: string; status: string; roles: RoleOpt[]; editable: boolean }) {
   const [rs, ra, rp] = useActionState(changeRoleAction, null);
   const [ss, sa, sp] = useActionState(statusAction, null);
-  if (!editable) return <span className="text-xs text-slate-400">—</span>;
+  if (!editable) return <span className="text-xs text-forest-300">—</span>;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <form action={ra} className="flex gap-1">

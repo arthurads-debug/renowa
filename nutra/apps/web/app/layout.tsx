@@ -1,12 +1,21 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { Archivo, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
-export const metadata: Metadata = { title: 'Nutra · Gestão operacional', robots: { index: false, follow: false } };
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo', display: 'swap' });
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
+
+export const metadata: Metadata = {
+  title: { default: 'Renowa Nutra', template: '%s · Renowa Nutra' },
+  description: 'Gestão operacional Pay After',
+  robots: { index: false, follow: false },
+};
+export const viewport: Viewport = { themeColor: '#132B24' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">{children}</body>
+    <html lang="pt-BR" className={`${archivo.variable} ${mono.variable}`}>
+      <body className="min-h-screen">{children}</body>
     </html>
   );
 }

@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const next = rows.length === 50 ? rows[rows.length - 1]!.id : null;
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Auditoria</h1>
+      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Auditoria</h1></header>
       <div className={`card text-sm ${chain.ok ? 'border-brand-200' : 'border-red-300 bg-red-50'}`} data-testid="audit-chain">
         {chain.ok ? `Cadeia de integridade verificada: ${chain.checked} registros sem alteração.` : `ALERTA: cadeia de integridade quebrada no registro #${chain.firstBrokenId}.`}
       </div>
@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <thead><tr><th>#</th><th>Quando (Belém)</th><th>Ator</th><th>Ação</th><th>Alterações</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.id}>
-              <td className="text-xs text-slate-500">{r.id}</td>
+              <td className="text-xs text-forest-400">{r.id}</td>
               <td className="whitespace-nowrap text-xs">{formatDateTime(r.occurredAt)}</td>
               <td className="text-xs">{r.actorEmail ?? r.actorKind}</td>
               <td className="text-xs"><code>{r.action}</code></td>

@@ -17,6 +17,7 @@ Atualizado em 2026-12-02. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Worker com heartbeat | 🟡 | roda localmente; sem host de produção |
 | Telas: Início, Permissões, Auditoria, Integrações, Configurações, Monitoramento | ✅ local | usadas pelo proprietário com Supabase real; org "Renowa Nutra" criada; 9 registros de auditoria encadeados com ator; 9 eventos no outbox aguardando o worker (sem Redis) |
 | E2E Playwright | ✅ parcial | fluxo "Aguardando credenciais", cabeçalhos, basePath. **Fluxos logados aguardam Supabase.** |
+| Identidade visual Renowa Nutra (paleta floresta/folha/lima, logo R da Renowa, cena 3D Three.js, animações) | ✅ publicada 2026-12-03 (autorizado) | login, menu, Início, Administração e telas de estado; respeita `prefers-reduced-motion`; sem WebGL fica o degradê. Área logada conferida só por build/typecheck (sem login no navegador do agente) |
 | Deploy web | ✅ 2026-12-02 (autorizado) | projeto Vercel `nutra` (gru1) atrás do rewrite `renowa-theta.vercel.app/nutra`; redirecionamentos relativos e `allowedOrigins` das Server Actions para funcionar via proxy. Ver DEPLOYMENT.md |
 | Deploy worker + Redis | ⏳ | sem host nem Redis TCP: eventos do outbox ficam pendentes em produção até isso existir |
 

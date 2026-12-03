@@ -8,9 +8,9 @@ type Cat = { key: string; label: string; priceCents: number };
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const toCents = (s: string) => { const v = Number(s.replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) ? Math.round(v * 100) : 0; };
 
-export function OrderBuilder({ customers, catalog, sellers, customerId, addresses, canPii }: {
+export function OrderBuilder({ customers, catalog, sellers, customerId, addresses, canPii, conversationId }: {
   customers: { id: string; name: string; phone: string | null }[]; catalog: Cat[]; sellers: { userId: string; name: string }[];
-  customerId: string; addresses: { id: string; text: string; isDefault: boolean }[]; canPii: boolean;
+  customerId: string; addresses: { id: string; text: string; isDefault: boolean }[]; canPii: boolean; conversationId?: string;
 }) {
   const router = useRouter();
   const [lines, setLines] = useState([{ key: catalog[0]!.key, quantity: 1 }]);
@@ -22,9 +22,10 @@ export function OrderBuilder({ customers, catalog, sellers, customerId, addresse
   return (
     <ActionForm action={createOrderAction} submit="Criar pedido (rascunho)" goTo="/pedidos/:id" className="grid gap-6 lg:grid-cols-3">
       <input type="hidden" name="items" value={JSON.stringify(items)} />
+      {conversationId && <input type="hidden" name="conversationId" value={conversationId} />}
       <div className="card space-y-4 lg:col-span-2">
         <label className="label">Cliente
-          <select name="customerId" required value={customerId} onChange={(e) => router.replace(`/pedidos/novo?cliente=${e.target.value}`)} className="input mt-1">
+          <select name="customerId" required value={customerId} onChange={(e) => router.replace(`/pedidos/novo?cliente=${e.target.value}${conversationId ? `&conversa=${conversationId}` : ''}`)} className="input mt-1">
             <option value="" disabled>Selecione…</option>
             {customers.map((c) => <option key={c.id} value={c.id}>{c.name}{c.phone ? ` · ${c.phone}` : ''}</option>)}
           </select>

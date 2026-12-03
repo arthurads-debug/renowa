@@ -39,10 +39,18 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 | `payment.created` / `.updated` | gatilho `audit_emit` em `order_payments` | conciliar/desfazer é um `.updated`; `order.financial_status_changed` agora leva `method` |
 | `payable.created` / `.updated` | gatilho `audit_emit` em `payables` | pagar e cancelar são `.updated` |
 
+## Fase 3 · Atendimentos
+| Tipo | Origem | Observação |
+|---|---|---|
+| `conversation.message_received` | `public.conversation_ingest` (webhook) | chave de idempotência `conv-in:{org}:{wamid}`; informa se a conversa é nova ou foi reaberta |
+| `conversation.assigned` | `conversation_assign` / `conversation_claim` | de/para e quem fez; o novo responsável recebe notificação na mesma transação |
+| `conversation.status_changed` | `conversation_set_status` | aberto, aguardando cliente, encerrado |
+| `conversation.settings.*`, `conversation.agent.*` | gatilho `audit_emit` | mudanças na distribuição |
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|
-| `message.received`, `message.sent`, `conversation.assigned`, `conversation.closed` | 3 | automações, desempenho, tempo real |
+| `message.sent` | 3 (envio, aguarda credenciais) | desempenho, tempo real |
 | `automation.run.started/completed/failed` | 4 | monitoramento |
 | `paylog.order.synced`, `paylog.order.sync_failed`, `paylog.order.uncertain`, `shipment.status_changed`, `shipment.delivered` | 5 | notificação ao vendedor (link `/atendimentos/{conversationId}?order={orderId}`), financeiro |
 | `ad.spend.imported`, `touchpoint.recorded`, `attribution.computed` | 6 | relatórios |

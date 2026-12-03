@@ -14,6 +14,8 @@ function redirectTo(req: NextRequest, path: string) {
 export async function middleware(req: NextRequest) {
   const url = process.env.NUTRA_SUPABASE_URL; const key = process.env.NUTRA_SUPABASE_ANON_KEY;
   const path = req.nextUrl.pathname;
+  // Webhooks são autenticados pela assinatura do provedor, não por sessão
+  if (path.startsWith('/api/webhooks/')) return NextResponse.next();
   if (!url || !key || !process.env.DATABASE_URL) {
     if (path === '/aguardando-credenciais') return NextResponse.next();
     return redirectTo(req, '/aguardando-credenciais');

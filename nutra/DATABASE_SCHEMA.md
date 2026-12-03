@@ -62,6 +62,13 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - `payables` (descrição, categoria goods/shipping/marketing/payroll/commission/taxes/rent/software/fees/other, fornecedor, valor, vencimento, competência, situação open/paid/canceled). Escrita só por `create_payable`, `pay_payable`, `cancel_payable` (`finance.manage`). Leitura das duas tabelas com `finance.read`.
 - Painel `finance_summary(org)` e `dre(org, de, até)` (competência; período máximo de 2 anos). Demonstração: `private.seed_demo_finance`.
 
+## Fase 3 · Atendimentos (migration `20261203000800`)
+- `conversations`: uma por contato (`organization_id, channel, contact_wa_id` único), cliente vinculado, responsável, status `open|pending|closed`, não lidas, última mensagem e última mensagem do cliente (janela de 24 h). RLS: `private.conv_visible` (toda a equipe com `conversations.read_all`; senão só a fila e as próprias).
+- `conversation_messages`: `in|out|internal` (notas e registros do sistema), tipo, texto, `external_id` (wamid, único por organização → idempotência), status das enviadas (só avança).
+- `conversation_settings` (modo manual/rodízio/menor carga, manter atendente anterior) e `conversation_agents` (ativo, limite de abertos). `private.conv_pick_agent` trava a linha de configuração.
+- `orders.conversation_id` ganhou chave estrangeira (`on delete set null`); `order_attach_conversation` exige o mesmo cliente.
+- Escrita só por funções: `conversation_ingest` e `conversation_message_status` (apenas `service_role`), `conversation_assign|claim|set_status|add_note|mark_read|link_customer|configure|set_agent`, `conversation_summary`.
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.

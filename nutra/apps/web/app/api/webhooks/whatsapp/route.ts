@@ -1,0 +1,45 @@
+import { getDb, withService } from '@nutra/database';
+import { ingestInbound, ingestStatus, orgForPhoneNumber } from '@nutra/domain';
+import { whatsapp } from '@nutra/integrations';
+import { whatsappWebhookEnv } from '@/lib/env';
+
+export const dynamic = 'force-dynamic';
+export const runtime = 'nodejs';
+
+const text = (body: string, status: number) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+/** Verificação do endpoint pelo painel da Meta. */
+export async function GET(req: Request) {
+  const token = whatsappWebhookEnv().verifyToken;
+  if (!token) return text('Aguardando credenciais', 503);
+  const challenge = whatsapp.verifyChallenge(new URL(req.url).searchParams, token);
+  return challenge ? text(challenge, 200) : text('forbidden', 403);
+}
+
+/**
+ * Notificações (mensagens recebidas e status das enviadas). Assinatura obrigatória.
+ * Idempotente: a mesma mensagem reentregue não duplica (id do WhatsApp único por organização).
+ * Erro interno → 500, para a Meta reenviar.
+ */
+export async function POST(req: Request) {
+  const secret = whatsappWebhookEnv().appSecret;
+  if (!secret) return text('Aguardando credenciais', 503);
+  const raw = await req.text();
+  if (raw.length > 3_000_000) return text('payload too large', 413);
+  if (!whatsapp.verifySignature(raw, req.headers.get('x-hub-signature-256'), secret)) return text('invalid signature', 401);
+  let payload: unknown;
+  try { payload = JSON.parse(raw); } catch { return text('invalid json', 400); }
+  const { inbound, statuses } = whatsapp.parseWebhook(payload);
+  try {
+    await withService(getDb(), async (tx) => {
+      const orgs = new Map<string, string | null>();
+      const orgOf = async (id: string) => { if (!orgs.has(id)) orgs.set(id, await orgForPhoneNumber(tx, id)); return orgs.get(id)!; };
+      for (const m of inbound) { const org = await orgOf(m.phoneNumberId); if (org) await ingestInbound(tx, org, m); }
+      for (const s of statuses) { const org = await orgOf(s.phoneNumberId); if (org) await ingestStatus(tx, org, s); }
+    });
+  } catch (e) {
+    console.error('[whatsapp-webhook]', (e as Error).message);
+    return text('error', 500);
+  }
+  return text('ok', 200);
+}

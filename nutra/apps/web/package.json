@@ -12,6 +12,7 @@
   "dependencies": {
     "@nutra/database": "*",
     "@nutra/domain": "*",
+    "@nutra/integrations": "*",
     "@nutra/shared": "*",
     "@nutra/validation": "*",
     "@supabase/ssr": "*",

@@ -210,6 +210,7 @@ export async function createOrder(tx: Tx, org: string, raw: unknown): Promise<st
   const items = o.items.map((i) => ({ product_id: i.productId ?? null, kit_id: i.kitId ?? null, quantity: i.quantity }));
   const { rows } = await guard(tx.query<{ id: string }>('select public.create_order($1,$2,$3::jsonb,$4,$5,$6,$7,$8,$9) as id',
     [org, o.customerId, JSON.stringify(items), o.discountCents, o.shippingCents, o.notes ?? null, o.addressId ?? null, o.dealId ?? null, o.sellerId ?? null]));
+  if (o.conversationId) await guard(tx.query('select public.order_attach_conversation($1,$2,$3)', [org, rows[0]!.id, o.conversationId]));
   return rows[0]!.id;
 }
 

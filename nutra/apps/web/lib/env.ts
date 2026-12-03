@@ -34,3 +34,8 @@ export function publicOrigin(h: { get(name: string): string | null }): string {
 export function safeNext(v: string | null | undefined, fallback = '/'): string {
   return v && /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/.test(v) ? v : fallback;
 }
+
+/** Credenciais do webhook da WhatsApp Cloud API (Fase 3). Ausentes → endpoint responde "Aguardando credenciais". */
+export function whatsappWebhookEnv() {
+  return { verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || null, appSecret: process.env.WHATSAPP_APP_SECRET || null };
+}

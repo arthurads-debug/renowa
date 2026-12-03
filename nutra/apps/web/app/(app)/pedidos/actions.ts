@@ -3,7 +3,7 @@ import { createOrder, receiveOrder, transitionOrder } from '@nutra/domain';
 import { act, fields, jsonField, type ActionState } from '@/lib/actions';
 
 export async function createOrderAction(_: ActionState, f: FormData) {
-  return act((tx, c) => createOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }), 'Pedido criado como rascunho.', ['/pedidos']);
+  return act((tx, c) => createOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }), 'Pedido criado como rascunho.', ['/pedidos', '/atendimentos']);
 }
 export async function transitionAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId'));

@@ -1,0 +1,205 @@
+import type { Tx } from '@nutra/database';
+import {
+  conversationAgentInput, conversationAssignInput, conversationFilter, conversationLinkInput, conversationNoteInput, conversationSettingsInput,
+  conversationStatusInput, customerInput, uuid,
+} from '@nutra/validation';
+import { requirePermission } from './access';
+import { DomainError, guard } from './errors';
+
+const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+
+// =====================================================================
+// Painel e caixa de entrada
+// =====================================================================
+export interface ConversationSummary { queue: number; mine: number; mineUnread: number; open: number; pending: number; waitingReply: number; closedToday: number }
+
+export async function conversationSummary(tx: Tx, org: string): Promise<ConversationSummary> {
+  await requirePermission(tx, org, 'conversations.read');
+  const s = (await guard(tx.query<{ s: Record<string, unknown> }>('select public.conversation_summary($1) as s', [org]))).rows[0]!.s;
+  return {
+    queue: n(s.queue), mine: n(s.mine), mineUnread: n(s.mine_unread), open: n(s.open), pending: n(s.pending),
+    waitingReply: n(s.waiting_reply), closedToday: n(s.closed_today),
+  };
+}
+
+export interface ConversationRow {
+  id: string; contactName: string | null; waId: string; customerId: string | null; customerName: string | null; status: string;
+  assigneeId: string | null; assigneeName: string | null; unread: number; lastMessageAt: Date; lastInboundAt: Date | null; preview: string | null;
+}
+
+const mapRow = (r: Record<string, unknown>): ConversationRow => ({
+  id: r.id as string, contactName: r.contact_name as string | null, waId: r.contact_wa_id as string, customerId: r.customer_id as string | null,
+  customerName: r.customer_name as string | null, status: r.status as string, assigneeId: r.assignee_user_id as string | null,
+  assigneeName: r.assignee_name as string | null, unread: n(r.unread_count), lastMessageAt: r.last_message_at as Date,
+  lastInboundAt: r.last_inbound_at as Date | null, preview: r.last_preview as string | null,
+});
+
+/** A RLS já restringe: sem "ver toda a equipe", só aparecem a fila e os atendimentos da própria pessoa. */
+export async function listConversations(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: ConversationRow[]; total: number }> {
+  const f = conversationFilter.parse(raw);
+  await requirePermission(tx, org, 'conversations.read');
+  const q = f.q ? `%${f.q.toLowerCase()}%` : null;
+  const qd = f.q ? f.q.replace(/\D/g, '') : '';
+  const { rows } = await tx.query(`
+    select c.id, c.contact_name, c.contact_wa_id, c.customer_id, cu.name as customer_name, c.status, c.assignee_user_id,
+           coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, c.unread_count, c.last_message_at, c.last_inbound_at, c.last_preview,
+           count(*) over() as total
+      from public.conversations c
+      left join public.customers cu on cu.id = c.customer_id
+      left join public.profiles p on p.id = c.assignee_user_id
+     where c.organization_id = $1
+       and case $2
+             when 'mine' then c.status <> 'closed' and c.assignee_user_id = auth.uid()
+             when 'queue' then c.status <> 'closed' and c.assignee_user_id is null
+             when 'open' then c.status = 'open'
+             when 'pending' then c.status = 'pending'
+             when 'closed' then c.status = 'closed'
+             else true end
+       and ($3::uuid is null or c.assignee_user_id = $3)
+       and ($4::text is null or lower(coalesce(c.contact_name, '')) like $4 or lower(coalesce(cu.name, '')) like $4
+            or ($5 <> '' and c.contact_wa_id like '%' || $5 || '%'))
+     order by case when c.status <> 'closed' and c.unread_count > 0 then 0 else 1 end, c.last_message_at desc
+     limit $6 offset $7`, [org, f.box, f.assignee ?? null, q, qd, f.limit, f.offset]);
+  return { total: n(rows[0]?.total), rows: rows.map(mapRow) };
+}
+
+export interface ConversationMessage {
+  id: number; direction: 'in' | 'out' | 'internal'; kind: string; body: string | null; status: string | null; error: string | null;
+  authorName: string | null; at: Date;
+}
+export interface ConversationOrder { id: string; number: number; totalCents: number; commercial: string; logistics: string; financial: string; createdAt: Date }
+
+export async function getConversation(tx: Tx, org: string, id: string) {
+  uuid.parse(id);
+  await requirePermission(tx, org, 'conversations.read');
+  const { rows } = await tx.query(`
+    select c.*, cu.name as customer_name, cu.phone as customer_phone, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name
+      from public.conversations c left join public.customers cu on cu.id = c.customer_id left join public.profiles p on p.id = c.assignee_user_id
+     where c.organization_id = $1 and c.id = $2`, [org, id]);
+  if (!rows[0]) throw new DomainError('not_found', 'Atendimento não encontrado.');
+  const msgs = (await tx.query(`
+    select * from (
+      select m.id, m.direction, m.kind, m.body, m.status, m.error, m.occurred_at, coalesce(nullif(trim(p.full_name), ''), p.email) as author
+        from public.conversation_messages m left join public.profiles p on p.id = m.author_user_id
+       where m.organization_id = $1 and m.conversation_id = $2 order by m.occurred_at desc, m.id desc limit 300) x
+     order by occurred_at, id`, [org, id])).rows;
+  return {
+    conversation: { ...mapRow(rows[0]), customerPhone: rows[0].customer_phone as string | null, createdAt: rows[0].created_at as Date, closedAt: rows[0].closed_at as Date | null },
+    messages: msgs.map((m) => ({ id: n(m.id), direction: m.direction, kind: m.kind, body: m.body, status: m.status, error: m.error, authorName: m.author, at: m.occurred_at })) as ConversationMessage[],
+  };
+}
+
+/** Pedidos aparecem só para quem pode ver pedidos (RLS). Sem a permissão, a lista vem vazia. */
+export async function conversationOrders(tx: Tx, org: string, conversationId: string, customerId: string | null): Promise<ConversationOrder[]> {
+  uuid.parse(conversationId);
+  const { rows } = await tx.query(`select id, number, total_cents, commercial_status, logistics_status, financial_status, created_at
+      from public.orders where organization_id = $1 and (conversation_id = $2 or ($3::uuid is not null and customer_id = $3))
+      order by (conversation_id is not distinct from $2) desc, created_at desc limit 10`, [org, conversationId, customerId]);
+  return rows.map((o) => ({ id: o.id, number: n(o.number), totalCents: n(o.total_cents), commercial: o.commercial_status, logistics: o.logistics_status,
+    financial: o.financial_status, createdAt: o.created_at }));
+}
+
+// =====================================================================
+// Ações
+// =====================================================================
+export async function assignConversation(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const a = conversationAssignInput.parse(raw);
+  await requirePermission(tx, org, 'conversations.assign');
+  await guard(tx.query('select public.conversation_assign($1,$2,$3,$4)', [org, a.conversationId, a.userId ?? null, a.note ?? null]));
+}
+
+export async function claimConversation(tx: Tx, org: string, conversationId: string): Promise<void> {
+  uuid.parse(conversationId);
+  await requirePermission(tx, org, 'conversations.reply');
+  await guard(tx.query('select public.conversation_claim($1,$2)', [org, conversationId]));
+}
+
+export async function setConversationStatus(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = conversationStatusInput.parse(raw);
+  await guard(tx.query('select public.conversation_set_status($1,$2,$3)', [org, s.conversationId, s.status]));
+}
+
+export async function addConversationNote(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = conversationNoteInput.parse(raw);
+  await guard(tx.query('select public.conversation_add_note($1,$2,$3)', [org, s.conversationId, s.body]));
+}
+
+export async function markConversationRead(tx: Tx, org: string, conversationId: string): Promise<void> {
+  uuid.parse(conversationId);
+  await tx.query('select public.conversation_mark_read($1,$2)', [org, conversationId]);
+}
+
+export async function linkConversationCustomer(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = conversationLinkInput.parse(raw);
+  await guard(tx.query('select public.conversation_link_customer($1,$2,$3)', [org, s.conversationId, s.customerId ?? null]));
+}
+
+/** Cadastra o contato como cliente (telefone do WhatsApp) e já vincula ao atendimento, na mesma transação. */
+export async function createCustomerFromConversation(tx: Tx, org: string, conversationId: string, raw: unknown): Promise<string> {
+  uuid.parse(conversationId);
+  const c = customerInput.parse(raw);
+  await requirePermission(tx, org, 'customers.manage');
+  const { rows } = await guard(tx.query<{ id: string }>(
+    'insert into public.customers (organization_id, name, phone, email, notes, tags, owner_user_id) values ($1,$2,$3,$4,$5,$6,auth.uid()) returning id',
+    [org, c.name, c.phone ?? null, c.email ?? null, c.notes ?? null, c.tags]));
+  await guard(tx.query('select public.conversation_link_customer($1,$2,$3)', [org, conversationId, rows[0]!.id]));
+  return rows[0]!.id;
+}
+
+// =====================================================================
+// Distribuição e atendentes
+// =====================================================================
+export interface ConversationAgent { userId: string; name: string; role: string; active: boolean; maxOpen: number; openNow: number; configured: boolean }
+
+export async function conversationSettings(tx: Tx, org: string) {
+  await requirePermission(tx, org, 'conversations.read');
+  const s = (await tx.query('select assignment_mode, keep_previous_agent from public.conversation_settings where organization_id = $1', [org])).rows[0];
+  const agents = (await tx.query(`
+    select m.user_id, coalesce(nullif(trim(p.full_name), ''), p.email) as name, m.role_key, a.active, a.max_open,
+           (select count(*) from public.conversations c where c.organization_id = $1 and c.assignee_user_id = m.user_id and c.status <> 'closed') as open_now
+      from public.memberships m join public.profiles p on p.id = m.user_id
+      join public.role_permissions rp on rp.role_key = m.role_key and rp.permission_key = 'conversations.reply'
+      left join public.conversation_agents a on a.organization_id = m.organization_id and a.user_id = m.user_id
+     where m.organization_id = $1 and m.status = 'active' order by name`, [org])).rows;
+  return {
+    mode: (s?.assignment_mode ?? 'manual') as 'manual' | 'round_robin' | 'least_load',
+    keepPrevious: s?.keep_previous_agent ?? true,
+    agents: agents.map((a) => ({ userId: a.user_id, name: a.name, role: a.role_key, active: a.active === true, maxOpen: a.max_open ?? 40,
+      openNow: n(a.open_now), configured: a.active !== null })) as ConversationAgent[],
+  };
+}
+
+export async function configureConversations(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = conversationSettingsInput.parse(raw);
+  await requirePermission(tx, org, 'conversations.assign');
+  await guard(tx.query('select public.conversation_configure($1,$2,$3)', [org, s.mode, s.keepPrevious]));
+}
+
+export async function setConversationAgent(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = conversationAgentInput.parse(raw);
+  await requirePermission(tx, org, 'conversations.assign');
+  await guard(tx.query('select public.conversation_set_agent($1,$2,$3,$4)', [org, s.userId, s.active, s.maxOpen]));
+}
+
+// =====================================================================
+// Entrada pelo webhook (somente com transação de serviço)
+// =====================================================================
+export interface InboundMessage { waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null }
+export interface StatusUpdate { externalId: string; status: string; error: string | null }
+
+/** Organização dona do número (phone_number_id gravado na conexão da integração). */
+export async function orgForPhoneNumber(tx: Tx, phoneNumberId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ id: string }>(
+    `select organization_id as id from public.integration_connections where provider = 'whatsapp_cloud' and config->>'phone_number_id' = $1`, [phoneNumberId]);
+  return rows.length === 1 ? rows[0]!.id : null;
+}
+
+export async function ingestInbound(tx: Tx, org: string, m: InboundMessage): Promise<number | null> {
+  const { rows } = await tx.query<{ id: string | null }>('select public.conversation_ingest($1,$2,$3,$4,$5,$6,$7) as id',
+    [org, m.waId, m.name, m.externalId, m.kind, m.body, m.at]);
+  return rows[0]?.id === null || rows[0]?.id === undefined ? null : Number(rows[0].id);
+}
+
+export async function ingestStatus(tx: Tx, org: string, s: StatusUpdate): Promise<void> {
+  await tx.query('select public.conversation_message_status($1,$2,$3,$4)', [org, s.externalId, s.status, s.error]);
+}

@@ -77,8 +77,23 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Notas fiscais | ⏳ emissor não definido | item segue desabilitado no menu |
 | Confirmação automática de pagamento/frustração pela Paylog e leitura de extrato bancário | ⏳ aguardando credenciais | conciliação é manual |
 
-## Fases 3, 4, 6 e 10
-⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Ads, IA). Itens aparecem desabilitados no menu com a fase.
+## Fase 3 · Atendimentos (parte interna) — ✅ código, testes e migration `20261203000800` aplicada em produção (03/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Conversas e mensagens (`conversations`, `conversation_messages`), uma conversa por contato, reaberta quando o cliente volta a escrever | ✅ | `conversations.test.ts` |
+| Entrada só pelo serviço (`public.conversation_ingest`), idempotente pelo id da mensagem do WhatsApp; vincula o cliente pelo telefone | ✅ | reentrega não duplica; usuário logado não consegue inserir mensagens |
+| Visibilidade: quem não "vê toda a equipe" enxerga só a fila e os próprios atendimentos (RLS) | ✅ | vendedor não vê o atendimento do colega; financeiro sem acesso |
+| Fila, assumir, transferir (com motivo, notificação e registro no histórico), devolver para a fila; status aberto/aguardando/encerrado | ✅ | vendedor não transfere; só o responsável ou a supervisão muda o status |
+| Distribuição automática: manual, rodízio, menor carga; limite de abertos por atendente; manter o atendente anterior na reabertura. Escolha com trava no banco | ✅ | 6 mensagens simultâneas → 3 para cada atendente; atendente lotado é pulado |
+| Notas internas; cadastrar o contato como cliente ou vincular a um cliente existente | ✅ | idem |
+| Pedido criado dentro do atendimento (`orders.conversation_id`), com o mesmo cliente; entrega avisa o vendedor com o link `/atendimentos/{conversa}?order={pedido}` | ✅ | cliente diferente é recusado; notificação conferida |
+| Webhook `/nutra/api/webhooks/whatsapp`: verificação (hub.challenge) e assinatura `X-Hub-Signature-256` (HMAC-SHA256 do corpo bruto com o App Secret), mensagens e status das enviadas | ✅ código e teste unitário · ⏳ sem credenciais | sem `WHATSAPP_APP_SECRET`/`WHATSAPP_VERIFY_TOKEN` responde 503 "Aguardando credenciais"; o número é ligado à organização por `integration_connections.config.phone_number_id` |
+| **Responder pelo Nutra** (envio pela Cloud API, modelos fora da janela de 24 h, download de mídia) | ⏳ aguardando credenciais | a tela mostra o aviso e o botão "Abrir no WhatsApp" (wa.me) para responder pelo aplicativo; nenhum botão de envio simulado |
+| Demonstração: ~34 conversas (fila, em andamento, aguardando cliente, encerradas) com clientes fictícios, notas e pedidos ligados | ✅ | teste da demonstração |
+| Telas `/atendimentos`, `/atendimentos/{id}`, `/atendimentos/configuracoes` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
+
+## Fases 4, 6 e 10
+⏳ Não iniciadas — dependem de infraestrutura ou credenciais externas (worker com Redis, Ads, IA). Itens aparecem desabilitados no menu com a fase.
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

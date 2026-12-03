@@ -6,6 +6,7 @@ import {
   listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot,
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
+  conversationSummary, conversationSettings, listConversations,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
@@ -45,6 +46,11 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
     frustrados: (tx) => listFrustrated(tx, org, { q: 'Teste' }),
     pagar: async (tx) => { await listPayables(tx, org, { status: 'overdue', category: 'rent' }); await listPayables(tx, org, { status: 'all' }); },
     dre: (tx) => dre(tx, org, period()),
+    atendimentos: async (tx, p) => {
+      await conversationSummary(tx, org);
+      for (const box of ['mine', 'queue', 'open', 'pending', 'closed', 'all']) await listConversations(tx, org, { box, q: 'Teste' });
+      if (p.has('conversations.assign')) await conversationSettings(tx, org);
+    },
   };
 
   beforeAll(async () => {

@@ -23,7 +23,7 @@ export const MENU: MenuSection[] = [
     i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8, 'available'),
   ] },
   { key: 'comercial', label: 'Comercial', items: [
-    i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3),
+    i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3, 'available'),
     i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4),
     i('crm', 'CRM e funis', '/crm', 'crm.read', 2, 'available'),
     i('clientes', 'Clientes', '/clientes', 'customers.read', 2, 'available'),

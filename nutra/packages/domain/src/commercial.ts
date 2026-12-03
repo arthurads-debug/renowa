@@ -222,7 +222,12 @@ export async function transitionOrder(tx: Tx, org: string, raw: unknown): Promis
 export async function receiveOrder(tx: Tx, org: string, raw: unknown): Promise<void> {
   const r = orderReceiveInput.parse(raw);
   await requirePermission(tx, org, 'finance.manage');
-  await guard(tx.query('select public.order_receive($1,$2,$3,$4)', [org, r.orderId, r.amountCents, r.note ?? null]));
+  // data local da organização → timestamptz no banco; data futura é recusada por public.order_receive
+  await guard(tx.query(`select public.order_receive($1,$2,$3,$4,$5, case when $6::text is null then null
+      when length($6) = 10 and $6::date = (now() at time zone (select timezone from public.organizations where id = $1))::date then now()
+      when length($6) = 10 then ($6 || 'T12:00')::timestamp at time zone (select timezone from public.organizations where id = $1)
+      else $6::timestamp at time zone (select timezone from public.organizations where id = $1) end)`,
+    [org, r.orderId, r.amountCents, r.note ?? null, r.method, r.paidAt ?? null]));
 }
 
 // =====================================================================

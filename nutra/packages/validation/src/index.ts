@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GOAL_METRICS, ROLE_KEYS, parseBRL, type GoalMetric, type RoleKey } from '@nutra/shared';
+import { GOAL_METRICS, PAYABLE_CATEGORIES, PAYMENT_METHODS, ROLE_KEYS, parseBRL, type GoalMetric, type RoleKey } from '@nutra/shared';
 
 export const slug = z.string().trim().toLowerCase().min(2).max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'use letras minúsculas, números e hífens');
 export const uuid = z.string().uuid();
@@ -100,7 +100,11 @@ export const orderInput = z.object({
 export const orderTransitionInput = z.object({
   orderId: uuid, axis: z.enum(['commercial', 'logistics', 'financial']), to: z.string().min(2).max(40), note: opt(z.string().trim().max(1000)),
 });
-export const orderReceiveInput = z.object({ orderId: uuid, amountCents: brl.refine((v) => v > 0, 'informe um valor'), note: opt(z.string().trim().max(1000)) });
+export const orderReceiveInput = z.object({
+  orderId: uuid, amountCents: brl.refine((v) => v > 0, 'informe um valor'), note: opt(z.string().trim().max(1000)),
+  method: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')),
+  paidAt: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'data inválida')),
+});
 export const orderFilter = z.object({
   q: opt(z.string().trim().max(60)),
   commercial: opt(z.enum(['draft', 'confirmed', 'canceled'])),
@@ -192,3 +196,33 @@ export const returnAdvanceInput = z.object({
   outcome: opt(z.enum(RETURN_OUTCOMES)), note: opt(z.string().trim().max(1000)),
 });
 export const returnFilter = z.object({ status: z.enum(['active', 'closed', 'all']).default('active') });
+
+// ---------------------------------------------------------------------
+// Fase 7 · Financeiro
+// ---------------------------------------------------------------------
+const page = { limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) };
+export const receivableFilter = z.object({
+  q: opt(z.string().trim().max(60)),
+  bucket: z.enum(['all', 'delivered', 'in_route', 'overdue', 'partial']).default('all'),
+  ...page,
+});
+export const paymentFilter = z.object({
+  from: opt(day), to: opt(day), method: opt(z.enum(PAYMENT_METHODS)),
+  reconciled: z.enum(['all', 'yes', 'no']).default('all'),
+  ...page,
+});
+export const reconcileInput = z.object({
+  paymentId: uuid, reconciled: z.preprocess((v) => v === '1' || v === 'true' || v === true, z.boolean()), note: opt(z.string().trim().max(500)),
+});
+export const payableInput = z.object({
+  description: z.string().trim().min(2).max(200), category: z.enum(PAYABLE_CATEGORIES), supplier: opt(z.string().trim().max(120)),
+  amountCents: brl.refine((v) => v > 0, 'informe um valor'), dueDate: day, competenceDate: opt(day), notes: opt(z.string().trim().max(2000)),
+});
+export const payablePayInput = z.object({
+  payableId: uuid, paidCents: opt(brl.refine((v) => v > 0, 'valor inválido')),
+  method: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')), paidAt: opt(day),
+});
+export const payableFilter = z.object({
+  status: z.enum(['open', 'overdue', 'paid', 'canceled', 'all']).default('open'),
+  category: opt(z.enum(PAYABLE_CATEGORIES)), ...page,
+});

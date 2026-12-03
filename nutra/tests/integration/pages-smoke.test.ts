@@ -5,6 +5,7 @@ import {
   addMember, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
   listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot,
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
+  dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
@@ -37,6 +38,13 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
     comissoes: async (tx) => { await commissionReport(tx, org, period()); await listCommissionPlans(tx, org); },
     metas: async (tx) => { await goalProgress(tx, org); await listActiveMembers(tx, org); },
     premiacoes: async (tx) => { await listAwards(tx, org); await goalProgress(tx, org); },
+    'fin-visao': (tx) => financeSummary(tx, org),
+    receber: async (tx) => { await listReceivables(tx, org, { bucket: 'overdue', q: 'Teste' }); await listReceivables(tx, org, { bucket: 'all' }); },
+    pagamentos: (tx) => listPayments(tx, org, { ...period(), method: 'pix', reconciled: 'all' }),
+    conciliacao: async (tx) => { await listPayments(tx, org, { reconciled: 'no' }); await listPayments(tx, org, { reconciled: 'yes' }); },
+    frustrados: (tx) => listFrustrated(tx, org, { q: 'Teste' }),
+    pagar: async (tx) => { await listPayables(tx, org, { status: 'overdue', category: 'rent' }); await listPayables(tx, org, { status: 'all' }); },
+    dre: (tx) => dre(tx, org, period()),
   };
 
   beforeAll(async () => {

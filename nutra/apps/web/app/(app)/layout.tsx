@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 {section.items.map((it) => (
                   <li key={it.key}>
                     {it.status === 'available'
-                      ? <NavLink href={it.href} exact={it.href === "/equipe"}><span className="h-1 w-1 rounded-full bg-current opacity-50" />{it.label}
+                      ? <NavLink href={it.href} exact={it.href === "/equipe" || it.href === "/financeiro"}><span className="h-1 w-1 rounded-full bg-current opacity-50" />{it.label}
                           {it.key === 'notificacoes' && unread > 0 && <span className="ml-auto rounded-full bg-lime-300 px-1.5 text-[10px] font-bold text-forest-900" aria-label={`${unread} não lidas`}>{unread > 99 ? '99+' : unread}</span>}</NavLink>
                       : <span className="flex cursor-not-allowed items-center justify-between rounded-xl px-3 py-1.5 text-[13px] text-white/25" title="Módulo ainda não implementado" aria-disabled="true">
                           {it.label}<span className="rounded-full border border-white/10 px-1.5 py-px text-[10px] text-white/30">Fase {it.phase}</span>

@@ -62,8 +62,23 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 - "Apagar demonstração" (só o proprietário) remove tudo da organização; organizações reais são recusadas pelo banco; `is_demo` não pode ser alterado. A auditoria do povoamento e da remoção permanece (é imutável). Eventos do outbox gerados pelo povoamento são descartados para o worker não processar dados fictícios.
 - Testes: criação única e idempotente, consistência (totais = itens, nenhum evento no futuro), nada na organização real, remoção sem sobras em nenhuma tabela com `organization_id`.
 
-## Fases 3, 4, 6, 7 e 10
-⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Ads, emissor de NF, IA) ou ficam para a próxima etapa (Financeiro). Itens aparecem desabilitados no menu com a fase.
+## Fase 7 · Financeiro (parte interna) — ✅ código, testes e migration `20261203000700` aplicada em produção (03/12/2026)
+| Item | Estado | Evidência |
+|---|---|---|
+| Recebimento com forma (Pix, boleto, cartão, dinheiro, transferência, outro) e data; data futura recusada; cada pagamento vira um registro (`order_payments`) | ✅ | `finance.test.ts`; recebimentos anteriores migrados do histórico (forma "outro") |
+| Contas a receber: saldo por pedido, entregues há +7 dias, pagos em parte, busca; receber direto da lista | ✅ | idem |
+| Conciliação manual (conferido no extrato), com referência, quem e quando; desfazer; só `finance.reconcile` | ✅ | vendedor e analista recusados |
+| Pedidos frustrados: lista com quando frustrou e vendedor; receber depois tira da lista | ✅ | idem |
+| Contas a pagar: lançar com categoria, vencimento e competência; pagar (valor, forma, data); cancelar; vencidas | ✅ | só `finance.manage` lança; analista só lê |
+| Visão geral: a receber, recebido/pago no mês, vencidas, frustração, sem conciliar, entradas × saídas em 30 dias, formas de pagamento | ✅ | `public.finance_summary` |
+| DRE gerencial por competência: vendas + frete − descontos − frustrados − devolvidos − reembolsos = receita líquida; − CMV (custo congelado no item, `order_items.unit_cost_cents`) = lucro bruto; − comissões (mesma regra do relatório) − despesas por categoria = resultado; visão de caixa | ✅ | teste confere cada soma; itens antigos receberam o custo cadastrado na instalação |
+| Demonstração: recebimentos com formas variadas (90% conciliados após 3 dias), contas de 2 meses (aluguel, folha, mercadoria, anúncios, fretes, DAS 6%), duas em atraso | ✅ | teste: recebido do pedido = soma dos pagamentos; demonstrações existentes ganham os dados ao aplicar a migration |
+| Telas `/financeiro/*` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
+| Notas fiscais | ⏳ emissor não definido | item segue desabilitado no menu |
+| Confirmação automática de pagamento/frustração pela Paylog e leitura de extrato bancário | ⏳ aguardando credenciais | conciliação é manual |
+
+## Fases 3, 4, 6 e 10
+⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Ads, IA). Itens aparecem desabilitados no menu com a fase.
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

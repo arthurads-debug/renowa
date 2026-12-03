@@ -58,7 +58,9 @@ describe('Menu por permissão', () => {
   });
 
   it('só módulos das fases entregues (1, 2, 5 parte interna, 8 e 9) estão marcados como disponíveis', () => {
-    const delivered = new Set([1, 2, 5, 8, 9]);
-    for (const it of MENU.flatMap((s) => s.items)) expect(it.status === 'available', it.key).toBe(delivered.has(it.phase));
+    const delivered = new Set([1, 2, 5, 7, 8, 9]);
+    // Notas fiscais (Fase 7) dependem do emissor externo, ainda não escolhido: seguem desabilitadas.
+    const pending = new Set(['notas']);
+    for (const it of MENU.flatMap((s) => s.items)) expect(it.status === 'available', it.key).toBe(delivered.has(it.phase) && !pending.has(it.key));
   });
 });

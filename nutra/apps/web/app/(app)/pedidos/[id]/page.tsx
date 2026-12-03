@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DomainError, getOrder, listActiveMembers, orderLogistics } from '@nutra/domain';
-import { AXIS_LABEL, CARRIERS, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
+import { AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -92,6 +92,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <ActionForm action={receiveAction} submit="Registrar" className="space-y-2">
                 <input type="hidden" name="orderId" value={o.id} />
                 <input name="amountCents" required inputMode="decimal" defaultValue={(open / 100).toFixed(2).replace('.', ',')} className="input" aria-label="Valor recebido (R$)" />
+                <div className="grid grid-cols-2 gap-2">
+                  <select name="method" defaultValue="pix" className="input" aria-label="Forma de pagamento">
+                    {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
+                  <input type="date" name="paidAt" defaultValue={businessDate()} max={businessDate()} className="input" aria-label="Data do pagamento" />
+                </div>
                 <input name="note" placeholder="Observação (opcional)" className="input" />
               </ActionForm>
             </section>

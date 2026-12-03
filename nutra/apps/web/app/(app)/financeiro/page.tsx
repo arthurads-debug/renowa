@@ -1,0 +1,111 @@
+import Link from 'next/link';
+import { financeSummary } from '@nutra/domain';
+import { PAYMENT_METHOD, formatBRL } from '@nutra/shared';
+import { asCurrentUser, requirePermission } from '@/lib/session';
+import { PageHeader, Stat } from '@/components/ui/page-header';
+import { Progress } from '@/components/ui/bars';
+import { FinanceNav, dm } from './nav';
+
+export const metadata = { title: 'Financeiro' };
+
+export default async function Page() {
+  const ctx = await requirePermission('finance.read');
+  const s = await asCurrentUser((tx) => financeSummary(tx, ctx.org.organizationId));
+  const methods = Object.entries(s.byMethod).sort((a, b) => b[1] - a[1]);
+  const methodTotal = methods.reduce((a, [, v]) => a + v, 0);
+  const in30 = s.series.reduce((a, p) => a + p.in, 0);
+  const out30 = s.series.reduce((a, p) => a + p.out, 0);
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow="Financeiro" title="Visão geral" description="Dinheiro que entrou, que falta entrar e que precisa sair. Tudo calculado no banco a partir dos pedidos, recebimentos e contas lançadas." />
+      <FinanceNav current="/financeiro" permissions={ctx.permissions} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="A receber" value={formatBRL(s.toReceiveCents)} sub={`${formatBRL(s.toReceiveDeliveredCents)} de pedidos já entregues`} />
+        <Stat label="Recebido no mês" value={formatBRL(s.receivedMonthCents)} sub={`hoje: ${formatBRL(s.receivedTodayCents)}`} />
+        <Stat label="Pago no mês" value={formatBRL(s.paidMonthCents)} sub={`${formatBRL(s.payablesNext7Cents)} vencem em 7 dias`} />
+        <Stat label="Contas vencidas" value={formatBRL(s.payablesOverdueCents)} tone={s.payablesOverdueCount ? 'bad' : 'default'}
+          sub={s.payablesOverdueCount ? <Link href="/financeiro/pagar?status=overdue" className="font-semibold text-red-600 hover:underline">{s.payablesOverdueCount} conta(s) em atraso</Link> : 'nenhuma em atraso'} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Entregue e não pago há +7 dias" value={formatBRL(s.overdueCents)} tone={s.overdueCount ? 'warn' : 'default'}
+          sub={<Link href="/financeiro/receber?bucket=overdue" className="hover:underline">{s.overdueCount} pedido(s) para cobrar</Link>} />
+        <Stat label="Frustrado no mês" value={formatBRL(s.frustratedMonthCents)} tone={s.frustratedMonthCents ? 'bad' : 'default'}
+          sub={<Link href="/financeiro/frustrados" className="hover:underline">ver pedidos frustrados</Link>} />
+        <Stat label="Taxa de frustração" value={s.frustrationRate !== null ? `${s.frustrationRate.toLocaleString('pt-BR')}%` : '—'} sub="entregues de 7 a 60 dias atrás" />
+        <Stat label="Sem conciliar" value={s.unreconciledCount} tone={s.unreconciledCount ? 'warn' : 'default'} sub={`${formatBRL(s.unreconciledCents)} a conferir no extrato`} />
+      </div>
+
+      <section className="card">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-forest-900">Entradas e saídas · 30 dias</h2>
+            <p className="text-xs text-forest-400">Recebimentos de clientes × contas pagas, por dia</p>
+          </div>
+          <p className="flex gap-4 text-xs">
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf-500" />Entradas {formatBRL(in30)}</span>
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />Saídas {formatBRL(out30)}</span>
+            <span className={`font-semibold ${in30 - out30 >= 0 ? 'text-leaf-700' : 'text-red-600'}`}>Saldo {formatBRL(in30 - out30)}</span>
+          </p>
+        </div>
+        <CashChart series={s.series} />
+      </section>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="card">
+          <h2 className="text-lg font-bold text-forest-900">Formas de pagamento no mês</h2>
+          {methods.length === 0 ? <p className="mt-3 text-sm text-forest-400">Nenhum recebimento neste mês.</p> : (
+            <ul className="mt-4 space-y-3">{methods.map(([m, v]) => (
+              <li key={m}>
+                <div className="mb-1 flex justify-between text-xs"><span className="font-semibold text-forest-700">{PAYMENT_METHOD[m] ?? m}</span>
+                  <span className="tabular-nums text-forest-400">{formatBRL(v)} · {Math.round((v / Math.max(1, methodTotal)) * 100)}%</span></div>
+                <Progress value={v} max={methods[0]![1]} />
+              </li>))}
+            </ul>
+          )}
+        </section>
+        <section className="card">
+          <h2 className="text-lg font-bold text-forest-900">Ainda não integrado</h2>
+          <ul className="mt-3 space-y-2 text-sm text-forest-600">
+            <li><b>Paylog:</b> confirmação automática de pagamento e frustração. Aguardando credenciais; por enquanto o financeiro registra cada recebimento.</li>
+            <li><b>Notas fiscais:</b> emissor ainda não escolhido. O item fica desabilitado no menu até a integração.</li>
+            <li><b>Extrato bancário:</b> a conciliação é manual, conferindo o extrato do banco ou da maquininha.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function CashChart({ series }: { series: { day: string; in: number; out: number }[] }) {
+  const H = 160;
+  const max = Math.max(1, ...series.map((p) => Math.max(p.in, p.out)));
+  const w = 100 / Math.max(1, series.length);
+  return (
+    <div className="mt-4">
+      <svg viewBox={`0 0 100 ${H}`} preserveAspectRatio="none" className="h-44 w-full overflow-visible" role="img" aria-label="Entradas e saídas por dia">
+        {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2="100" y1={H * f} y2={H * f} stroke="#D6E4DD" strokeWidth=".3" strokeDasharray="1 1" vectorEffect="non-scaling-stroke" />)}
+        {series.map((p, i) => {
+          const hi = (p.in / max) * (H - 4);
+          const ho = (p.out / max) * (H - 4);
+          return (
+            <g key={p.day}>
+              <rect x={i * w + w * 0.12} width={w * 0.36} y={H - hi} height={Math.max(hi, 0.6)} rx={0.5} fill={p.in ? '#44904F' : '#D6E4DD'}
+                className="origin-bottom animate-barUp" style={{ animationDelay: `${i * 15}ms`, transformBox: 'fill-box' }}>
+                <title>{`${dm(p.day)} · entradas ${formatBRL(p.in)}`}</title>
+              </rect>
+              <rect x={i * w + w * 0.52} width={w * 0.36} y={H - ho} height={Math.max(ho, 0.6)} rx={0.5} fill={p.out ? '#FBBF24' : '#D6E4DD'}
+                className="origin-bottom animate-barUp" style={{ animationDelay: `${i * 15 + 8}ms`, transformBox: 'fill-box' }}>
+                <title>{`${dm(p.day)} · saídas ${formatBRL(p.out)}`}</title>
+              </rect>
+            </g>
+          );
+        })}
+      </svg>
+      {series.length > 0 && (
+        <div className="mt-2 flex justify-between text-[10px] text-forest-300">
+          <span>{dm(series[0]!.day)}</span><span>{dm(series[Math.floor((series.length - 1) / 2)]!.day)}</span><span>{dm(series[series.length - 1]!.day)}</span>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -33,6 +33,12 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 | `logistics.incident.created` / `.updated` | gatilho `audit_emit` em `logistics_incidents` | o responsável também recebe notificação na mesma transação |
 | `logistics.return.created` / `.updated` | gatilho `audit_emit` em `order_returns` | abrir/receber devolução também gera `order.logistics_status_changed` |
 
+## Fase 7 · Financeiro interno
+| Tipo | Origem | Observação |
+|---|---|---|
+| `payment.created` / `.updated` | gatilho `audit_emit` em `order_payments` | conciliar/desfazer é um `.updated`; `order.financial_status_changed` agora leva `method` |
+| `payable.created` / `.updated` | gatilho `audit_emit` em `payables` | pagar e cancelar são `.updated` |
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|
@@ -40,5 +46,5 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 | `automation.run.started/completed/failed` | 4 | monitoramento |
 | `paylog.order.synced`, `paylog.order.sync_failed`, `paylog.order.uncertain`, `shipment.status_changed`, `shipment.delivered` | 5 | notificação ao vendedor (link `/atendimentos/{conversationId}?order={orderId}`), financeiro |
 | `ad.spend.imported`, `touchpoint.recorded`, `attribution.computed` | 6 | relatórios |
-| `ledger.entry.posted`, `payment.received`, `payment.reconciled`, `order.frustrated`, `invoice.issued` | 7 | comissões, metas, DRE |
+| `invoice.issued` | 7 (emissor de NF) | pedido, cliente |
 | `commission.calculated`, `goal.progressed` | 8+ | tempo real (hoje o progresso é calculado ao vivo, sem evento) |

@@ -56,6 +56,12 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 ## Organização de demonstração (migration `20261203000600`)
 - `organizations.is_demo` (imutável). `create_demo_organization()` cria e povoa (via `private.seed_demo`) uma organização fictícia por usuário; `delete_demo_organization(org)` apaga tudo dela (só proprietário, só `is_demo`), liberando as guardas de exclusão apenas durante essa remoção (`private.purging`).
 
+## Fase 7 · Financeiro interno (migration `20261203000700`)
+- `order_items.unit_cost_cents`: custo do produto (ou soma do kit) congelado na inclusão do item (gatilho `order_items_cost`); base do CMV.
+- `order_payments` (valor, forma pix/boleto/card/cash/transfer/other, `paid_at`, conciliação `reconciled_at/by/note`). `order_receive(org, pedido, valor, nota, forma, data)` grava o pagamento junto com o histórico; `reconcile_payment` exige `finance.reconcile`.
+- `payables` (descrição, categoria goods/shipping/marketing/payroll/commission/taxes/rent/software/fees/other, fornecedor, valor, vencimento, competência, situação open/paid/canceled). Escrita só por `create_payable`, `pay_payable`, `cancel_payable` (`finance.manage`). Leitura das duas tabelas com `finance.read`.
+- Painel `finance_summary(org)` e `dre(org, de, até)` (competência; período máximo de 2 anos). Demonstração: `private.seed_demo_finance`.
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.

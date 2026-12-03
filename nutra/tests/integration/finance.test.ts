@@ -1,0 +1,134 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Db } from '@nutra/database';
+import {
+  addMember, cancelPayable, createCustomer, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
+  listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, transitionOrder,
+} from '@nutra/domain';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+
+const d = hasDb() ? describe : describe.skip;
+
+const todayLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
+const monthStart = () => `${todayLocal().slice(0, 8)}01`;
+
+d('Fase 7 · Financeiro (Postgres real)', () => {
+  let db: Db; let owner: { id: string }; let fin: { id: string; email: string }; let seller: { id: string; email: string }; let analyst: { id: string; email: string };
+  let org: string; let productId: string; let customerId: string;
+
+  const confirmedOrder = async () => {
+    const id = await asUser(db, owner.id, (tx) => createOrder(tx, org, { customerId, items: [{ productId, quantity: 2 }], discountCents: '0', shippingCents: '0' }));
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'commercial', to: 'confirmed' }));
+    return id;
+  };
+
+  beforeAll(async () => {
+    db = testDb();
+    owner = await createUser(db, 'fin-dono'); fin = await createUser(db, 'fin-fin'); seller = await createUser(db, 'fin-vend'); analyst = await createUser(db, 'fin-anal');
+    org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Financeiro', slug: uniqueSlug('fn') }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: fin.email, role: 'finance' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: analyst.email, role: 'analyst' }));
+    productId = await asUser(db, owner.id, (tx) => saveProduct(tx, org, null, { sku: 'FN-1', name: 'Produto', priceCents: '50,00', costCents: '20,00', active: 'on' }));
+    customerId = await asUser(db, owner.id, (tx) => createCustomer(tx, org, { name: 'Cliente Financeiro', tags: '' }));
+  });
+  afterAll(() => db.end());
+
+  it('custo do item fica congelado no pedido (base do CMV)', async () => {
+    const id = await confirmedOrder();
+    await asUser(db, owner.id, (tx) => saveProduct(tx, org, productId, { sku: 'FN-1', name: 'Produto', priceCents: '50,00', costCents: '35,00', active: 'on' }));
+    const { rows } = await asService(db, (tx) => tx.query('select unit_cost_cents from public.order_items where order_id = $1', [id]));
+    expect(Number(rows[0]!.unit_cost_cents)).toBe(2000);
+    await asUser(db, owner.id, (tx) => saveProduct(tx, org, productId, { sku: 'FN-1', name: 'Produto', priceCents: '50,00', costCents: '20,00', active: 'on' }));
+  });
+
+  it('recebimento registra forma, data e entra para conciliação; data futura é recusada', async () => {
+    const id = await confirmedOrder();
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '40,00', method: 'boleto' }));
+    await expect(asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '10,00', paidAt: '2999-01-01' }))).rejects.toThrow(/futuro/);
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '60,00', method: 'pix', paidAt: todayLocal() }));
+    const pays = await asUser(db, fin.id, (tx) => listPayments(tx, org, { reconciled: 'no' }));
+    const mine = pays.rows.filter((p) => p.orderId === id);
+    expect(mine.map((p) => p.method).sort()).toEqual(['boleto', 'pix']);
+    expect(mine.reduce((a, p) => a + p.amountCents, 0)).toBe(10000);
+
+    // vendedor não concilia; analista lê mas não concilia; financeiro concilia e desfaz
+    await expect(asUser(db, seller.id, (tx) => reconcilePayment(tx, org, { paymentId: mine[0]!.id, reconciled: '1' }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(asUser(db, analyst.id, (tx) => reconcilePayment(tx, org, { paymentId: mine[0]!.id, reconciled: '1' }))).rejects.toMatchObject({ code: 'forbidden' });
+    await asUser(db, fin.id, (tx) => reconcilePayment(tx, org, { paymentId: mine[0]!.id, reconciled: '1', note: 'Extrato 03/12' }));
+    const after = await asUser(db, analyst.id, (tx) => listPayments(tx, org, { reconciled: 'yes' }));
+    expect(after.rows.find((p) => p.id === mine[0]!.id)?.reconciliationNote).toBe('Extrato 03/12');
+    await asUser(db, fin.id, (tx) => reconcilePayment(tx, org, { paymentId: mine[0]!.id, reconciled: '0' }));
+    expect((await asUser(db, fin.id, (tx) => listPayments(tx, org, { reconciled: 'yes' }))).rows.find((p) => p.id === mine[0]!.id)).toBeUndefined();
+
+    // ninguém escreve direto na tabela
+    await expect(asUser(db, fin.id, (tx) => tx.query('update public.order_payments set amount_cents = 1 where organization_id = $1', [org]))).rejects.toThrow();
+  });
+
+  it('contas a receber e frustrados', async () => {
+    const open = await confirmedOrder();
+    const r = await asUser(db, fin.id, (tx) => listReceivables(tx, org, { bucket: 'all' }));
+    expect(r.rows.find((x) => x.id === open)?.balanceCents).toBe(10000);
+    const fr = await confirmedOrder();
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: fr, axis: 'logistics', to: 'posted' }));
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: fr, axis: 'logistics', to: 'in_transit' }));
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: fr, axis: 'logistics', to: 'delivered' }));
+    await asUser(db, fin.id, (tx) => transitionOrder(tx, org, { orderId: fr, axis: 'financial', to: 'frustrated' }));
+    const f = await asUser(db, fin.id, (tx) => listFrustrated(tx, org));
+    expect(f.rows.find((x) => x.id === fr)?.frustratedAt).not.toBeNull();
+    const s = await asUser(db, fin.id, (tx) => financeSummary(tx, org));
+    expect(s.frustratedMonthCents).toBeGreaterThanOrEqual(10000);
+    expect(s.series).toHaveLength(30);
+    // frustrado ainda pode ser recebido depois (cliente pagou atrasado)
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: fr, amountCents: '100,00', method: 'cash' }));
+    expect((await asUser(db, fin.id, (tx) => listFrustrated(tx, org))).rows.find((x) => x.id === fr)).toBeUndefined();
+  });
+
+  it('contas a pagar: lança, paga, cancela; vendedor e analista não lançam', async () => {
+    const t = todayLocal();
+    const a = await asUser(db, fin.id, (tx) => createPayable(tx, org, { description: 'Aluguel', category: 'rent', amountCents: '1.500,00', dueDate: t }));
+    const b = await asUser(db, fin.id, (tx) => createPayable(tx, org, { description: 'Anúncios', category: 'marketing', amountCents: '300,00', dueDate: '2020-01-10', competenceDate: t }));
+    await expect(asUser(db, seller.id, (tx) => createPayable(tx, org, { description: 'Teste', category: 'other', amountCents: '1,00', dueDate: t }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(asUser(db, analyst.id, (tx) => createPayable(tx, org, { description: 'Teste', category: 'other', amountCents: '1,00', dueDate: t }))).rejects.toMatchObject({ code: 'forbidden' });
+    expect((await asUser(db, fin.id, (tx) => listPayables(tx, org, { status: 'overdue' }))).rows.map((r) => r.id)).toContain(b);
+    await expect(asUser(db, fin.id, (tx) => payPayable(tx, org, { payableId: a, paidAt: '2999-01-01' }))).rejects.toThrow(/futuro/);
+    await asUser(db, fin.id, (tx) => payPayable(tx, org, { payableId: a, method: 'transfer' }));
+    await expect(asUser(db, fin.id, (tx) => payPayable(tx, org, { payableId: a }))).rejects.toThrow(/aberto/);
+    await asUser(db, fin.id, (tx) => cancelPayable(tx, org, b));
+    await expect(asUser(db, fin.id, (tx) => cancelPayable(tx, org, b))).rejects.toThrow();
+    const paid = await asUser(db, fin.id, (tx) => listPayables(tx, org, { status: 'paid' }));
+    expect(paid.rows.find((r) => r.id === a)?.paidCents).toBe(150000);
+    const s = await asUser(db, fin.id, (tx) => financeSummary(tx, org));
+    expect(s.paidMonthCents).toBeGreaterThanOrEqual(150000);
+  });
+
+  it('DRE fecha as contas: receita, deduções, CMV, comissões, despesas e resultado', async () => {
+    const period = { from: monthStart(), to: todayLocal() };
+    const r = await asUser(db, fin.id, (tx) => dre(tx, org, period));
+    expect(r.orders).toBeGreaterThan(0);
+    expect(r.cogsCents).toBe(r.orders * 2 * 2000);
+    expect(r.netRevenueCents).toBe(r.grossCents + r.shippingCents - r.discountsCents - r.frustratedCents - r.refundedCents - r.returnedCents);
+    expect(r.grossProfitCents).toBe(r.netRevenueCents - r.cogsCents);
+    expect(r.expenses.rent).toBe(150000);
+    expect(r.expenses.marketing).toBeUndefined(); // cancelada não entra
+    expect(r.resultCents).toBe(r.grossProfitCents - r.commissionsCents - r.expensesTotalCents);
+    await expect(asUser(db, seller.id, (tx) => dre(tx, org, period))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(asUser(db, fin.id, (tx) => dre(tx, org, { from: '2020-01-01', to: '2025-01-01' }))).rejects.toThrow();
+  });
+
+  it('demonstração já vem com recebimentos, conciliação e contas a pagar', async () => {
+    const demo = await asUser(db, seller.id, (tx) => createDemoOrganization(tx));
+    const s = await asUser(db, seller.id, (tx) => financeSummary(tx, demo));
+    expect(s.receivedMonthCents + s.paidMonthCents).toBeGreaterThan(0);
+    expect(s.payablesOverdueCount).toBeGreaterThan(0);
+    expect(Object.keys(s.byMethod).length).toBeGreaterThan(1);
+    const pays = await asUser(db, seller.id, (tx) => listPayments(tx, demo, { reconciled: 'yes', limit: 1 }));
+    expect(pays.total).toBeGreaterThan(0);
+    const r = await asUser(db, seller.id, (tx) => dre(tx, demo, { from: monthStart(), to: todayLocal() }));
+    expect(r.cogsCents).toBeGreaterThan(0);
+    // recebido no pedido = soma dos pagamentos registrados
+    const { rows: bad } = await asService(db, (tx) => tx.query(`
+      select o.id from public.orders o where o.organization_id = $1 and o.financial_status <> 'refunded'
+         and o.received_cents <> coalesce((select sum(amount_cents) from public.order_payments p where p.order_id = o.id), 0)`, [demo]));
+    expect(bad).toEqual([]);
+  });
+});

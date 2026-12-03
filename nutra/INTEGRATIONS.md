@@ -8,8 +8,8 @@ Regra: nenhuma integração aparece como conectada sem teste real feito pelo ser
 | Redis (BullMQ) | 1 | Aguardando credenciais | `REDIS_URL` TCP/TLS |
 | WhatsApp Cloud API | 3 | Aguardando credenciais | App Secret, verify token, token de sistema, phone number id, WABA id |
 | Paylog | 5 | Aguardando credenciais | token Sanctum (painel › Ferramentas › API), segredo do webhook v2 |
-| Meta Ads | 6 | Código pronto · Aguardando credenciais | `META_APP_ID`, `META_APP_SECRET`, `NUTRA_SECRETS_KEY`; permissão `ads_read` |
-| Google Ads | 6 | Código pronto · Aguardando credenciais | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `NUTRA_SECRETS_KEY`; projeto do Cloud com acesso Explorer |
+| Meta Ads | 6 | Código pronto · Aguardando o app (uma vez) | `META_APP_ID`, `META_APP_SECRET`; permissão `ads_read` |
+| Google Ads | 6 | Código pronto · Aguardando o app (uma vez) | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`; projeto do Cloud com acesso Explorer |
 | Notas fiscais | 7 | Provedor não escolhido | — |
 | IA | 10 | Aguardando credenciais | chave do provedor |
 
@@ -56,11 +56,15 @@ Fontes: google-ads/api/docs/sunset-dates, release-notes, rest/overview, rest/com
 - **Investimento:** `POST /v26/customers/{id}/googleAds:search {query, pageToken}` (páginas de 10.000 linhas, `nextPageToken`), cabeçalhos `Authorization: Bearer` e `login-customer-id` (gerente, sem hífens). GAQL: `SELECT segments.date, campaign.id, campaign.name, metrics.cost_micros, metrics.impressions, metrics.clicks FROM campaign WHERE segments.date BETWEEN 'a' AND 'b' AND metrics.impressions > 0`. `metrics.cost_micros` é INT64 (custo CPC+CPM); a página não diz a unidade por extenso — o Nutra usa a convenção do nome (1 unidade = 1.000.000 micros, na moeda `customer.currency_code`), a mesma em uso no painel da Renowa.
 - **No Nutra:** `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` (opcional `GOOGLE_ADS_DEVELOPER_TOKEN`). No Google Cloud, em *Credenciais › ID do cliente OAuth › URIs de redirecionamento autorizados*: `https://renowa-theta.vercel.app/nutra/api/oauth/google`.
 
-## Como o Nutra usa Meta Ads e Google Ads
-- Tokens cifrados com AES-256-GCM (`NUTRA_SECRETS_KEY`) em `private.ad_logins` (nenhum usuário lê; o servidor recebe só a cifra por função que exige `marketing.manage`).
-- "Conectado" só depois de listar as contas de verdade (`integration_connections.status = connected` + `last_tested_at`). Falha real → `error` com a mensagem.
-- Importação: 90 dias na primeira vez, depois os últimos 30 (a plataforma ainda ajusta dias recentes), substituindo o período. Só contas em BRL entram no investimento. Rotina diária às 06:00 (Belém) por Vercel Cron (`CRON_SECRET`) e botão "Importar agora".
-- Campanha da plataforma → campanha do Nutra (várias para uma). O importado vira `ad_spend` (`meta_api`/`google_api`) e, no relatório, substitui o lançamento manual do mesmo dia e campanha.
+## Como o Nutra usa Meta Ads e Google Ads (fluxo "clicar, entrar e escolher")
+- **Uma vez, pela Renowa (dona do app):** `META_APP_ID`/`META_APP_SECRET` e/ou `GOOGLE_ADS_CLIENT_ID`/`GOOGLE_ADS_CLIENT_SECRET` na Vercel e o endereço de retorno cadastrado no app. Sem isso, o cartão mostra "Em preparação" (sem botão). Quem usa o Nutra nunca digita código.
+- **Para quem usa:** Tráfego › Conexões › "Conectar com o Facebook/Google" → login na plataforma → volta numa lista de contas com caixas de marcar → "Salvar e importar". Pronto.
+- Token guardado no **Supabase Vault** (`vault.create_secret`; cifrado pelo Supabase). Só `ad_login_token` o devolve, ao servidor, para `marketing.manage` ou o serviço. Desconectar apaga o segredo do Vault.
+- `state` do OAuth: aleatório (32 bytes), guardado em `private.ad_oauth_states`, uso único, 15 min, amarrado à organização, ao usuário e à plataforma.
+- "Conectado" só depois de listar as contas de verdade. Falha real → `error` com a mensagem.
+- Importação: 90 dias na primeira vez, depois os últimos 30, substituindo o período. Só contas em BRL. Cada campanha da plataforma entra numa campanha do Nutra com o mesmo nome (ou nova); ajuste manual (inclusive "fora do relatório") é respeitado nas próximas importações.
+- Rotina diária às 06:00 (Belém) por Vercel Cron. `CRON_SECRET` é opcional: com ele a rota exige o cabeçalho; sem ele, a rota só importa contas paradas há mais de 6 h (chamadas repetidas não fazem nada) e devolve só contagens.
+- O relatório usa o importado no lugar do lançamento manual do mesmo dia e campanha.
 
 ## NF e IA
 Detalhar ao iniciar cada fase, lendo a documentação oficial vigente (sem inventar endpoints).

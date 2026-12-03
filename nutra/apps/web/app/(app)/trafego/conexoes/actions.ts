@@ -1,48 +1,74 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { unstable_rethrow } from 'next/navigation';
-import { adoptPlatformCampaign, linkPlatformCampaign, listAdLogins, removeAdLogin, setAdAccountEnabled } from '@nutra/domain';
-import { adLoginInput, adSyncInput } from '@nutra/validation';
-import { discoverAccounts, syncAccount } from '@/lib/ads';
+import { redirect, unstable_rethrow } from 'next/navigation';
+import { chooseAdAccounts, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdLogin } from '@nutra/domain';
+import { adChooseInput, adLoginInput, adSyncInput } from '@nutra/validation';
+import { discoverAccounts, syncAccount, syncMany, type Runner } from '@/lib/ads';
 import { act, fields, toState, type ActionState } from '@/lib/actions';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 
 const PATHS = ['/trafego', '/trafego/conexoes', '/trafego/investimento', '/trafego/campanhas', '/admin/integracoes'];
-const userRun = <T,>(fn: (tx: Parameters<Parameters<typeof asCurrentUser>[0]>[0]) => Promise<T>) => asCurrentUser((tx) => fn(tx));
+const userRun: Runner = (fn) => asCurrentUser((tx) => fn(tx));
+const refresh = () => { for (const p of PATHS) revalidatePath(p); };
 
-export async function toggleAccountAction(_: ActionState, f: FormData) {
-  return act((tx, c) => setAdAccountEnabled(tx, c.org.organizationId, fields(f)), 'Escolha salva.', PATHS);
-}
 export async function linkPlatformAction(_: ActionState, f: FormData) {
   return act((tx, c) => linkPlatformCampaign(tx, c.org.organizationId, fields(f)), 'Ligação salva.', PATHS);
 }
-export async function adoptPlatformAction(_: ActionState, f: FormData) {
-  return act((tx, c) => adoptPlatformCampaign(tx, c.org.organizationId, fields(f)), 'Campanha criada e ligada.', PATHS);
-}
 export async function removeLoginAction(_: ActionState, f: FormData) {
-  return act((tx, c) => removeAdLogin(tx, c.org.organizationId, fields(f)), 'Login desconectado. O histórico importado foi mantido.', PATHS);
+  return act((tx, c) => removeAdLogin(tx, c.org.organizationId, fields(f)), 'Desconectado. O histórico já importado foi mantido.', PATHS);
 }
 
-/** Importa agora (fala com a plataforma fora da transação). */
+/** Salva as contas marcadas e já importa o investimento delas. */
+export async function chooseAccountsAction(_: ActionState, f: FormData): Promise<ActionState> {
+  let msg: string;
+  try {
+    const ctx = await requirePermission('marketing.manage');
+    const org = ctx.org.organizationId;
+    const v = adChooseInput.parse(fields(f));
+    await asCurrentUser((tx) => chooseAdAccounts(tx, org, v));
+    const r = await syncMany(userRun, org, v.accountIds);
+    refresh();
+    msg = !v.accountIds.length ? 'Nenhuma conta marcada: nada será importado desse login.'
+      : r.errors.length ? `${r.ok} conta(s) importada(s). ${r.errors[0]}` : `Pronto: ${r.ok} conta(s) conectada(s) e importada(s). Os números chegam sozinhos todo dia.`;
+  } catch (e) { unstable_rethrow(e); return toState(e); }
+  redirect(`/trafego/conexoes?ok=${encodeURIComponent(msg)}`);
+}
+
+/** Importa agora todas as contas ativas da organização. */
+export async function syncAllAction(): Promise<ActionState> {
+  try {
+    const ctx = await requirePermission('marketing.manage');
+    const org = ctx.org.organizationId;
+    const ids = (await asCurrentUser((tx) => listAdAccounts(tx, org))).filter((a) => a.enabled && a.available).map((a) => a.id);
+    if (!ids.length) return { ok: false, message: 'Nenhuma conta marcada para importar.' };
+    const r = await syncMany(userRun, org, ids);
+    refresh();
+    return r.errors.length ? { ok: r.ok > 0, message: `${r.ok} de ${ids.length} atualizada(s). ${r.errors[0]}` } : { ok: true, message: `${r.ok} conta(s) atualizada(s).` };
+  } catch (e) { unstable_rethrow(e); return toState(e); }
+}
+
+/** Importa uma conta. */
 export async function syncAccountAction(_: ActionState, f: FormData): Promise<ActionState> {
   try {
     const ctx = await requirePermission('marketing.manage');
     const { accountId } = adSyncInput.parse(fields(f));
     const r = await syncAccount(userRun, ctx.org.organizationId, accountId);
-    for (const p of PATHS) revalidatePath(p);
+    refresh();
     return r;
   } catch (e) { unstable_rethrow(e); return toState(e); }
 }
 
-/** Atualiza a lista de contas que o login enxerga (refaz o teste real). */
+/** Atualiza a lista de contas do login (refaz o teste real) e abre a escolha. */
 export async function refreshLoginAction(_: ActionState, f: FormData): Promise<ActionState> {
+  let loginId: string;
   try {
     const ctx = await requirePermission('marketing.manage');
-    const { loginId } = adLoginInput.parse(fields(f));
+    loginId = adLoginInput.parse(fields(f)).loginId;
     const login = (await asCurrentUser((tx) => listAdLogins(tx, ctx.org.organizationId))).find((l) => l.id === loginId);
     if (!login) return { ok: false, message: 'Login não encontrado.' };
     const r = await discoverAccounts(userRun, ctx.org.organizationId, loginId, login.provider);
-    for (const p of PATHS) revalidatePath(p);
-    return r;
+    refresh();
+    if (!r.ok) return r;
   } catch (e) { unstable_rethrow(e); return toState(e); }
+  redirect(`/trafego/conexoes?escolher=${loginId}`);
 }

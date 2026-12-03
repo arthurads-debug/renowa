@@ -1,33 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decimalToCents, microsToCents, googleAds, metaAds, secrets } from '@nutra/integrations';
-
-const key = Buffer.alloc(32, 7);
-
-describe('segredos (AES-256-GCM) e state do OAuth', () => {
-  it('cifra e decifra; cifra diferente a cada vez; adulteração falha', () => {
-    const a = secrets.encryptSecret('token-de-teste', key);
-    const b = secrets.encryptSecret('token-de-teste', key);
-    expect(a).not.toBe(b);
-    expect(a).not.toContain('token-de-teste');
-    expect(secrets.decryptSecret(a, key)).toBe('token-de-teste');
-    const parts = a.split('.'); parts[3] = parts[3]!.slice(0, -2) + (parts[3]!.endsWith('AA') ? 'BB' : 'AA');
-    expect(() => secrets.decryptSecret(parts.join('.'), key)).toThrow();
-    expect(() => secrets.decryptSecret(a, Buffer.alloc(32, 8))).toThrow();
-  });
-  it('aceita chave de 32 bytes em base64 ou hex e recusa o resto', () => {
-    expect(secrets.parseKey(key.toString('base64'))?.equals(key)).toBe(true);
-    expect(secrets.parseKey(key.toString('hex'))?.equals(key)).toBe(true);
-    expect(secrets.parseKey('curta')).toBeNull();
-    expect(secrets.parseKey('')).toBeNull();
-  });
-  it('state assinado: válido, adulterado, vencido', () => {
-    const s = secrets.signState({ p: 'meta', o: 'org', exp: Date.now() + 1000 }, key);
-    expect(secrets.verifyState<{ p: string; exp: number }>(s, key)?.p).toBe('meta');
-    expect(secrets.verifyState(s.replace(/^./, (c) => (c === 'e' ? 'f' : 'e')), key)).toBeNull();
-    expect(secrets.verifyState(s, Buffer.alloc(32, 1))).toBeNull();
-    expect(secrets.verifyState(secrets.signState({ exp: Date.now() - 1 }, key), key)).toBeNull();
-  });
-});
+import { decimalToCents, microsToCents, googleAds, metaAds } from '@nutra/integrations';
 
 describe('valores das plataformas → centavos', () => {
   it('Meta: texto decimal sem erro de ponto flutuante', () => {

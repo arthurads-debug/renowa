@@ -1,9 +1,9 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
 import {
-  adAccountsDiscovered, adLoginCiphertext, adLoginFailed, adSyncFailed, adSyncTargets, getAdAccount, storeAdSync, type AdProvider,
+  adAccountsDiscovered, adLoginFailed, adLoginToken, adSyncFailed, adSyncTargets, getAdAccount, storeAdSync, type AdProvider,
 } from '@nutra/domain';
-import { AdsApiError, googleAds, metaAds, secrets } from '@nutra/integrations';
+import { AdsApiError, googleAds, metaAds } from '@nutra/integrations';
 import { businessDate } from '@nutra/shared';
 import { adsEnv } from './env';
 
@@ -16,9 +16,7 @@ export type Runner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 
 export function adsConfig() {
   const env = adsEnv();
-  const key = secrets.parseKey(env.secretsKey);
   return {
-    key,
     meta: env.meta ? { appId: env.meta.appId, appSecret: env.meta.appSecret, version: metaAds.META_VERSION(env.meta.version) } : null,
     google: env.google ? { clientId: env.google.clientId, clientSecret: env.google.clientSecret, developerToken: env.google.developerToken, version: googleAds.GOOGLE_VERSION(env.google.version) } : null,
     cronSecret: env.cronSecret,
@@ -28,7 +26,6 @@ export function adsConfig() {
 /** O que falta para cada plataforma (nomes de variáveis, nunca valores). */
 export function adsMissing(provider: AdProvider): string[] {
   const c = adsConfig(); const miss: string[] = [];
-  if (!c.key) miss.push('NUTRA_SECRETS_KEY');
   if (provider === 'meta' && !c.meta) miss.push('META_APP_ID', 'META_APP_SECRET');
   if (provider === 'google' && !c.google) miss.push('GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET');
   return miss;
@@ -40,10 +37,8 @@ const errDetail = (e: unknown) => (e instanceof AdsApiError ? `${e.message} (${e
 /** Lista as contas que o login enxerga e grava (é o teste real da conexão). */
 export async function discoverAccounts(run: Runner, org: string, loginId: string, provider: AdProvider): Promise<{ ok: boolean; message: string }> {
   const c = adsConfig();
-  if (!c.key) return { ok: false, message: 'Aguardando credenciais: NUTRA_SECRETS_KEY.' };
-  const box = await run((tx) => adLoginCiphertext(tx, org, loginId));
   try {
-    const secret = secrets.decryptSecret(box, c.key);
+    const secret = await run((tx) => adLoginToken(tx, org, loginId));
     let list;
     if (provider === 'meta') {
       if (!c.meta) return { ok: false, message: 'Aguardando credenciais: META_APP_ID e META_APP_SECRET.' };
@@ -69,11 +64,10 @@ export async function syncAccount(run: Runner, org: string, accountId: string): 
   const acc = await run((tx) => getAdAccount(tx, org, accountId));
   if (!acc) return { ok: false, message: 'Conta não encontrada.' };
   if (!acc.loginId) return { ok: false, message: 'Essa conta não tem mais um login conectado. Conecte de novo.' };
-  if (!c.key) return { ok: false, message: 'Aguardando credenciais: NUTRA_SECRETS_KEY.' };
   const to = businessDate(new Date());
   const from = shift(to, acc.lastSyncedAt ? -29 : -89);
   try {
-    const secret = secrets.decryptSecret(await run((tx) => adLoginCiphertext(tx, org, acc.loginId!)), c.key);
+    const secret = await run((tx) => adLoginToken(tx, org, acc.loginId!));
     let res;
     if (acc.provider === 'meta') {
       if (!c.meta) return { ok: false, message: 'Aguardando credenciais: META_APP_ID e META_APP_SECRET.' };
@@ -97,11 +91,18 @@ export async function syncAccount(run: Runner, org: string, accountId: string): 
   }
 }
 
-/** Sincronização agendada de todas as contas ativas (somente serviço). */
-export async function syncAll(): Promise<{ accounts: number; ok: number }> {
+/** Importa várias contas em sequência (após escolher as contas). */
+export async function syncMany(run: Runner, org: string, accountIds: string[]): Promise<{ ok: number; errors: string[] }> {
+  let ok = 0; const errors: string[] = [];
+  for (const id of accountIds.slice(0, 50)) { const r = await syncAccount(run, org, id); if (r.ok) ok++; else errors.push(r.message); }
+  return { ok, errors };
+}
+
+/** Rotina diária de todas as contas ativas (somente serviço). minAgeHours evita repetir conta importada há pouco. */
+export async function syncAll(minAgeHours = 0): Promise<{ accounts: number; ok: number }> {
   const db = getDb();
   const service: Runner = (fn) => withService(db, fn);
-  const targets = await service((tx) => adSyncTargets(tx));
+  const targets = await service((tx) => adSyncTargets(tx, minAgeHours));
   let ok = 0;
   for (const t of targets) if ((await syncAccount(service, t.organizationId, t.accountId)).ok) ok++;
   return { accounts: targets.length, ok };

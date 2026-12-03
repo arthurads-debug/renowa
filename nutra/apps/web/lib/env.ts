@@ -44,7 +44,6 @@ export function whatsappWebhookEnv() {
 export function adsEnv() {
   const e = process.env;
   return {
-    secretsKey: e.NUTRA_SECRETS_KEY || null,
     meta: e.META_APP_ID && e.META_APP_SECRET ? { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, version: e.META_API_VERSION || null } : null,
     google: e.GOOGLE_ADS_CLIENT_ID && e.GOOGLE_ADS_CLIENT_SECRET
       ? { clientId: e.GOOGLE_ADS_CLIENT_ID, clientSecret: e.GOOGLE_ADS_CLIENT_SECRET, developerToken: e.GOOGLE_ADS_DEVELOPER_TOKEN || null, version: e.GOOGLE_ADS_API_VERSION || null }

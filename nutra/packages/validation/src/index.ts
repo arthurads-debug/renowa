@@ -289,6 +289,9 @@ export const adPlatformLinkInput = z.object({
   platformCampaignId: uuid,
   campaignId: z.union([uuid, z.literal('')]).optional().transform((v) => (v ? v : null)),
 });
-export const adPlatformAdoptInput = z.object({ platformCampaignId: uuid });
+export const adChooseInput = z.object({
+  loginId: uuid,
+  accountIds: z.preprocess((v) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]), z.array(uuid).max(500)),
+});
 export const adLoginInput = z.object({ loginId: uuid });
 export const adSyncInput = z.object({ accountId: uuid });

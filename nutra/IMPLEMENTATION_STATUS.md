@@ -28,7 +28,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Aguardando credenciais · Fase 3 |
 | Paylog | Aguardando credenciais · Fase 5 · documentação oficial lida (INTEGRATIONS.md) |
-| Meta Ads / Google Ads | Código pronto (OAuth, contas, importação diária) · **Aguardando credenciais** (`META_APP_ID/SECRET`, `GOOGLE_ADS_CLIENT_ID/SECRET`, `NUTRA_SECRETS_KEY`, `CRON_SECRET`) |
+| Meta Ads / Google Ads | Código pronto (clicar → entrar → marcar contas → importação diária) · **Aguardando o app da Renowa** (`META_APP_ID/SECRET` e/ou `GOOGLE_ADS_CLIENT_ID/SECRET`, uma vez) |
 | Emissor de NF | Provedor não definido · Fase 7 |
 | IA | Aguardando credenciais · Fase 10 |
 
@@ -104,10 +104,11 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | `/tracking`: origem das conversas e pedidos por forma de atribuição, gerador de link wa.me com o código e de link com UTM | ✅ | links testados (inclusive recusa de `javascript:`) |
 | Demonstração: 6 campanhas, 45 dias de investimento, pedidos e conversas atribuídos, um anúncio sem campanha | ✅ | teste da demonstração |
 | **Meta Ads / Google Ads** — migration `20261203001000` aplicada em produção (03/12/2026, autorizado) | ✅ código e testes · ⏳ aguardando credenciais | ver linhas abaixo |
-| "Conectar Facebook/Google" (`/nutra/api/oauth/{meta,google}`): state assinado + cookie de nonce + mesmo usuário e organização; token de longa duração (Meta) / refresh token (Google) cifrado com AES-256-GCM em `private.ad_logins` | ✅ código e testes unitários · ⏳ nunca executado contra a Meta/Google (sem credenciais) | `ads.test.ts` (unit): cifra, adulteração, state vencido/adulterado; `ads.test.ts` (integração): usuário não lê `private.ad_logins`, vendedor não lê a cifra |
-| Lista de contas que o login enxerga (Google: diretas e sob gerente MCC) = teste real; integração vira "conectada" só aí | ✅ código e testes com respostas simuladas | idem |
-| Escolher contas a importar; importação 90 dias / depois 30; só BRL; campanhas da plataforma ligadas às do Nutra (ou "Criar com este nome"); importado substitui o manual no relatório | ✅ | `ads.test.ts`: valores exatos, correção de período, conta USD fora, desligar conta remove, desconectar mantém histórico |
-| Rotina diária `/nutra/api/cron/ads-sync` (Vercel Cron 09:00 UTC, `CRON_SECRET`) | ✅ código · ⏳ sem `CRON_SECRET` responde 503 | `apps/web/vercel.json` |
+| Fluxo estilo UTMify: "Conectar com o Facebook/Google" → login → lista de contas com caixas → "Salvar e importar" (migration `20261203001100`, aplicada em produção em 03/12/2026, autorizado) | ✅ código e testes · ⏳ nunca executado contra a Meta/Google (sem o app) | `ads.test.ts` (integração) |
+| Token no Supabase Vault; state de uso único no banco (sem chaves extras no servidor) | ✅ | usuário não lê `private.ad_logins` nem `vault.secrets`; vendedor não lê o token; state recusado para outro usuário/plataforma/reuso |
+| Contas que o login enxerga (Google: diretas e sob MCC) = teste real; "conectada" só aí | ✅ código e testes com respostas simuladas | `ads.test.ts` (unit) |
+| Importação (90 dias / depois 30; só BRL); campanha da plataforma entra na campanha do Nutra de mesmo nome ou numa nova; ajuste manual respeitado; importado substitui o manual no relatório | ✅ | valores exatos, sem duplicar campanha, "fora do relatório" respeitado, desmarcar remove, desconectar mantém histórico e apaga o segredo |
+| Rotina diária `/nutra/api/cron/ads-sync` (Vercel Cron 09:00 UTC); `CRON_SECRET` opcional (sem ele, só contas paradas há 6 h+) | ✅ código | `apps/web/vercel.json` |
 | Organização de demonstração não se conecta a contas reais | ✅ | teste |
 | Telas `/trafego`, `/trafego/campanhas`, `/trafego/investimento`, `/trafego/conexoes`, `/tracking` e a origem em `/atendimentos/{id}` e `/pedidos/{id}` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
 

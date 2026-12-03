@@ -1,12 +1,12 @@
 import type { Tx } from '@nutra/database';
-import { adAccountToggleInput, adLoginInput, adPlatformAdoptInput, adPlatformLinkInput, uuid } from '@nutra/validation';
+import { adAccountToggleInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
 import { guard } from './errors';
 
 // =====================================================================
 // Fase 6 · Contas de anúncio (Meta Ads / Google Ads). As chamadas HTTP às plataformas ficam
 // em @nutra/integrations; aqui só o banco (funções security definer com checagem de permissão).
-// O token só circula cifrado; nenhuma consulta daqui devolve o segredo à tela.
+// O token fica no Supabase Vault; só adLoginToken o devolve, e apenas ao servidor.
 // =====================================================================
 
 export type AdProvider = 'meta' | 'google';
@@ -53,19 +53,41 @@ export async function listPlatformCampaigns(tx: Tx, org: string, days = 30): Pro
     campaignId: r.campaign_id, campaignName: r.campaign_name, spendCents: Number(r.spend), lastDay: r.last_day }));
 }
 
-/** Depois do OAuth: grava o login com o token já cifrado. */
-export async function saveAdLogin(tx: Tx, org: string, l: { provider: AdProvider; externalUserId: string; label: string; ciphertext: string; expiresAt: Date | null }): Promise<string> {
+/** Ida do OAuth: state de uso único guardado no banco (15 min, amarrado à organização e ao usuário). */
+export async function beginAdOAuth(tx: Tx, org: string, provider: AdProvider): Promise<string> {
   await requirePermission(tx, org, 'marketing.manage');
-  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_login_save($1,$2,$3,$4,$5,$6) as id',
-    [org, l.provider, l.externalUserId, l.label, l.ciphertext, l.expiresAt]));
+  const { rows } = await guard(tx.query<{ s: string }>('select public.ad_oauth_begin($1,$2) as s', [org, provider]));
+  return rows[0]!.s;
+}
+
+/** Volta do OAuth: consome o state; falso se vencido, usado, de outro usuário ou de outra organização. */
+export async function finishAdOAuth(tx: Tx, org: string, provider: AdProvider, state: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(state)) return false;
+  const { rows } = await guard(tx.query<{ ok: boolean }>('select public.ad_oauth_finish($1,$2,$3) as ok', [org, provider, state]));
+  return rows[0]!.ok === true;
+}
+
+/** Grava o login; o token vai para o Supabase Vault (nunca volta para a tela). */
+export async function storeAdLogin(tx: Tx, org: string, l: { provider: AdProvider; externalUserId: string; label: string; token: string; expiresAt: Date | null }): Promise<string> {
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_login_store($1,$2,$3,$4,$5,$6) as id',
+    [org, l.provider, l.externalUserId.slice(0, 200), l.label.slice(0, 200) || l.provider, l.token, l.expiresAt]));
   return rows[0]!.id;
 }
 
-/** Token cifrado (para o servidor decifrar). Usuário com marketing.manage ou o serviço. */
-export async function adLoginCiphertext(tx: Tx, org: string, loginId: string): Promise<string> {
+/** Token do login (só no servidor, para falar com a plataforma). marketing.manage ou serviço. */
+export async function adLoginToken(tx: Tx, org: string, loginId: string): Promise<string> {
   uuid.parse(loginId);
-  const { rows } = await guard(tx.query<{ s: string }>('select public.ad_login_secret($1,$2) as s', [org, loginId]));
-  return rows[0]!.s;
+  const { rows } = await guard(tx.query<{ t: string }>('select public.ad_login_token($1,$2) as t', [org, loginId]));
+  return rows[0]!.t;
+}
+
+/** Escolha das contas de um login: as marcadas importam, as outras não. */
+export async function chooseAdAccounts(tx: Tx, org: string, raw: unknown): Promise<number> {
+  const v = adChooseInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ n: number }>('select public.ad_accounts_choose($1,$2,$3::uuid[]) as n', [org, v.loginId, v.accountIds]));
+  return Number(rows[0]!.n);
 }
 
 export async function adAccountsDiscovered(tx: Tx, org: string, loginId: string,
@@ -120,16 +142,9 @@ export async function linkPlatformCampaign(tx: Tx, org: string, raw: unknown): P
   await guard(tx.query('select public.ad_platform_campaign_link($1,$2,$3)', [org, v.platformCampaignId, v.campaignId]));
 }
 
-export async function adoptPlatformCampaign(tx: Tx, org: string, raw: unknown): Promise<string> {
-  const v = adPlatformAdoptInput.parse(raw);
-  await requirePermission(tx, org, 'marketing.manage');
-  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_platform_campaign_adopt($1,$2) as id', [org, v.platformCampaignId]));
-  return rows[0]!.id;
-}
-
 /** Sincronização agendada (somente serviço). */
-export async function adSyncTargets(tx: Tx) {
-  const { rows } = await tx.query('select * from public.ad_sync_targets()');
+export async function adSyncTargets(tx: Tx, minAgeHours = 0) {
+  const { rows } = await tx.query('select * from public.ad_sync_targets(make_interval(hours => $1))', [Math.max(0, Math.floor(minAgeHours))]);
   return rows.map((r) => ({ organizationId: r.organization_id as string, accountId: r.account_id as string, loginId: r.login_id as string,
     provider: r.provider as AdProvider, externalId: r.external_id as string, managerId: r.manager_id as string | null, lastSyncedAt: r.last_synced_at as Date | null }));
 }

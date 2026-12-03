@@ -295,3 +295,43 @@ export const adChooseInput = z.object({
 });
 export const adLoginInput = z.object({ loginId: uuid });
 export const adSyncInput = z.object({ accountId: uuid });
+
+// WhatsApp: envio pelo Nutra e escolha do número
+export const waSendInput = z.object({ conversationId: uuid, body: z.string().trim().min(1, 'escreva a mensagem').max(4096) });
+export const waConnectInput = z.object({ phoneNumberId: z.string().regex(/^[0-9]{5,30}$/), wabaId: z.string().regex(/^[0-9]{5,30}$/), display: z.string().trim().max(40).default('') });
+export const waAccountInput = z.object({ wabaId: z.preprocess(digits, z.string().regex(/^[0-9]{5,30}$/, 'o ID da conta do WhatsApp tem só números')) });
+
+// Automações
+export const AUTOMATION_TRIGGERS = ['conversation.new', 'order.confirmed', 'order.logistics', 'order.financial'] as const;
+export const AUTOMATION_ACTIONS = ['whatsapp', 'task', 'notify'] as const;
+export const AUTOMATION_VARS = ['nome', 'primeiro_nome', 'pedido', 'valor', 'rastreio', 'transportadora', 'vendedor'] as const;
+const list = (v: unknown) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]);
+export const automationInput = z.object({
+  automationId: opt(uuid),
+  name: z.string().trim().min(2, 'dê um nome').max(120),
+  trigger: z.enum(AUTOMATION_TRIGGERS),
+  triggerStatus: opt(z.string().regex(/^[a-z_]{2,40}$/)),
+  action: z.enum(AUTOMATION_ACTIONS),
+  message: opt(z.string().trim().max(1000)),
+  template: opt(z.string().regex(/^[a-z0-9_]{1,512}\|[a-z]{2,3}(_[A-Z]{2})?$/, 'modelo inválido')),
+  params: z.preprocess((v) => list(v).filter((x) => x !== ''), z.array(z.enum(AUTOMATION_VARS)).max(10)),
+  dueHours: opt(z.coerce.number().int().min(0).max(720)),
+}).superRefine((a, ctx) => {
+  if (a.action === 'whatsapp' && !a.message && !a.template) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva a mensagem ou escolha um modelo aprovado' });
+  if (a.action !== 'whatsapp' && (!a.message || a.message.length < 2)) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva o texto' });
+  if ((a.trigger === 'order.logistics' || a.trigger === 'order.financial') && !a.triggerStatus) ctx.addIssue({ code: 'custom', path: ['triggerStatus'], message: 'escolha o estado do pedido' });
+});
+export const automationToggleInput = z.object({ automationId: uuid, enabled: z.enum(['true', 'false']).transform((v) => v === 'true') });
+export const automationIdInput = z.object({ automationId: uuid });
+
+// Notas fiscais
+export const invoiceInput = z.object({
+  orderId: uuid,
+  number: z.coerce.number().int().min(1, 'número inválido').max(999_999_999),
+  series: z.preprocess(empty, z.coerce.number().int().min(0).max(999).default(1)),
+  accessKey: opt(z.preprocess(digits, z.string().length(44, 'a chave de acesso tem 44 números'))),
+  issuedOn: day,
+  amountCents: opt(brl.refine((v) => v > 0, 'valor inválido')),
+  pdfUrl: opt(z.string().trim().url('link inválido').max(500).refine((v) => v.startsWith('https://'), 'use um link https://')),
+});
+export const invoiceCancelInput = z.object({ invoiceId: uuid, reason: z.string().trim().min(15, 'explique o motivo (mínimo de 15 caracteres)').max(255) });

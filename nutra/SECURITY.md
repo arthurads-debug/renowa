@@ -15,6 +15,10 @@
 12. **Dados pessoais:** permissão própria `customers.pii`; cargos Analista e Painel TV não a têm; modo TV não exibirá PII (Fase 9).
 13. **Sem `localStorage` como banco** (regra de lint).
 
+14. **Guias de configuração:** as telas mostram só se cada variável está configurada ou falta, nunca o valor. O token de verificação do webhook do WhatsApp é derivado do App Secret (HMAC) e só aparece para quem administra integrações.
+15. **WhatsApp e IA:** o token do WhatsApp e a chave da Anthropic ficam só na Vercel (servidor). A IA só lê a conversa quando uma pessoa com "Usar IA" clica; o resultado vira nota interna. A Anthropic recebe o texto da conversa (sem telefone) — informar o cliente na política de privacidade.
+16. **Paylog:** cada evento exige `X-Webhook-Signature` (HMAC-SHA256 com `PAYLOG_WEBHOOK_SECRET`); sem o segredo a rota responde 503; eventos repetidos são ignorados pela chave de idempotência.
+
 ## Riscos e decisões em aberto
 - `DATABASE_URL` usa o usuário dedicado `nutra_app` (não o `postgres`): só pode assumir `authenticated` e `service_role`; senha gerada localmente, enviada ao banco apenas como verificador SCRAM. Mitigação: só servidor; papel trocado em toda transação de usuário (`withUser`); `withService` restrito a worker/webhooks.
 - O Postgres local de testes usa a camada `supabase/local/00_supabase_compat.sql` (nunca aplicar em produção).

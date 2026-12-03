@@ -16,7 +16,7 @@ const config: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   reactStrictMode: true,
-  transpilePackages: ['@nutra/shared', '@nutra/domain', '@nutra/database', '@nutra/validation', '@nutra/integrations'],
+  transpilePackages: ['@nutra/shared', '@nutra/domain', '@nutra/database', '@nutra/validation', '@nutra/integrations', '@nutra/events', '@nutra/automation-engine'],
   serverExternalPackages: ['pg'],
   // Em produção o Nutra é servido via rewrite de renowa-theta.vercel.app/nutra: o Origin do navegador
   // difere do host interno do projeto, e o Next recusaria as Server Actions sem esta lista.

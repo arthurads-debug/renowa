@@ -75,6 +75,14 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - `conversations` ganhou `campaign_id`, `attribution` (`ad_referral|code|manual`), `attributed_at`, `ad_source_id`, `ad_source_type`, `ad_headline`, `ad_ctwa_clid`. `orders` ganhou `campaign_id` e `attribution` (`conversation|manual`).
 - Funções: `create_campaign`, `update_campaign` (ambas atribuem conversas já recebidas de anúncios recém-ligados — `private.attribute_ad_backlog`), `record_ad_spend` (substitui o mesmo dia; sem futuro; até 2 anos atrás), `conversation_attribute_inbound` (somente `service_role`; primeiro toque: anúncio → código no texto; propaga para pedidos sem origem), `conversation_set_campaign`, `order_set_campaign`, `marketing_report` (por campanha/plataforma/dia, com CPA e ROAS sobre o recebido calculados no banco) e `tracking_summary`. `order_attach_conversation` passou a herdar a origem da conversa.
 
+## WhatsApp, Automações, Notas fiscais, IA e Paylog (migration `20261204000100`)
+- `integration_connections`: número único entre organizações (`integration_wa_phone`). Funções `whatsapp_connect`/`whatsapp_disconnect` (`integrations.manage`, nunca na demonstração), `integration_failed`, `conversation_send_begin` (grava a mensagem na fila; devolve número, telefone e se a janela de 24 h está aberta) e `conversation_send_finish`.
+- `automations` (gatilho, estado, ação `whatsapp|task|notify`, texto, modelo + idioma + parâmetros, prazo da tarefa) e `automation_runs` (único por automação e evento). Funções `automation_save`, `automation_set_enabled`, `automation_delete` (`automations.manage`) e, só serviço, `automation_targets` (ignora automações criadas depois do evento), `automation_context`, `automation_conversation`, `automation_run`.
+- `invoices` (número, série, chave de 44 dígitos, data, valor, PDF `https`, `issued|canceled` com motivo; uma ativa por pedido). Funções `invoice_register`, `invoice_cancel` (`invoices.manage`). Leitura: `invoices.manage` ou `finance.read`.
+- IA: `ai_mark_tested`, `ai_set_enabled` (`ai.manage`).
+- Paylog: `private.paylog_events` (único por `idempotency_key`), `private.logistics_auto` (mesmas transições de `order_transitions`) e `paylog_apply` (só serviço).
+- `20261204000200`: extensões `pg_net` e `pg_cron` e o job `nutra-outbox` (a cada minuto chama `/nutra/api/cron/outbox`). Só roda no Supabase.
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.

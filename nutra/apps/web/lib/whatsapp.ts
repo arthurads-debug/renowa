@@ -1,0 +1,90 @@
+import 'server-only';
+import { getDb, withService } from '@nutra/database';
+import { integrationFailed, sendBegin, sendFinish } from '@nutra/domain';
+import { drainOnce } from '@nutra/events/outbox';
+import { automationConsumer } from '@nutra/automation-engine';
+import { whatsapp } from '@nutra/integrations';
+import { whatsappEnv } from './env';
+import type { Runner } from './ads';
+
+export function waConfig(): whatsapp.WaConfig | null {
+  const e = whatsappEnv();
+  return e ? { token: e.token, version: whatsapp.WA_VERSION(e.version), appId: e.appId, appSecret: e.appSecret } : null;
+}
+
+const detail = (e: unknown) => (e instanceof whatsapp.WaApiError ? `${e.message} (${e.detail})` : String((e as Error)?.message ?? e));
+
+/** Envia a resposta digitada no atendimento. A gravação e o envio ficam em passos separados (HTTP fora da transação). */
+export async function sendReply(run: Runner, org: string, conversationId: string, body: string): Promise<{ ok: boolean; message: string }> {
+  const cfg = waConfig();
+  if (!cfg) return { ok: false, message: 'WhatsApp ainda não configurado no servidor: veja Administração › Integrações.' };
+  const ticket = await run((tx) => sendBegin(tx, org, { conversationId, body }));
+  if (!ticket.windowOpen) {
+    await run((tx) => sendFinish(tx, org, ticket.messageId, null, 'Fora da janela de 24 h: só modelos aprovados podem ser enviados.'));
+    return { ok: false, message: 'O cliente não escreve há mais de 24 h. O WhatsApp só aceita modelos aprovados nesse caso (use uma automação com modelo ou o aplicativo).' };
+  }
+  try {
+    const id = await whatsapp.waSendText(cfg, ticket.phoneNumberId, ticket.waId, body.trim());
+    await run((tx) => sendFinish(tx, org, ticket.messageId, id, null));
+    return { ok: true, message: 'Enviada.' };
+  } catch (e) {
+    console.error('[whatsapp send]', detail(e));
+    const msg = e instanceof whatsapp.WaApiError ? e.message : 'Falha ao enviar. Tente de novo.';
+    await run((tx) => sendFinish(tx, org, ticket.messageId, null, msg));
+    if (e instanceof whatsapp.WaApiError && e.code === 190) await run((tx) => integrationFailed(tx, org, 'whatsapp_cloud', msg));
+    return { ok: false, message: msg };
+  }
+}
+
+/** Números que o token enxerga (contas descobertas pelo token ou a informada). */
+export async function discoverNumbers(wabaHint?: string | null): Promise<{ numbers: whatsapp.WaNumber[]; error: string | null; wabas: string[] }> {
+  const cfg = waConfig();
+  if (!cfg) return { numbers: [], error: null, wabas: [] };
+  try {
+    const wabas = new Set(await whatsapp.waDiscoverWabas(cfg).catch(() => [] as string[]));
+    if (wabaHint) wabas.add(wabaHint);
+    const numbers: whatsapp.WaNumber[] = [];
+    for (const w of wabas) numbers.push(...await whatsapp.waListNumbers(cfg, w));
+    return { numbers, error: null, wabas: [...wabas] };
+  } catch (e) {
+    console.error('[whatsapp numbers]', detail(e));
+    return { numbers: [], error: e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível consultar o WhatsApp agora.', wabas: [] };
+  }
+}
+
+/** Liga os webhooks do app à conta e confere o número (teste real antes de marcar como conectado). */
+export async function prepareNumber(wabaId: string, phoneId: string): Promise<{ ok: boolean; message: string; display?: string }> {
+  const cfg = waConfig();
+  if (!cfg) return { ok: false, message: 'Falta o WHATSAPP_ACCESS_TOKEN no servidor.' };
+  try {
+    const list = await whatsapp.waListNumbers(cfg, wabaId);
+    const n = list.find((x) => x.id === phoneId);
+    if (!n) return { ok: false, message: 'Esse número não pertence à conta informada.' };
+    await whatsapp.waSubscribeApp(cfg, wabaId);
+    return { ok: true, message: 'ok', display: n.display };
+  } catch (e) {
+    console.error('[whatsapp connect]', detail(e));
+    return { ok: false, message: e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com o WhatsApp agora.' };
+  }
+}
+
+export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaTemplate[]> {
+  const cfg = waConfig();
+  if (!cfg || !wabaId) return [];
+  try { return (await whatsapp.waListTemplates(cfg, wabaId)).filter((t) => t.status === 'APPROVED'); }
+  catch (e) { console.error('[whatsapp templates]', detail(e)); return []; }
+}
+
+/** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number }> {
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() })];
+  let published = 0; let failed = 0;
+  for (let i = 0; i < rounds; i++) {
+    const r = await drainOnce(db, consumers);
+    published += r.published; failed += r.failed;
+    if (r.published + r.failed === 0) break;
+  }
+  return { published, failed };
+}
+
+export const serviceRun: Runner = (fn) => withService(getDb(), fn);

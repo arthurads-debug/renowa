@@ -72,3 +72,17 @@ export async function heartbeat(db: Db, workerId: string, kind: string, startedA
     `insert into public.worker_heartbeats (worker_id, kind, started_at, last_seen_at, info) values ($1, $2, $3, now(), $4)
      on conflict (worker_id) do update set last_seen_at = now(), info = excluded.info`, [workerId, kind, startedAt, info]));
 }
+
+/** Consumidor executado no próprio processo (sem Redis). Mesmo formato do Consumer do bus. */
+export interface InlineConsumer { name: string; handles: (type: string) => boolean; handler: Handler }
+
+/**
+ * Processamento sem Redis: publica os eventos pendentes chamando os consumidores na hora
+ * (cada um com consumeOnce). Usado pela rota /api/cron/outbox, chamada a cada minuto pelo Supabase.
+ * Se um consumidor falhar, o evento volta para a fila com espera crescente.
+ */
+export async function drainOnce(db: Db, consumers: InlineConsumer[], batch = 50): Promise<{ published: number; failed: number }> {
+  return relayOnce(db, async (e) => {
+    for (const c of consumers.filter((c) => c.handles(e.type))) await consumeOnce(db, c.name, e, c.handler);
+  }, batch);
+}

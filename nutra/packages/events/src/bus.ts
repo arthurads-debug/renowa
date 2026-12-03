@@ -34,3 +34,4 @@ export function startConsumers(db: Db, connection: ConnectionOptions, consumers:
   });
   return worker;
 }
+

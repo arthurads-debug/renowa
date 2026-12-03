@@ -32,8 +32,9 @@ Fontes: developers.facebook.com › business-messaging/whatsapp/webhooks/create-
 - **Assinatura (POST):** cabeçalho `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 com o **App Secret** sobre o corpo (usamos o corpo bruto, antes de interpretar o JSON).
 - **Corpo:** `object=whatsapp_business_account`, `entry[].changes[]` com `field=messages`; `value.metadata.phone_number_id`, `value.contacts[].profile.name` e `wa_id`, `value.messages[]` (`from`, `id` = wamid, `timestamp` em segundos Unix, `type`, `text.body`…), `value.statuses[]` (`id`, `status` sent/delivered/read/failed/played, `errors[]`). Usuários podem vir só com BSUID (`from_user_id`), sem telefone — ainda não suportado (ignorados).
 - **Resposta:** 200 para aceitar; falhas são reenviadas por até 7 dias → deduplicar (fazemos pelo wamid).
-- **Envio:** `POST https://graph.facebook.com/{versão}/{phone-number-id}/messages`, `Authorization: Bearer`, corpo com `messaging_product`, `recipient_type`, `to`, `type`; resposta `messages[].id`. **Ainda não implementado** (sem credenciais). Antes de implementar, reler a versão vigente da Graph API, o formato de texto/mídia e a regra de janela de atendimento/modelos (página não obtida nesta leitura).
-- **No Nutra:** variáveis `WHATSAPP_VERIFY_TOKEN` e `WHATSAPP_APP_SECRET` (servidor); o `phone_number_id` liga o número à organização em `integration_connections.config`. Endpoint: `https://renowa-theta.vercel.app/nutra/api/webhooks/whatsapp`.
+- **Envio (relido em 2026-12-03, Graph API v27.0):** `POST https://graph.facebook.com/v27.0/{phone-number-id}/messages`, `Authorization: Bearer`, `messaging_product=whatsapp`, `recipient_type=individual`, `to`, `type=text` (`text.body`, até 4096) ou `type=template` (`template.name`, `language.code`, `components[{type:body, parameters[{type:text}]}]`); resposta `messages[].id`. Fora da janela de 24 h desde a última mensagem do cliente só modelo aprovado é aceito (erro 131047). Outros erros tratados: 190 (token), 131026 (não entregável), 132001 (modelo inexistente), limites de taxa.
+- **Número e conta:** `GET /{waba-id}/phone_numbers` (id, `display_phone_number`, `verified_name`), `POST /{waba-id}/subscribed_apps` (inscreve o app para receber webhooks), `GET /{waba-id}/message_templates`. A WABA é descoberta pelo `debug_token` (`granular_scopes` com `target_ids`); se não vier, a tela pede o ID da conta (fallback). Token: usuário do sistema do Business Manager, sem validade.
+- **No Nutra:** `WHATSAPP_ACCESS_TOKEN` (obrigatória); `WHATSAPP_APP_SECRET`/`WHATSAPP_VERIFY_TOKEN` opcionais (padrão: `META_APP_SECRET` e token derivado mostrado na tela); o `phone_number_id` liga o número à organização em `integration_connections.config`. Endpoint: `https://renowa-theta.vercel.app/nutra/api/webhooks/whatsapp`.
 - **Anúncios Click-to-WhatsApp** (webhooks/reference/messages › referral): a mensagem que vem de um anúncio traz `messages[].referral` com `source_id` (ID do anúncio), `source_type` (`ad`, ou `post`), `source_url`, `headline`, `body`, `media_type` (`image|video`), `image_url`/`video_url`/`thumbnail_url`, `ctwa_clid` (ausente em posicionamentos de Status) e `welcome_message.text`. A documentação não garante que o referral venha só na primeira mensagem; o Nutra usa o primeiro que chegar (primeiro toque). `source_id` é casado com `campaigns.ad_ids`; sem campanha, aparece em Tracking › "Anúncios sem campanha".
 
 ## Meta Ads (Fase 6) — documentação oficial lida em 2026-12-03
@@ -66,5 +67,11 @@ Fontes: google-ads/api/docs/sunset-dates, release-notes, rest/overview, rest/com
 - Rotina diária às 06:00 (Belém) por Vercel Cron. `CRON_SECRET` é opcional: com ele a rota exige o cabeçalho; sem ele, a rota só importa contas paradas há mais de 6 h (chamadas repetidas não fazem nada) e devolve só contagens.
 - O relatório usa o importado no lugar do lançamento manual do mesmo dia e campanha.
 
-## NF e IA
-Detalhar ao iniciar cada fase, lendo a documentação oficial vigente (sem inventar endpoints).
+## Paylog — uso no Nutra
+URL por organização: `https://renowa-theta.vercel.app/nutra/api/webhooks/paylog/{id-da-organização}` (mostrada na tela). Valida `X-Webhook-Signature`, aceita `X-Webhook-Test`, deduplica por `idempotency_key`; eventos `shipment.*` atualizam rastreio e situação logística, `order.blocked` vira ocorrência. A Paylog não informa pagamento.
+
+## IA — Anthropic (Claude)
+SDK oficial `@anthropic-ai/sdk`, `client.beta.messages.create` com `model` (padrão `claude-opus-5-5`, troca por `NUTRA_AI_MODEL`), `system`, `max_tokens`, `output_config.effort='low'`; `stop_reason='refusal'` tratado; erros tipados do SDK (autenticação, limite, sobrecarga) com mensagem em português. Consultado na referência oficial do SDK em 2026-12-03.
+
+## Notas fiscais
+Hoje: registro manual da nota emitida fora (número, série, chave, PDF). Emissão automática exige contratar um emissor com API (ex.: Focus NFe, NFE.io, eNotas) e o certificado A1; ler a documentação do escolhido antes de implementar.

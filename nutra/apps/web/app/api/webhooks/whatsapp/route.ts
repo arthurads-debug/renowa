@@ -1,7 +1,9 @@
+import { after } from 'next/server';
 import { getDb, withService } from '@nutra/database';
 import { attributeInbound, ingestInbound, ingestStatus, orgForPhoneNumber } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { whatsappWebhookEnv } from '@/lib/env';
+import { drainEvents } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -46,5 +48,7 @@ export async function POST(req: Request) {
     console.error('[whatsapp-webhook]', (e as Error).message);
     return text('error', 500);
   }
+  // Automações (ex.: boas-vindas a conversa nova) rodam logo após responder à Meta
+  if (inbound.length) after(() => drainEvents(2).catch((e) => console.error('[whatsapp drain]', (e as Error).message)));
   return text('ok', 200);
 }

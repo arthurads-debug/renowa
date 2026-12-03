@@ -64,11 +64,11 @@ export default async function Page() {
           )}
         </section>
         <section className="card">
-          <h2 className="text-lg font-bold text-forest-900">Ainda não integrado</h2>
+          <h2 className="text-lg font-bold text-forest-900">Integrações do financeiro</h2>
           <ul className="mt-3 space-y-2 text-sm text-forest-600">
-            <li><b>Paylog:</b> confirmação automática de pagamento e frustração. Aguardando credenciais; por enquanto o financeiro registra cada recebimento.</li>
-            <li><b>Notas fiscais:</b> emissor ainda não escolhido. O item fica desabilitado no menu até a integração.</li>
-            <li><b>Extrato bancário:</b> a conciliação é manual, conferindo o extrato do banco ou da maquininha.</li>
+            <li><b>Recebimentos:</b> a Paylog não informa pagamentos (só o envio), então cada recebimento é registrado aqui pela equipe. O rastreio e a entrega chegam sozinhos pela Paylog — <Link href="/admin/integracoes#guia-paylog" className="font-semibold text-brand-700 hover:underline">como ligar</Link>.</li>
+            <li><b>Notas fiscais:</b> registro das notas em <Link href="/financeiro/notas" className="font-semibold text-brand-700 hover:underline">Notas fiscais</Link>; emissão automática depende de contratar um emissor com API.</li>
+            <li><b>Extrato bancário:</b> a conciliação é feita conferindo o extrato do banco ou da maquininha em Conciliação.</li>
           </ul>
         </section>
       </div>

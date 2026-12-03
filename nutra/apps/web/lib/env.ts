@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHmac } from 'node:crypto';
 import { parseDatabaseUrl } from '@nutra/database';
 
 /** Variáveis exigidas pela Fase 1 (lidas só no servidor; nada vai para o bundle do navegador). */
@@ -35,10 +36,35 @@ export function safeNext(v: string | null | undefined, fallback = '/'): string {
   return v && /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/.test(v) ? v : fallback;
 }
 
-/** Credenciais do webhook da WhatsApp Cloud API (Fase 3). Ausentes → endpoint responde "Aguardando credenciais". */
+/**
+ * WhatsApp Cloud API. O app é o mesmo da Meta usado nos anúncios (META_APP_ID/META_APP_SECRET);
+ * WHATSAPP_APP_SECRET só é necessário se o WhatsApp estiver em outro app. O token de verificação do
+ * webhook é derivado do segredo do app (ou WHATSAPP_VERIFY_TOKEN, se definido): ninguém precisa inventar um.
+ */
 export function whatsappWebhookEnv() {
-  return { verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || null, appSecret: process.env.WHATSAPP_APP_SECRET || null };
+  const appSecret = process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || null;
+  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN
+    || (appSecret ? createHmac('sha256', appSecret).update('nutra-whatsapp-webhook').digest('hex').slice(0, 32) : null);
+  return { verifyToken, appSecret };
 }
+
+/** Envio pela Cloud API: token permanente de usuário do sistema (WHATSAPP_ACCESS_TOKEN). */
+export function whatsappEnv() {
+  const e = process.env;
+  if (!e.WHATSAPP_ACCESS_TOKEN) return null;
+  return { token: e.WHATSAPP_ACCESS_TOKEN, version: e.WHATSAPP_API_VERSION || null, appId: e.META_APP_ID || null, appSecret: e.WHATSAPP_APP_SECRET || e.META_APP_SECRET || null };
+}
+
+/** IA (Claude, da Anthropic). Sem ANTHROPIC_API_KEY, os botões de IA ficam desativados com as instruções. */
+export function aiEnv() {
+  return process.env.ANTHROPIC_API_KEY ? { apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.NUTRA_AI_MODEL || 'claude-opus-5-5' } : null;
+}
+
+/** Segredo de assinatura dos webhooks v2 da Paylog. */
+export const paylogSecret = () => process.env.PAYLOG_WEBHOOK_SECRET || null;
+
+/** Variáveis configuradas (só sim/não; nunca o valor). */
+export const hasEnv = (k: string) => Boolean(process.env[k]);
 
 /** Meta Ads / Google Ads (Fase 6). Cada parte é null enquanto faltar a credencial. */
 export function adsEnv() {

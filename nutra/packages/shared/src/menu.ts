@@ -24,7 +24,7 @@ export const MENU: MenuSection[] = [
   ] },
   { key: 'comercial', label: 'Comercial', items: [
     i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3, 'available'),
-    i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4),
+    i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4, 'available'),
     i('crm', 'CRM e funis', '/crm', 'crm.read', 2, 'available'),
     i('clientes', 'Clientes', '/clientes', 'customers.read', 2, 'available'),
     i('pedidos', 'Pedidos', '/pedidos', 'orders.read', 2, 'available'),
@@ -50,7 +50,7 @@ export const MENU: MenuSection[] = [
     i('conciliacao', 'Conciliação', '/financeiro/conciliacao', 'finance.reconcile', 7, 'available'),
     i('frustrados', 'Pedidos frustrados', '/financeiro/frustrados', 'finance.read', 7, 'available'),
     i('pagar', 'Contas a pagar', '/financeiro/pagar', 'finance.read', 7, 'available'),
-    i('notas', 'Notas fiscais', '/financeiro/notas', 'invoices.manage', 7),
+    i('notas', 'Notas fiscais', '/financeiro/notas', 'invoices.manage', 7, 'available'),
     i('dre', 'DRE', '/financeiro/dre', 'finance.read', 7, 'available'),
   ] },
   { key: 'equipe', label: 'Equipe', items: [
@@ -61,7 +61,7 @@ export const MENU: MenuSection[] = [
     i('premiacoes', 'Premiações', '/equipe/premiacoes', 'goals.manage', 8, 'available'),
   ] },
   { key: 'administracao', label: 'Administração', items: [
-    i('ia', 'IA', '/admin/ia', 'ai.manage', 10),
+    i('ia', 'IA', '/admin/ia', 'ai.manage', 10, 'available'),
     i('integracoes', 'Integrações', '/admin/integracoes', 'integrations.read', 1, 'available'),
     i('permissoes', 'Permissões', '/admin/permissoes', 'permissions.read', 1, 'available'),
     i('configuracoes', 'Configurações', '/admin/configuracoes', 'settings.manage', 1, 'available'),

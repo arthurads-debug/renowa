@@ -86,3 +86,102 @@ export function parseWebhook(payload: unknown): { inbound: WaInbound[]; statuses
   }
   return { inbound, statuses };
 }
+
+// =====================================================================
+// Envio e conta (documentação oficial lida em 2026-12-04, ver INTEGRATIONS.md)
+// - Texto: POST /{v}/{phone-number-id}/messages {messaging_product:'whatsapp', recipient_type:'individual', to, type:'text', text:{body, preview_url}}
+//   → messages[].id (wamid). Fora da janela de 24 h desde a última mensagem do cliente, só modelos (templates) aprovados.
+// - Modelo: type:'template', template:{name, language:{code}, components:[{type:'body', parameters:[{type:'text', text}]}]}
+// - Números: GET /{v}/{waba-id}/phone_numbers (id, display_phone_number, verified_name, quality_rating)
+// - Webhooks do app na conta: POST /{v}/{waba-id}/subscribed_apps → {success:true}
+// - Contas que o token enxerga: GET /{v}/debug_token?input_token=… (granular_scopes[].target_ids de
+//   whatsapp_business_management), com o token do app "{app-id}|{app-secret}".
+// - Modelos: GET /{v}/{waba-id}/message_templates (name, language, status, components)
+// =====================================================================
+export const WA_VERSION = (v?: string | null) => (v && /^v\d{2}\.0$/.test(v) ? v : 'v27.0');
+export interface WaConfig { token: string; version: string; appId?: string | null; appSecret?: string | null }
+export interface WaNumber { id: string; display: string; name: string | null; quality: string | null; wabaId: string }
+export interface WaTemplate { name: string; language: string; status: string; body: string; params: number }
+
+export class WaApiError extends Error {
+  constructor(message: string, public readonly status: number, public readonly code: number, public readonly detail: string) { super(message); }
+  /** Erro definitivo (não adianta tentar de novo agora). */
+  get permanent(): boolean { return this.status >= 400 && this.status < 500 && ![4, 80007, 130429, 131048, 131056].includes(this.code); }
+}
+
+const G = (v: string) => `https://graph.facebook.com/${v}`;
+
+async function waFetch(cfg: WaConfig, path: string, init: RequestInit = {}, f: typeof fetch = fetch): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await f(`${G(cfg.version)}/${path}`, { ...init, headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) }, signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    throw new WaApiError('Não foi possível falar com o WhatsApp agora. Tente de novo.', 0, 0, String((e as Error).message));
+  }
+  const t = await res.text();
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(t) as Record<string, unknown>; } catch { body = { raw: t.slice(0, 300) }; }
+  if (!res.ok) {
+    const e = obj(body.error); const code = Number(e.code ?? 0);
+    const msg = code === 190 ? 'O token do WhatsApp expirou ou foi revogado. Gere um novo token de usuário do sistema.'
+      : code === 131047 || code === 470 ? 'Passaram mais de 24 h desde a última mensagem do cliente: só modelos aprovados podem ser enviados.'
+      : code === 131026 ? 'Esse número não pode receber mensagens (não tem WhatsApp ou não aceitou os termos).'
+      : code === 132001 ? 'O modelo não existe nesse idioma ou ainda não foi aprovado.'
+      : code === 10 || code === 200 ? 'O token não tem permissão para essa conta do WhatsApp (whatsapp_business_messaging/management).'
+      : [4, 80007, 130429, 131048, 131056].includes(code) ? 'O WhatsApp limitou os envios por agora. Tente de novo em alguns minutos.'
+      : 'O WhatsApp recusou a mensagem.';
+    throw new WaApiError(msg, res.status, code, `code ${code}: ${String(e.message ?? body.raw ?? '').slice(0, 300)}`);
+  }
+  return body;
+}
+
+export async function waSendText(cfg: WaConfig, phoneId: string, to: string, body: string, f?: typeof fetch): Promise<string> {
+  const r = await waFetch(cfg, `${phoneId}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body } }) }, f);
+  const id = str(obj(arr(r.messages)[0]).id);
+  if (!id) throw new WaApiError('O WhatsApp não confirmou o envio.', 200, 0, JSON.stringify(r).slice(0, 300));
+  return id;
+}
+
+export async function waSendTemplate(cfg: WaConfig, phoneId: string, to: string, name: string, lang: string, params: string[], f?: typeof fetch): Promise<string> {
+  const template: Record<string, unknown> = { name, language: { code: lang } };
+  if (params.length) template.components = [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text: text || '-' })) }];
+  const r = await waFetch(cfg, `${phoneId}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'template', template }) }, f);
+  const id = str(obj(arr(r.messages)[0]).id);
+  if (!id) throw new WaApiError('O WhatsApp não confirmou o envio.', 200, 0, JSON.stringify(r).slice(0, 300));
+  return id;
+}
+
+/** IDs das contas do WhatsApp Business que o token enxerga (pelo debug_token). */
+export async function waDiscoverWabas(cfg: WaConfig, f?: typeof fetch): Promise<string[]> {
+  if (!cfg.appId || !cfg.appSecret) return [];
+  const q = new URLSearchParams({ input_token: cfg.token });
+  const r = await waFetch({ ...cfg, token: `${cfg.appId}|${cfg.appSecret}` }, `debug_token?${q}`, {}, f);
+  const ids = new Set<string>();
+  for (const g of arr(obj(r.data).granular_scopes)) {
+    const go = obj(g);
+    if (go.scope !== 'whatsapp_business_management' && go.scope !== 'whatsapp_business_messaging') continue;
+    for (const t of arr(go.target_ids)) { const s = String(t); if (/^[0-9]{5,30}$/.test(s)) ids.add(s); }
+  }
+  return [...ids];
+}
+
+export async function waListNumbers(cfg: WaConfig, wabaId: string, f?: typeof fetch): Promise<WaNumber[]> {
+  const r = await waFetch(cfg, `${wabaId}/phone_numbers?fields=id,display_phone_number,verified_name,quality_rating`, {}, f);
+  return arr(r.data).map((n) => obj(n)).filter((n) => str(n.id)).map((n) => ({
+    id: String(n.id), display: str(n.display_phone_number) ?? String(n.id), name: str(n.verified_name), quality: str(n.quality_rating), wabaId,
+  }));
+}
+
+export async function waSubscribeApp(cfg: WaConfig, wabaId: string, f?: typeof fetch): Promise<void> {
+  const r = await waFetch(cfg, `${wabaId}/subscribed_apps`, { method: 'POST' }, f);
+  if (r.success !== true) throw new WaApiError('O WhatsApp não confirmou a assinatura dos webhooks.', 200, 0, JSON.stringify(r).slice(0, 300));
+}
+
+export async function waListTemplates(cfg: WaConfig, wabaId: string, f?: typeof fetch): Promise<WaTemplate[]> {
+  const r = await waFetch(cfg, `${wabaId}/message_templates?fields=name,language,status,components&limit=200`, {}, f);
+  return arr(r.data).map((t) => obj(t)).filter((t) => str(t.name) && str(t.language)).map((t) => {
+    const body = str(obj(arr(t.components).map(obj).find((c) => c.type === 'BODY')).text) ?? '';
+    const params = new Set(body.match(/\{\{\s*\d+\s*\}\}/g) ?? []).size;
+    return { name: String(t.name), language: String(t.language), status: String(t.status ?? ''), body, params };
+  });
+}

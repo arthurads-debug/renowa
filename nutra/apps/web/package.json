@@ -10,8 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@nutra/automation-engine": "*",
     "@nutra/database": "*",
     "@nutra/domain": "*",
+    "@nutra/events": "*",
     "@nutra/integrations": "*",
     "@nutra/shared": "*",
     "@nutra/validation": "*",

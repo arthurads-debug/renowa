@@ -12,3 +12,7 @@ export * from './finance';
 export * from './conversations';
 export * from './marketing';
 export * from './ads';
+export * from './whatsapp';
+export * from './automations';
+export * from './invoices';
+export * from './ai';

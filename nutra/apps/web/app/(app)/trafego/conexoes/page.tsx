@@ -1,7 +1,11 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdProvider } from '@nutra/domain';
 import { formatBRL, formatDateTime } from '@nutra/shared';
 import { adsMissing } from '@/lib/ads';
+import { publicOrigin } from '@/lib/env';
+import { guides } from '@/lib/setup';
+import { SetupGuide } from '@/components/ui/setup-guide';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
@@ -59,6 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   const choosing = canManage ? logins.find((l) => l.id === sp.escolher) : undefined;
   const soon = (d: Date | null) => d && d.getTime() - Date.now() < 10 * 864e5;
   const active = accounts.filter((a) => a.enabled && a.available);
+  const g = guides(publicOrigin(await headers()));
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Conexões"
@@ -78,9 +83,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
             <div key={p} id={p} className="card scroll-mt-24 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-forest-900">{NAME[p]}</h2>
-                {mine.length ? <Tone tone="ok">Conectado</Tone> : ready ? <Tone tone="muted">Não conectado</Tone> : <Tone tone="warn">Em preparação</Tone>}
+                {mine.length ? <Tone tone="ok">Conectado</Tone> : ready ? <Tone tone="muted">Não conectado</Tone> : <Tone tone="warn">Falta configurar o app</Tone>}
               </div>
-              {!ready && <p className="text-xs text-forest-500">O botão de conexão aparece assim que o app do Nutra para essa plataforma for ativado.</p>}
+              {!ready && <p className="text-xs text-forest-500">O botão aparece depois que o app da {p === 'meta' ? 'Meta' : 'Google'} for configurado (uma vez só). <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Ver o passo a passo ↓</a></p>}
               {ctx.org.isDemo && <p className="text-xs text-forest-500">A organização de demonstração não se conecta a contas reais.</p>}
               <ul className="space-y-2">{mine.map((l) => (
                 <li key={l.id} className="rounded-lg bg-forest-50 p-3 text-sm">
@@ -105,6 +110,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
           );
         })}
       </section>
+
+      {(['meta', 'google'] as const).filter((p) => adsMissing(p).length > 0).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
 
       {active.length > 0 && (
         <section className="card space-y-3">

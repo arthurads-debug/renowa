@@ -19,18 +19,18 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | E2E Playwright | ✅ parcial | fluxo "Aguardando credenciais", cabeçalhos, basePath. **Fluxos logados aguardam Supabase.** |
 | Identidade visual Renowa Nutra (paleta floresta/folha/lima, logo R da Renowa, cena 3D Three.js, animações) | ✅ publicada 2026-12-03 (autorizado) | login, menu, Início, Administração e telas de estado; respeita `prefers-reduced-motion`; sem WebGL fica o degradê. Área logada conferida só por build/typecheck (sem login no navegador do agente) |
 | Deploy web | ✅ 2026-12-02 (autorizado) | projeto Vercel `nutra` (gru1) atrás do rewrite `renowa-theta.vercel.app/nutra`; redirecionamentos relativos e `allowedOrigins` das Server Actions para funcionar via proxy. Ver DEPLOYMENT.md |
-| Deploy worker + Redis | ⏳ | sem host nem Redis TCP: eventos do outbox ficam pendentes em produção até isso existir |
+| Processamento de eventos em produção | ✅ 2026-12-03 (autorizado) | sem Redis: `pg_cron` + `pg_net` no Supabase chamam `/nutra/api/cron/outbox` a cada minuto (job `nutra-outbox`), o webhook do WhatsApp processa logo após receber e a Vercel tem rotina diária de reserva. O worker BullMQ continua opcional |
 
 ## Integrações
 | Provedor | Estado |
 |---|---|
 | Supabase (Auth + Postgres) | Projeto "Nutra" criado (org ads, sa-east-1, ref jxbcnwozlquawgiprsvs) com as 4 migrations aplicadas e advisors revisados; app local conectado pelo usuário de banco `nutra_app` (pooler de transação, São Paulo) |
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
-| WhatsApp Cloud API | Aguardando credenciais · Fase 3 |
-| Paylog | Aguardando credenciais · Fase 5 · documentação oficial lida (INTEGRATIONS.md) |
+| WhatsApp Cloud API | Código pronto (receber, responder, escolher o número, automações) · **Aguardando `WHATSAPP_ACCESS_TOKEN`** (passo a passo em Administração › Integrações) · nunca executado contra a API real |
+| Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
 | Meta Ads / Google Ads | Código pronto (clicar → entrar → marcar contas → importação diária) · **Aguardando o app da Renowa** (`META_APP_ID/SECRET` e/ou `GOOGLE_ADS_CLIENT_ID/SECRET`, uma vez) |
-| Emissor de NF | Provedor não definido · Fase 7 |
-| IA | Aguardando credenciais · Fase 10 |
+| Emissor de NF | Registro manual das notas pronto (`/financeiro/notas`) · emissão automática depende de contratar um emissor com API |
+| IA | Código pronto (Anthropic, `claude-opus-5-5`) · **Aguardando `ANTHROPIC_API_KEY`** e o "Testar conexão" em Administração › IA · nunca executado contra a API real |
 
 ## Fases 2, 8 e 9 · Comercial, Equipe e Painéis — ✅ código, testes e banco de produção (2026-12-03, autorizado)
 | Item | Estado | Evidência |
@@ -74,7 +74,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | DRE gerencial por competência: vendas + frete − descontos − frustrados − devolvidos − reembolsos = receita líquida; − CMV (custo congelado no item, `order_items.unit_cost_cents`) = lucro bruto; − comissões (mesma regra do relatório) − despesas por categoria = resultado; visão de caixa | ✅ | teste confere cada soma; itens antigos receberam o custo cadastrado na instalação |
 | Demonstração: recebimentos com formas variadas (90% conciliados após 3 dias), contas de 2 meses (aluguel, folha, mercadoria, anúncios, fretes, DAS 6%), duas em atraso | ✅ | teste: recebido do pedido = soma dos pagamentos; demonstrações existentes ganham os dados ao aplicar a migration |
 | Telas `/financeiro/*` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
-| Notas fiscais | ⏳ emissor não definido | item segue desabilitado no menu |
+| Notas fiscais | ✅ registro manual (ver seção abaixo) | emissão automática ⏳ emissor não definido |
 | Confirmação automática de pagamento/frustração pela Paylog e leitura de extrato bancário | ⏳ aguardando credenciais | conciliação é manual |
 
 ## Fase 3 · Atendimentos (parte interna) — ✅ código, testes e migration `20261203000800` aplicada em produção (03/12/2026, autorizado)
@@ -112,8 +112,16 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Organização de demonstração não se conecta a contas reais | ✅ | teste |
 | Telas `/trafego`, `/trafego/campanhas`, `/trafego/investimento`, `/trafego/conexoes`, `/tracking` e a origem em `/atendimentos/{id}` e `/pedidos/{id}` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
 
-## Fases 4 e 10
-⏳ Não iniciadas — dependem de infraestrutura ou credenciais externas (worker com Redis, IA). Itens aparecem desabilitados no menu com a fase.
+## Guias de configuração, WhatsApp, Automações (Fase 4), Notas fiscais e IA (Fase 10) — ✅ código, testes e migrations `20261204000100`/`20261204000200` aplicadas em produção (03/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Nenhuma tela mostra "Em preparação": cada integração tem passo a passo numerado, links oficiais, URLs para copiar e a lista de variáveis com "Configurada/Falta" (sem mostrar valores) | ✅ | `lib/setup.ts`, `components/ui/setup-guide.tsx`; conferido no navegador (Integrações, IA, Automações, Notas) |
+| WhatsApp: listar números da conta (token do usuário do sistema) e "Usar este número"; inscrição do app na WABA; responder pelo atendimento com a janela de 24 h vinda do banco; erros da Cloud API em português | ✅ código e testes com `fetch` simulado · 🟡 nunca executado contra a Cloud API real | `whatsapp-automations.test.ts` |
+| Automações: gatilhos conversa nova / pedido confirmado / logística / financeiro; ações mensagem WhatsApp (texto na janela ou modelo aprovado), tarefa, aviso; uma execução por evento; automação nova não age sobre evento antigo; histórico | ✅ | idem (envio simulado, idempotência, tarefa) |
+| Notas fiscais: registrar (número, série, chave de 44 dígitos, PDF), impedir duplicada, cancelar com motivo; pedidos confirmados sem nota | ✅ | idem |
+| Paylog webhook v2 (assinatura HMAC, evento de teste, rastreio e situação automáticos, idempotência) | ✅ código e testes · 🟡 nenhum evento real recebido | idem |
+| IA: testar conexão, resumir atendimento e sugerir resposta como nota interna; só com a permissão "Usar IA" | ✅ código · 🟡 nunca chamado contra a API real | teste de permissão |
+| Menu: todos os itens disponíveis | ✅ | `rbac.test.ts` |
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

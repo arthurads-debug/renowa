@@ -8,6 +8,7 @@ const ITEMS: { href: string; label: string; perm: Permission }[] = [
   { href: '/financeiro/conciliacao', label: 'Conciliação', perm: 'finance.reconcile' },
   { href: '/financeiro/frustrados', label: 'Frustrados', perm: 'finance.read' },
   { href: '/financeiro/pagar', label: 'A pagar', perm: 'finance.read' },
+  { href: '/financeiro/notas', label: 'Notas fiscais', perm: 'invoices.manage' },
   { href: '/financeiro/dre', label: 'DRE', perm: 'finance.read' },
 ];
 

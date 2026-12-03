@@ -3,6 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "tsx src/index.ts" },
-  "dependencies": { "@nutra/database": "*", "@nutra/events": "*" }
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@nutra/database": "*",
+    "@nutra/events": "*",
+    "@nutra/automation-engine": "*",
+    "@nutra/integrations": "*"
+  }
 }

@@ -1,7 +1,7 @@
 /**
  * Worker do Nutra (processo separado do web).
  * - Relay do outbox → BullMQ (Redis)
- * - Consumidores idempotentes (nenhum consumidor de negócio na Fase 1)
+ * - Consumidores idempotentes (automações)
  * - Heartbeat para a tela de Monitoramento
  * Requer DATABASE_URL e REDIS_URL. Sem elas, encerra com "Aguardando credenciais".
  */
@@ -9,8 +9,13 @@ import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { getDb, MissingConfigError } from '@nutra/database';
 import { bullPublisher, heartbeat, relayOnce, startConsumers, type Consumer } from '@nutra/events';
+import { automationConsumer } from '@nutra/automation-engine';
+import { whatsapp } from '@nutra/integrations';
 
-const consumers: Consumer[] = [];
+const e = process.env;
+const consumers: Consumer[] = [automationConsumer({
+  whatsapp: e.WHATSAPP_ACCESS_TOKEN ? { token: e.WHATSAPP_ACCESS_TOKEN, version: whatsapp.WA_VERSION(e.WHATSAPP_API_VERSION), appId: e.META_APP_ID ?? null, appSecret: e.WHATSAPP_APP_SECRET ?? e.META_APP_SECRET ?? null } : null,
+})];
 
 async function main() {
   const redisUrl = process.env.REDIS_URL;

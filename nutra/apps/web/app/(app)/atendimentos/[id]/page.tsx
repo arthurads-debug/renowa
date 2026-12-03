@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  DomainError, conversationOrders, conversationSettings, getConversation, listCampaigns, listCustomers, markConversationRead,
+  DomainError, aiStatus, conversationOrders, conversationSettings, getConversation, listCampaigns, listCustomers, markConversationRead, whatsappConnection,
 } from '@nutra/domain';
 import { ATTRIBUTION, CONVERSATION_STATUS, MESSAGE_KIND, MESSAGE_STATUS, formatBRL, formatDateTime, formatWa } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
@@ -9,7 +9,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { StatusBadge, Tone } from '@/components/ui/status-badge';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
-import { assignAction, claimAction, createCustomerAction, linkCustomerAction, noteAction, statusAction } from '../actions';
+import { aiSuggestAction, aiSummaryAction, assignAction, claimAction, createCustomerAction, linkCustomerAction, noteAction, replyAction, statusAction } from '../actions';
+import { waConfig } from '@/lib/whatsapp';
+import { aiReady } from '@/lib/ai';
 import { setConversationCampaignAction } from '../../trafego/actions';
 
 export const metadata = { title: 'Atendimento' };
@@ -25,13 +27,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     let conv;
     try { conv = await getConversation(tx, org, id); } catch (e) { if (e instanceof DomainError && e.code === 'not_found') return null; throw e; }
     if (conv.conversation.assigneeId === ctx.user.id && conv.conversation.unread > 0) await markConversationRead(tx, org, id);
-    const [orders, settings, customers, campaigns] = await Promise.all([
+    const [orders, settings, customers, campaigns, wa, ai] = await Promise.all([
       p.has('orders.read') ? conversationOrders(tx, org, id, conv.conversation.customerId) : Promise.resolve([]),
       p.has('conversations.assign') ? conversationSettings(tx, org) : Promise.resolve(null),
       !conv.conversation.customerId && p.has('customers.read') ? listCustomers(tx, org, { q: conv.conversation.waId.slice(-8), limit: 5 }) : Promise.resolve(null),
       listCampaigns(tx, org),
+      whatsappConnection(tx, org),
+      aiStatus(tx, org),
     ]);
-    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns };
+    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns, wa, ai };
   });
   if (!data) notFound();
   const c = data.conversation;
@@ -41,6 +45,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const name = c.customerName ?? c.contactName ?? formatWa(c.waId);
   const lastIn = c.lastInboundAt ? new Date(c.lastInboundAt).getTime() : 0;
   const windowOpen = Date.now() - lastIn < 24 * 3600 * 1000;
+  const waReady = data.wa.status === 'connected' && data.wa.phoneNumberId !== null && waConfig() !== null;
+  const canReply = p.has('conversations.reply') && c.status !== 'closed' && (mine || canAssign);
+  const aiOn = aiReady() && data.ai.status === 'connected';
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Atendimento" title={name}
@@ -74,10 +81,28 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             ))}
           </ol>
           <div className="space-y-3 border-t border-forest-50 p-4">
-            <p className="rounded-xl bg-forest-50 px-3 py-2 text-xs text-forest-500">
-              Responder pelo Nutra exige o WhatsApp conectado (<b>Aguardando credenciais</b>). Use &quot;Abrir no WhatsApp&quot; para responder pelo aplicativo.
-              {lastIn > 0 && (windowOpen ? ' Última mensagem do cliente há menos de 24 h.' : ' A última mensagem do cliente tem mais de 24 h.')}
-            </p>
+            {canReply && waReady ? (
+              <ActionForm action={replyAction} submit="Enviar pelo WhatsApp" reset className="space-y-2">
+                <input type="hidden" name="conversationId" value={c.id} />
+                <label className="label">Responder ao cliente
+                  <textarea name="body" required maxLength={4096} rows={3} className="input mt-1" placeholder={windowOpen ? 'Escreva a resposta…' : 'O cliente não escreve há mais de 24 h: o WhatsApp só aceita modelos aprovados.'} disabled={!windowOpen} />
+                </label>
+              </ActionForm>
+            ) : (
+              <p className="rounded-xl bg-forest-50 px-3 py-2 text-xs text-forest-500">
+                {!waReady ? <>Para responder por aqui, conecte o WhatsApp da empresa (<Link href="/admin/integracoes#guia-whatsapp" className="font-semibold text-brand-700 hover:underline">passo a passo</Link>). Enquanto isso, use &quot;Abrir no WhatsApp&quot;.</>
+                  : !mine && c.assigneeId ? 'Este atendimento está com outra pessoa.' : 'Assuma o atendimento para responder.'}
+              </p>
+            )}
+            {lastIn > 0 && <p className="text-xs text-forest-400">{windowOpen ? 'Última mensagem do cliente há menos de 24 h: pode responder com texto livre.' : 'A última mensagem do cliente tem mais de 24 h.'}</p>}
+            {p.has('ai.use') && (
+              aiOn ? (
+                <div className="flex flex-wrap gap-2">
+                  <ActionForm action={aiSummaryAction} submit="Resumir com IA" submitClass="btn-secondary text-xs"><input type="hidden" name="conversationId" value={c.id} /></ActionForm>
+                  <ActionForm action={aiSuggestAction} submit="Sugerir resposta com IA" submitClass="btn-secondary text-xs"><input type="hidden" name="conversationId" value={c.id} /></ActionForm>
+                </div>
+              ) : <p className="text-xs text-forest-400">IA desligada. <Link href="/admin/ia" className="font-semibold text-brand-700 hover:underline">Como ativar</Link></p>
+            )}
             {(p.has('conversations.reply') || canAssign) && c.status !== 'closed' && (mine || canAssign || !c.assigneeId) && (
               <ActionForm action={noteAction} submit="Registrar nota" submitClass="btn-secondary" reset className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="conversationId" value={c.id} />

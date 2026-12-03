@@ -31,10 +31,10 @@ export const MENU: MenuSection[] = [
     i('tarefas', 'Tarefas', '/tarefas', 'tasks.read', 8, 'available'),
   ] },
   { key: 'logistica', label: 'Logística', items: [
-    i('rastreamento', 'Rastreamento', '/rastreamento', 'logistics.read', 5),
+    i('rastreamento', 'Rastreamento', '/rastreamento', 'logistics.read', 5, 'available'),
     i('produtos', 'Produtos e kits', '/produtos', 'products.read', 2, 'available'),
-    i('ocorrencias', 'Ocorrências', '/ocorrencias', 'logistics.read', 5),
-    i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5),
+    i('ocorrencias', 'Ocorrências', '/ocorrencias', 'logistics.read', 5, 'available'),
+    i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5, 'available'),
   ] },
   { key: 'marketing', label: 'Marketing', items: [
     i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6),

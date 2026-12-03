@@ -27,6 +27,12 @@ Envelope (`DomainEvent`): `id` (uuid), `organizationId`, `type`, `version`, `agg
 
 As **notificações** em si são gravadas por gatilhos na mesma transação da mudança (tarefa atribuída, pedido entregue/com ocorrência/recebido, negócio atribuído, vínculo criado/cargo alterado, premiação) — não dependem do worker, que ainda não tem host em produção.
 
+## Fase 5 · Logística interna
+| Tipo | Origem | Observação |
+|---|---|---|
+| `logistics.incident.created` / `.updated` | gatilho `audit_emit` em `logistics_incidents` | o responsável também recebe notificação na mesma transação |
+| `logistics.return.created` / `.updated` | gatilho `audit_emit` em `order_returns` | abrir/receber devolução também gera `order.logistics_status_changed` |
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|

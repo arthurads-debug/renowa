@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { addMemberInput, changeRoleInput, createOperationInput, createOrganizationInput, memberStatusInput, updateOrganizationInput } from '@nutra/validation';
+import { addMemberInput, changeRoleInput, createOperationInput, createOrganizationInput, memberStatusInput, updateOrganizationInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
 
@@ -102,4 +102,19 @@ export async function revokeInvitation(tx: Tx, orgId: string, id: string): Promi
 export async function acceptMyInvitations(tx: Tx): Promise<number> {
   const { rows } = await guard(tx.query<{ n: number }>('select public.accept_my_invitations() as n'));
   return Number(rows[0]?.n ?? 0);
+}
+
+// ---------------------------------------------------------------------
+// Organização de demonstração (dados fictícios, separada das reais)
+// ---------------------------------------------------------------------
+/** Cria (ou devolve, se já existir) a organização de demonstração do usuário logado, já povoada. */
+export async function createDemoOrganization(tx: Tx): Promise<string> {
+  const { rows } = await guard(tx.query<{ id: string }>('select public.create_demo_organization() as id'));
+  return rows[0]!.id;
+}
+
+/** Apaga por inteiro uma organização de demonstração (só o proprietário; organizações reais são recusadas). */
+export async function deleteDemoOrganization(tx: Tx, orgId: string): Promise<void> {
+  uuid.parse(orgId);
+  await guard(tx.query('select public.delete_demo_organization($1)', [orgId]));
 }

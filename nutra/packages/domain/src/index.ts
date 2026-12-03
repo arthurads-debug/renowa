@@ -7,3 +7,4 @@ export * from './monitoring';
 export * from './commercial';
 export * from './team';
 export * from './dashboards';
+export * from './logistics';

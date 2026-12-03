@@ -6,7 +6,8 @@ import { NavLink } from '@/components/ui/nav-link';
 import { unreadCount } from '@nutra/domain';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { signOut } from '../login/actions';
-import { switchOrg } from './actions';
+import { createDemoAction, deleteDemoAction, switchOrg } from './actions';
+import { DemoBanner, DemoButton } from '@/components/demo';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <form action={switchOrg} className="mt-2 flex gap-1.5">
                 <select name="organizationId" defaultValue={ctx.org.organizationId} aria-label="Organização"
                   className="w-full rounded-lg border border-white/10 bg-forest-900 px-2 py-1.5 text-xs text-white focus:border-lime-300/60 focus:outline-none">
-                  {ctx.memberships.map((m) => <option key={m.organizationId} value={m.organizationId}>{m.organizationName}</option>)}
+                  {ctx.memberships.map((m) => <option key={m.organizationId} value={m.organizationId}>{m.organizationName}{m.isDemo ? ' (fictícia)' : ''}</option>)}
                 </select>
                 <button className="rounded-lg bg-lime-300 px-2.5 text-xs font-semibold text-forest-900 transition hover:bg-lime-200">Ir</button>
               </form>
@@ -38,6 +39,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <span className="relative flex h-1.5 w-1.5"><span className="absolute inset-0 animate-pulseRing rounded-full bg-lime-300" /><span className="relative h-1.5 w-1.5 rounded-full bg-lime-300" /></span>
               {ROLES[ctx.org.role].name}
             </p>
+            {!ctx.memberships.some((m) => m.isDemo) && (
+              <DemoButton action={createDemoAction} label="Ver demonstração (dados fictícios)"
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-lime-300/30 px-2 py-1.5 text-[11px] font-semibold text-lime-200 transition hover:bg-lime-300/10" />
+            )}
           </div>
         </div>
 
@@ -76,6 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {ctx.org.isDemo && <DemoBanner organizationId={ctx.org.organizationId} canDelete={ctx.org.role === 'owner'} deleteAction={deleteDemoAction} />}
         {/* Barra superior (celular) */}
         <header className="sticky top-0 z-20 flex items-center justify-between border-b border-forest-100/60 bg-paper/70 px-4 py-3 backdrop-blur-xl lg:hidden">
           <NutraLogo size={30} />

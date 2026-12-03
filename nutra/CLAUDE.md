@@ -4,7 +4,7 @@ Instruções para agentes trabalhando em `Agency/nutra`. O usuário fala portugu
 
 ## Regras invioláveis
 - Nada de botões/páginas que simulam funcionalidade. Módulo não implementado = item de menu desabilitado com a fase (`packages/shared/src/menu.ts`, `status: 'planned'`).
-- Nada de dados fictícios fora de dev/teste identificado (testes usam `@teste.local` e Postgres efêmero).
+- Nada de dados fictícios fora de dev/teste identificado (testes usam `@teste.local` e Postgres efêmero). Única exceção, pedida pelo usuário: a organização de demonstração (`organizations.is_demo`, `private.seed_demo`), separada das reais, com faixa "Dados de demonstração" e botão para apagá-la. Nunca povoar organização real.
 - Nada de `localStorage`/`sessionStorage` como banco (lint bloqueia). Nenhuma chave no frontend. Nenhum cálculo financeiro só no frontend (dinheiro em centavos, `packages/shared/src/money.ts`).
 - Integração só "conectada" após teste real; sem credenciais = "Aguardando credenciais".
 - **Sem deploy nem alteração em contas reais sem autorização explícita do usuário.** Push na `main` do repositório publica o site principal.

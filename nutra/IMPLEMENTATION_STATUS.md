@@ -46,8 +46,24 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Endurecimento: funções do schema `private` deixam de ser chamáveis por usuários (exceto as usadas pelas políticas) | ✅ | teste "funções internas não podem ser chamadas" |
 | Telas de todos os itens acima, ligadas ao menu | ✅ build/typecheck · 🟡 não abertas logado no navegador | `pages-smoke.test.ts`: para cada um dos 10 cargos, cada item de menu visível executa as mesmas consultas da página sem erro. A área logada não foi aberta no navegador do agente (login é do usuário) |
 
-## Fases 3–7 e 10
-⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Paylog, Ads, emissor de NF, IA). Itens aparecem desabilitados no menu com a fase.
+## Fase 5 · Logística (parte interna) — ✅ código, testes e migration `20261203000500` aplicada em produção (03/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Rastreamento: transportadora e código no pedido, eventos lançados pela equipe, data de postagem automática, painel (em rota, parados há +5 dias, entregues 30 dias, prazo médio, taxa de entrega), filtros e busca por nº/código/cliente | ✅ | `logistics-demo.test.ts`; evento no futuro recusado; vendedor sem `logistics.manage` não altera |
+| Ocorrências: tipo, responsável (notificado), prazo, uma em aberto por pedido, marca o pedido como "Ocorrência", só resolve com descrição | ✅ | idem |
+| Devoluções: motivo, situação (solicitada → voltando → recebida → concluída/cancelada), destino obrigatório ao concluir; abrir marca o pedido "Devolvendo" e receber marca "Devolvido" | ✅ | idem |
+| Tela do pedido com rastreio, linha do tempo de eventos e atalhos para ocorrência/devolução | ✅ build/typecheck · 🟡 não aberta logada pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
+| Leitura automática de rastreio pela Paylog (`source = 'paylog'`) e sincronização de pedidos | ⏳ aguardando credenciais | a tabela `tracking_events` já aceita a origem `paylog` |
+
+## Organização de demonstração — ✅ código, testes e migration `20261203000600` aplicada em produção (03/12/2026, autorizado; nenhuma demonstração criada ainda — nasce pelo botão)
+Pedido do usuário (03/12/2026): ver o sistema com números "como se a operação já estivesse rodando". Exceção controlada à regra de dados fictícios:
+- Os dados ficam **só** numa organização `is_demo` ("Demonstração · Nutra"), criada pelo botão "Ver demonstração" (menu lateral ou tela de primeira organização). Faixa amarela "Dados de demonstração" em todas as telas dela; aparece como "(fictícia)" na troca de organização.
+- 45 dias de operação: 8 produtos e 2 kits, 90 clientes (e-mails `@demo.nutra.local`, telefones e endereços inventados, sem CPF), ~400 pedidos com itens, histórico, rastreio, ocorrências e devoluções coerentes, 28 negócios no CRM, tarefas, metas do mês, premiação e comissão de 5%. Todos os pedidos têm o próprio usuário como vendedor (não se criam contas fictícias).
+- "Apagar demonstração" (só o proprietário) remove tudo da organização; organizações reais são recusadas pelo banco; `is_demo` não pode ser alterado. A auditoria do povoamento e da remoção permanece (é imutável). Eventos do outbox gerados pelo povoamento são descartados para o worker não processar dados fictícios.
+- Testes: criação única e idempotente, consistência (totais = itens, nenhum evento no futuro), nada na organização real, remoção sem sobras em nenhuma tabela com `organization_id`.
+
+## Fases 3, 4, 6, 7 e 10
+⏳ Não iniciadas — dependem de credenciais externas (WhatsApp, Ads, emissor de NF, IA) ou ficam para a próxima etapa (Financeiro). Itens aparecem desabilitados no menu com a fase.
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

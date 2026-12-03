@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder } from '@nutra/domain';
-import { AXIS_LABEL, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
+import { DomainError, getOrder, listActiveMembers, orderLogistics } from '@nutra/domain';
+import { AXIS_LABEL, CARRIERS, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
 import { receiveAction, transitionAction } from '../actions';
+import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
 
 export const metadata = { title: 'Pedido' };
 
@@ -17,6 +18,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     .catch((e) => { if (e instanceof DomainError || (e as { name?: string }).name === 'ZodError') notFound(); throw e; });
   const { order: o, items, history } = data;
   const confirmed = o.commercial === 'confirmed';
+  const canLogi = confirmed && ctx.permissions.has('logistics.manage');
+  const [logi, members] = await asCurrentUser((tx) => Promise.all([
+    orderLogistics(tx, ctx.org.organizationId, o.id),
+    canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
+  ]));
+  const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
     { axis: 'commercial', status: o.commercial, live: true },
     { axis: 'logistics', status: o.logistics, live: confirmed },
@@ -91,6 +98,75 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
         </div>
       </div>
+      {confirmed && (
+        <section className="card">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold text-forest-900">Rastreio</h2>
+              <p className="mt-1 text-sm text-forest-600">{logi.carrier ?? 'Transportadora não informada'}{logi.trackingCode && <> · <span className="font-mono">{logi.trackingCode}</span></>}
+                {logi.postedAt && <span className="text-forest-400"> · postado em {formatDateTime(logi.postedAt)}</span>}</p>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              {logi.incident && <Link href="/ocorrencias" className="badge bg-red-100 text-red-700">Ocorrência: {INCIDENT_KIND[logi.incident.kind]} · {INCIDENT_STATUS[logi.incident.status]}</Link>}
+              {logi.activeReturn && <Link href="/devolucoes" className="badge bg-amber-100 text-amber-800">Devolução: {RETURN_REASON[logi.activeReturn.reason]} · {RETURN_STATUS[logi.activeReturn.status]}</Link>}
+            </div>
+          </div>
+          <div className="mt-4 grid gap-6 lg:grid-cols-2">
+            <div>
+              {logi.events.length === 0 ? <p className="text-sm text-forest-400">Nenhum evento de rastreio registrado.</p> : (
+                <ol className="relative space-y-3 border-l border-forest-100 pl-5">{logi.events.map((e) => (
+                  <li key={e.id} className="relative">
+                    <span className="absolute -left-[26px] top-1 h-2.5 w-2.5 rounded-full bg-sky-500 ring-4 ring-white" />
+                    <p className="text-sm text-forest-900">{e.description}{e.location && <span className="text-forest-400"> · {e.location}</span>}</p>
+                    <p className="text-xs text-forest-400">{formatDateTime(e.occurredAt)} · {e.source === 'paylog' ? 'Paylog' : e.author ?? 'equipe'}</p>
+                  </li>))}
+                </ol>
+              )}
+            </div>
+            {canLogi && (
+              <div className="space-y-4">
+                <ActionForm action={setTrackingAction} submit="Salvar rastreio" submitClass="btn-secondary" className="grid gap-2 sm:grid-cols-2">
+                  <input type="hidden" name="orderId" value={o.id} />
+                  <label className="label">Transportadora<input name="carrier" list="carriers" defaultValue={logi.carrier ?? ''} className="input mt-1" /></label>
+                  <datalist id="carriers">{CARRIERS.map((c) => <option key={c} value={c} />)}</datalist>
+                  <label className="label">Código de rastreio<input name="code" defaultValue={logi.trackingCode ?? ''} className="input mt-1 font-mono" /></label>
+                </ActionForm>
+                {!finished && (
+                  <ActionForm action={trackingEventAction} submit="Registrar evento" submitClass="btn-secondary" reset className="grid gap-2 sm:grid-cols-2">
+                    <input type="hidden" name="orderId" value={o.id} />
+                    <label className="label sm:col-span-2">Evento<input name="description" required minLength={2} placeholder="Ex.: Objeto em trânsito" className="input mt-1" /></label>
+                    <label className="label">Local<input name="location" placeholder="Cidade/UF" className="input mt-1" /></label>
+                    <label className="label">Quando<input type="datetime-local" name="occurredAt" className="input mt-1" /></label>
+                  </ActionForm>
+                )}
+                {!logi.incident && !finished && (
+                  <details className="rounded-xl border border-forest-100 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-red-700">Abrir ocorrência</summary>
+                    <ActionForm action={openIncidentAction} submit="Abrir ocorrência" className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <input type="hidden" name="orderId" value={o.id} />
+                      <label className="label">Tipo<select name="kind" className="input mt-1">{Object.entries(INCIDENT_KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                      <label className="label">Responsável<select name="assigneeId" defaultValue="" className="input mt-1"><option value="">Sem responsável</option>{members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></label>
+                      <label className="label sm:col-span-2">O que aconteceu<textarea name="description" required minLength={2} rows={2} className="input mt-1" /></label>
+                      <label className="label">Prazo<input type="datetime-local" name="dueAt" className="input mt-1" /></label>
+                      <label className="label flex items-center gap-2 self-end"><input type="checkbox" name="markOrder" defaultChecked className="h-4 w-4 accent-leaf-500" />Marcar o pedido como “Ocorrência”</label>
+                    </ActionForm>
+                  </details>
+                )}
+                {!logi.activeReturn && o.logistics !== 'returned' && o.logistics !== 'awaiting_shipment' && (
+                  <details className="rounded-xl border border-forest-100 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-amber-700">Abrir devolução</summary>
+                    <ActionForm action={openReturnAction} submit="Abrir devolução" className="mt-3 grid gap-2 sm:grid-cols-2">
+                      <input type="hidden" name="orderId" value={o.id} />
+                      <label className="label">Motivo<select name="reason" className="input mt-1">{Object.entries(RETURN_REASON).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                      <label className="label">Observação<input name="notes" className="input mt-1" /></label>
+                    </ActionForm>
+                  </details>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
       <section className="card">
         <h2 className="mb-3 text-lg font-bold text-forest-900">Histórico</h2>
         {history.length === 0 ? <p className="text-sm text-forest-400">Sem movimentações.</p> : (

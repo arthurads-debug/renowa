@@ -48,10 +48,18 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - `invitations` (e-mail em minúsculas, cargo, quem convidou, aceito/cancelado). Um convite pendente por e-mail e organização. Leitura com `permissions.read`; escrita só pelas funções `invite_member` (valida `permissions.manage` e o rank do cargo), `revoke_invitation` e `accept_my_invitations` (chamada a cada acesso do usuário logado; cria o vínculo com o cargo do convite).
 - `guard_membership` ganhou uma exceção: o próprio convidado pode criar o seu vínculo somente no instante em que aceita um convite válido.
 
+## Fase 5 · Logística interna (migration `20261203000500`)
+- `orders` ganhou `carrier`, `tracking_code`, `posted_at` (preenchido na transição para "postado") e `last_tracking_at`.
+- `tracking_events` (descrição, local, `source` manual/paylog, data). Leitura com `logistics.read` ou `orders.read`.
+- `logistics_incidents` (tipo, situação open/in_progress/resolved/canceled, responsável, prazo, solução; uma ativa por pedido) e `order_returns` (motivo, situação requested/in_transit/received/closed/canceled, destino restocked/discarded/resent/refunded; uma ativa por pedido). Leitura com `logistics.read`; escrita só pelas funções `set_tracking`, `add_tracking_event`, `open_incident`, `update_incident`, `open_return`, `advance_return` (exigem `logistics.manage` e pedido confirmado). Painel: `logistics_summary`.
+
+## Organização de demonstração (migration `20261203000600`)
+- `organizations.is_demo` (imutável). `create_demo_organization()` cria e povoa (via `private.seed_demo`) uma organização fictícia por usuário; `delete_demo_organization(org)` apaga tudo dela (só proprietário, só `is_demo`), liberando as guardas de exclusão apenas durante essa remoção (`private.purging`).
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.
-Fase 5: `paylog_sync` (estados rascunho/aguardando/processando/sincronizado/falha/incerto/revisão), `paylog_webhook_events` (único por `idempotency_key`), `shipments`, `tracking_events`.
+Fase 5 (com Paylog): `paylog_sync` (estados rascunho/aguardando/processando/sincronizado/falha/incerto/revisão), `paylog_webhook_events` (único por `idempotency_key`); os eventos chegam em `tracking_events` com `source = 'paylog'`.
 Fase 6: `ad_accounts`, `ad_assets`, `oauth_tokens` (cifrados), `touchpoints`, `attributions`.
 Fase 7: `ledger_entries` (partidas, imutável), `receivables`, `payables`, `reconciliations`, `frustrated_orders`, `invoices`.
 Fase 7 poderá materializar `commission_entries` a partir do razão financeiro. Fase 10: `ai_tools`, `ai_tool_calls`.

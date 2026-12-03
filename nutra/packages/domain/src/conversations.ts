@@ -73,8 +73,10 @@ export async function getConversation(tx: Tx, org: string, id: string) {
   uuid.parse(id);
   await requirePermission(tx, org, 'conversations.read');
   const { rows } = await tx.query(`
-    select c.*, cu.name as customer_name, cu.phone as customer_phone, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name
+    select c.*, cu.name as customer_name, cu.phone as customer_phone, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name,
+           cp.name as campaign_name, cp.code as campaign_code
       from public.conversations c left join public.customers cu on cu.id = c.customer_id left join public.profiles p on p.id = c.assignee_user_id
+      left join public.campaigns cp on cp.id = c.campaign_id
      where c.organization_id = $1 and c.id = $2`, [org, id]);
   if (!rows[0]) throw new DomainError('not_found', 'Atendimento não encontrado.');
   const msgs = (await tx.query(`
@@ -84,7 +86,11 @@ export async function getConversation(tx: Tx, org: string, id: string) {
        where m.organization_id = $1 and m.conversation_id = $2 order by m.occurred_at desc, m.id desc limit 300) x
      order by occurred_at, id`, [org, id])).rows;
   return {
-    conversation: { ...mapRow(rows[0]), customerPhone: rows[0].customer_phone as string | null, createdAt: rows[0].created_at as Date, closedAt: rows[0].closed_at as Date | null },
+    conversation: { ...mapRow(rows[0]), customerPhone: rows[0].customer_phone as string | null, createdAt: rows[0].created_at as Date, closedAt: rows[0].closed_at as Date | null,
+      origin: {
+        campaignId: rows[0].campaign_id as string | null, campaignName: rows[0].campaign_name as string | null, campaignCode: rows[0].campaign_code as string | null,
+        attribution: rows[0].attribution as string | null, adSourceId: rows[0].ad_source_id as string | null, adHeadline: rows[0].ad_headline as string | null,
+      } },
     messages: msgs.map((m) => ({ id: n(m.id), direction: m.direction, kind: m.kind, body: m.body, status: m.status, error: m.error, authorName: m.author, at: m.occurred_at })) as ConversationMessage[],
   };
 }

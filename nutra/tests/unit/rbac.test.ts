@@ -57,10 +57,11 @@ describe('Menu por permissão', () => {
     expect(routePermission('/inexistente')).toBeUndefined();
   });
 
-  it('só módulos das fases entregues (1, 2, 5 parte interna, 8 e 9) estão marcados como disponíveis', () => {
-    const delivered = new Set([1, 2, 3, 5, 7, 8, 9]);
+  it('só módulos das fases entregues (1, 2, 3, 5, 6 e 7 parte interna, 8 e 9) estão marcados como disponíveis', () => {
+    const delivered = new Set([1, 2, 3, 5, 6, 7, 8, 9]);
     // Notas fiscais (Fase 7) dependem do emissor externo, ainda não escolhido: seguem desabilitadas.
-    const pending = new Set(['notas']);
+    // Meta Ads e Google Ads (Fase 6) dependem de OAuth com as contas reais: seguem desabilitados.
+    const pending = new Set(['notas', 'meta-ads', 'google-ads']);
     for (const it of MENU.flatMap((s) => s.items)) expect(it.status === 'available', it.key).toBe(delivered.has(it.phase) && !pending.has(it.key));
   });
 });

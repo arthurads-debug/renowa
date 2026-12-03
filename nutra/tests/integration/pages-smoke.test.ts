@@ -7,6 +7,7 @@ import {
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
   conversationSummary, conversationSettings, listConversations,
+  listAdSpend, listCampaigns, marketingReport, trackingSummary,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
@@ -51,6 +52,11 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
       for (const box of ['mine', 'queue', 'open', 'pending', 'closed', 'all']) await listConversations(tx, org, { box, q: 'Teste' });
       if (p.has('conversations.assign')) await conversationSettings(tx, org);
     },
+    trafego: async (tx) => {
+      for (const group of ['campaign', 'platform', 'day']) await marketingReport(tx, org, { ...period(), group });
+      await listCampaigns(tx, org, { includeArchived: true }); await listAdSpend(tx, org);
+    },
+    tracking: async (tx) => { await trackingSummary(tx, org, period()); await listCampaigns(tx, org); },
   };
 
   beforeAll(async () => {

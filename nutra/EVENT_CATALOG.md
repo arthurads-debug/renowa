@@ -47,12 +47,20 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 | `conversation.status_changed` | `conversation_set_status` | aberto, aguardando cliente, encerrado |
 | `conversation.settings.*`, `conversation.agent.*` | gatilho `audit_emit` | mudanças na distribuição |
 
+## Fase 6 · Marketing (parte interna)
+| Tipo | Origem | Observação |
+|---|---|---|
+| `campaign.created/updated/deleted` | gatilho `audit_emit` | inclui mudanças de código, anúncios ligados e status |
+| `ad_spend.created/updated` | gatilho `audit_emit` | lançamento manual do investimento diário |
+
+A atribuição de conversas e pedidos é gravada nas próprias linhas (`campaign_id`, `attribution`) e aparece na auditoria das tabelas `conversations`/`orders`; não há evento próprio.
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|
 | `message.sent` | 3 (envio, aguarda credenciais) | desempenho, tempo real |
 | `automation.run.started/completed/failed` | 4 | monitoramento |
 | `paylog.order.synced`, `paylog.order.sync_failed`, `paylog.order.uncertain`, `shipment.status_changed`, `shipment.delivered` | 5 | notificação ao vendedor (link `/atendimentos/{conversationId}?order={orderId}`), financeiro |
-| `ad.spend.imported`, `touchpoint.recorded`, `attribution.computed` | 6 | relatórios |
+| `ad.spend.imported` | 6 (OAuth Meta/Google) | relatórios |
 | `invoice.issued` | 7 (emissor de NF) | pedido, cliente |
 | `commission.calculated`, `goal.progressed` | 8+ | tempo real (hoje o progresso é calculado ao vivo, sem evento) |

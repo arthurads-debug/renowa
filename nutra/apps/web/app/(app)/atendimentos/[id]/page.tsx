@@ -1,15 +1,16 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  DomainError, conversationOrders, conversationSettings, getConversation, listCustomers, markConversationRead,
+  DomainError, conversationOrders, conversationSettings, getConversation, listCampaigns, listCustomers, markConversationRead,
 } from '@nutra/domain';
-import { CONVERSATION_STATUS, MESSAGE_KIND, MESSAGE_STATUS, formatBRL, formatDateTime, formatWa } from '@nutra/shared';
+import { ATTRIBUTION, CONVERSATION_STATUS, MESSAGE_KIND, MESSAGE_STATUS, formatBRL, formatDateTime, formatWa } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { StatusBadge, Tone } from '@/components/ui/status-badge';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { assignAction, claimAction, createCustomerAction, linkCustomerAction, noteAction, statusAction } from '../actions';
+import { setConversationCampaignAction } from '../../trafego/actions';
 
 export const metadata = { title: 'Atendimento' };
 
@@ -24,12 +25,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     let conv;
     try { conv = await getConversation(tx, org, id); } catch (e) { if (e instanceof DomainError && e.code === 'not_found') return null; throw e; }
     if (conv.conversation.assigneeId === ctx.user.id && conv.conversation.unread > 0) await markConversationRead(tx, org, id);
-    const [orders, settings, customers] = await Promise.all([
+    const [orders, settings, customers, campaigns] = await Promise.all([
       p.has('orders.read') ? conversationOrders(tx, org, id, conv.conversation.customerId) : Promise.resolve([]),
       p.has('conversations.assign') ? conversationSettings(tx, org) : Promise.resolve(null),
       !conv.conversation.customerId && p.has('customers.read') ? listCustomers(tx, org, { q: conv.conversation.waId.slice(-8), limit: 5 }) : Promise.resolve(null),
+      listCampaigns(tx, org),
     ]);
-    return { ...conv, orders, settings, suggestions: customers?.rows ?? [] };
+    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns };
   });
   if (!data) notFound();
   const c = data.conversation;
@@ -113,6 +115,22 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   </ActionForm>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className="card space-y-2">
+            <h2 className="font-semibold text-forest-900">Origem</h2>
+            {c.origin.campaignId ? (
+              <p className="text-sm"><b className="text-forest-900">{c.origin.campaignName}</b> <span className="font-mono text-xs text-forest-400">#{c.origin.campaignCode}</span>
+                <span className="block text-xs text-forest-400">{ATTRIBUTION[c.origin.attribution ?? ''] ?? 'Atribuída'}</span></p>
+            ) : <p className="text-sm text-forest-400">Não identificada</p>}
+            {c.origin.adSourceId && <p className="text-xs text-forest-400">Chegou pelo anúncio {c.origin.adHeadline ? <>“{c.origin.adHeadline}”</> : null} <span className="font-mono">({c.origin.adSourceId})</span></p>}
+            {canAct && p.has('conversations.reply') && data.campaigns.length > 0 && (
+              <ActionForm action={setConversationCampaignAction} submit="Salvar origem" submitClass="btn-secondary" inline className="flex gap-1.5">
+                <input type="hidden" name="conversationId" value={c.id} />
+                <select name="campaignId" defaultValue={c.origin.campaignId ?? ''} className="input min-w-0 flex-1" aria-label="Campanha de origem">
+                  <option value="">Sem origem</option>{data.campaigns.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+              </ActionForm>
             )}
           </section>
 

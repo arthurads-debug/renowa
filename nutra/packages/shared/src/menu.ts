@@ -37,10 +37,10 @@ export const MENU: MenuSection[] = [
     i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5, 'available'),
   ] },
   { key: 'marketing', label: 'Marketing', items: [
-    i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6),
+    i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6, 'available'),
     i('meta-ads', 'Meta Ads', '/meta-ads', 'marketing.read', 6),
     i('google-ads', 'Google Ads', '/google-ads', 'marketing.read', 6),
-    i('tracking', 'Tracking', '/tracking', 'tracking.read', 6),
+    i('tracking', 'Tracking', '/tracking', 'tracking.read', 6, 'available'),
     i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9, 'available'),
   ] },
   { key: 'financeiro', label: 'Financeiro', items: [

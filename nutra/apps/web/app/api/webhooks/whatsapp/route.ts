@@ -1,5 +1,5 @@
 import { getDb, withService } from '@nutra/database';
-import { ingestInbound, ingestStatus, orgForPhoneNumber } from '@nutra/domain';
+import { attributeInbound, ingestInbound, ingestStatus, orgForPhoneNumber } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { whatsappWebhookEnv } from '@/lib/env';
 
@@ -34,7 +34,12 @@ export async function POST(req: Request) {
     await withService(getDb(), async (tx) => {
       const orgs = new Map<string, string | null>();
       const orgOf = async (id: string) => { if (!orgs.has(id)) orgs.set(id, await orgForPhoneNumber(tx, id)); return orgs.get(id)!; };
-      for (const m of inbound) { const org = await orgOf(m.phoneNumberId); if (org) await ingestInbound(tx, org, m); }
+      for (const m of inbound) {
+        const org = await orgOf(m.phoneNumberId);
+        if (!org) continue;
+        // Mensagem nova → atribuição (anúncio Click-to-WhatsApp ou código #XXXXX no texto). Reentrega não reatribui.
+        if ((await ingestInbound(tx, org, m)) !== null) await attributeInbound(tx, org, m.waId, m.body, m.referral);
+      }
       for (const s of statuses) { const org = await orgOf(s.phoneNumberId); if (org) await ingestStatus(tx, org, s); }
     });
   } catch (e) {

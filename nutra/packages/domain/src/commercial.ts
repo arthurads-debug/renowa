@@ -182,8 +182,10 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
 export async function getOrder(tx: Tx, org: string, id: string) {
   uuid.parse(id);
   await requirePermission(tx, org, 'orders.read');
-  const { rows } = await tx.query(`select o.*, c.name as customer_name, c.phone as customer_phone, coalesce(p.full_name, p.email) as seller_name
+  const { rows } = await tx.query(`select o.*, c.name as customer_name, c.phone as customer_phone, coalesce(p.full_name, p.email) as seller_name,
+           cp.name as campaign_name
       from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
+      left join public.campaigns cp on cp.id = o.campaign_id
      where o.organization_id = $1 and o.id = $2`, [org, id]);
   const o = rows[0];
   if (!o) throw new DomainError('not_found', 'Pedido não encontrado.');
@@ -198,6 +200,8 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       subtotalCents: n(o.subtotal_cents), discountCents: n(o.discount_cents), shippingCents: n(o.shipping_cents), totalCents: n(o.total_cents), receivedCents: n(o.received_cents),
       shippingAddress: canPii ? (o.shipping_address as Record<string, string> | null) : null, hasAddress: o.shipping_address !== null,
       notes: o.notes as string | null, createdAt: o.created_at as Date, confirmedAt: o.confirmed_at as Date | null, deliveredAt: o.delivered_at as Date | null, receivedAt: o.received_at as Date | null,
+      conversationId: o.conversation_id as string | null, campaignId: o.campaign_id as string | null, campaignName: o.campaign_name as string | null,
+      attribution: o.attribution as string | null,
     },
     items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null })),
     history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),

@@ -21,7 +21,9 @@ export function verifySignature(rawBody: string | Buffer, header: string | null,
   return timingSafeEqual(Buffer.from(got, 'hex'), Buffer.from(expected, 'hex'));
 }
 
-export interface WaInbound { phoneNumberId: string; waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null }
+/** Anúncio Click-to-WhatsApp (messages[].referral): source_id é o ID do anúncio; ctwa_clid falta em posicionamentos de Status. */
+export interface WaReferral { sourceId: string | null; sourceType: string | null; sourceUrl: string | null; headline: string | null; ctwaClid: string | null }
+export interface WaInbound { phoneNumberId: string; waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null; referral: WaReferral | null }
 export interface WaStatus { phoneNumberId: string; externalId: string; status: string; error: string | null }
 
 type Obj = Record<string, unknown>;
@@ -43,6 +45,17 @@ function bodyOf(m: Obj, type: string): string | null {
   }
 }
 
+function referralOf(r: unknown): WaReferral | null {
+  if (!r || typeof r !== 'object') return null;
+  const o = obj(r);
+  const sourceId = str(o.source_id);
+  const ref: WaReferral = {
+    sourceId: sourceId && /^[A-Za-z0-9_.:-]{1,80}$/.test(sourceId) ? sourceId : null, sourceType: str(o.source_type)?.slice(0, 20) ?? null,
+    sourceUrl: str(o.source_url)?.slice(0, 500) ?? null, headline: str(o.headline)?.slice(0, 300) ?? null, ctwaClid: str(o.ctwa_clid)?.slice(0, 300) ?? null,
+  };
+  return ref.sourceId || ref.ctwaClid ? ref : null;
+}
+
 export function parseWebhook(payload: unknown): { inbound: WaInbound[]; statuses: WaStatus[] } {
   const inbound: WaInbound[] = []; const statuses: WaStatus[] = [];
   const p = obj(payload);
@@ -61,7 +74,7 @@ export function parseWebhook(payload: unknown): { inbound: WaInbound[]; statuses
         if (!from || !/^[0-9]{8,20}$/.test(from) || !id) continue;   // sem telefone (só BSUID) ainda não é suportado
         const ts = Number(str(mo.timestamp));
         inbound.push({ phoneNumberId, waId: from, name: names.get(from) ?? null, externalId: id, kind: type, body: bodyOf(mo, type)?.slice(0, 4096) ?? null,
-          at: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : null });
+          at: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : null, referral: referralOf(mo.referral) });
       }
       for (const s of arr(v.statuses)) {
         const so = obj(s); const id = str(so.id); const status = str(so.status);

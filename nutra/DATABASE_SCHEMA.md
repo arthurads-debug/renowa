@@ -69,10 +69,16 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - `orders.conversation_id` ganhou chave estrangeira (`on delete set null`); `order_attach_conversation` exige o mesmo cliente.
 - Escrita só por funções: `conversation_ingest` e `conversation_message_status` (apenas `service_role`), `conversation_assign|claim|set_status|add_note|mark_read|link_customer|configure|set_agent`, `conversation_summary`.
 
+## Fase 6 · Marketing, parte interna (migration `20261203000900`)
+- `campaigns`: nome, plataforma (`meta|google|tiktok|instagram|referral|other`), **código** de 5 caracteres único por organização (vai na mensagem como `#CÓDIGO`), `ad_ids` (IDs dos anúncios Click-to-WhatsApp, índice GIN), UTMs, status `active|paused|archived`. Visível a marketing, tracking, atendentes e quem gerencia pedidos (para informar a origem).
+- `ad_spend`: investimento por campanha e dia (`campaign_id, day, source` único; `source` `manual|meta_api|google_api`), impressões e cliques opcionais. Só `marketing.read`.
+- `conversations` ganhou `campaign_id`, `attribution` (`ad_referral|code|manual`), `attributed_at`, `ad_source_id`, `ad_source_type`, `ad_headline`, `ad_ctwa_clid`. `orders` ganhou `campaign_id` e `attribution` (`conversation|manual`).
+- Funções: `create_campaign`, `update_campaign` (ambas atribuem conversas já recebidas de anúncios recém-ligados — `private.attribute_ad_backlog`), `record_ad_spend` (substitui o mesmo dia; sem futuro; até 2 anos atrás), `conversation_attribute_inbound` (somente `service_role`; primeiro toque: anúncio → código no texto; propaga para pedidos sem origem), `conversation_set_campaign`, `order_set_campaign`, `marketing_report` (por campanha/plataforma/dia, com CPA e ROAS sobre o recebido calculados no banco) e `tracking_summary`. `order_attach_conversation` passou a herdar a origem da conversa.
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.
 Fase 5 (com Paylog): `paylog_sync` (estados rascunho/aguardando/processando/sincronizado/falha/incerto/revisão), `paylog_webhook_events` (único por `idempotency_key`); os eventos chegam em `tracking_events` com `source = 'paylog'`.
-Fase 6: `ad_accounts`, `ad_assets`, `oauth_tokens` (cifrados), `touchpoints`, `attributions`.
+Fase 6 (com OAuth): `ad_accounts`, `ad_assets`, `oauth_tokens` (cifrados); o investimento importado entra em `ad_spend` com `source = 'meta_api'|'google_api'`.
 Fase 7: `ledger_entries` (partidas, imutável), `receivables`, `payables`, `reconciliations`, `frustrated_orders`, `invoices`.
 Fase 7 poderá materializar `commission_entries` a partir do razão financeiro. Fase 10: `ai_tools`, `ai_tool_calls`.

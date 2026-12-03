@@ -6,3 +6,4 @@ export * from './orders';
 export * from './logistics';
 export * from './finance';
 export * from './conversations';
+export * from './marketing';

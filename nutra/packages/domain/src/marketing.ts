@@ -1,0 +1,209 @@
+import type { Tx } from '@nutra/database';
+import { businessDate } from '@nutra/shared';
+import {
+  adSpendInput, campaignInput, campaignUpdateInput, conversationCampaignInput, linkAdInput, marketingFilter, orderCampaignInput, uuid,
+} from '@nutra/validation';
+import { requirePermission } from './access';
+import { DomainError, guard } from './errors';
+
+const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+const nn = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+// =====================================================================
+// Fase 6 · Marketing (parte interna). Tudo é calculado no banco
+// (marketing_report / tracking_summary); aqui só validação e mapeamento.
+// =====================================================================
+
+export interface Campaign {
+  id: string; name: string; platform: string; code: string; adIds: string[]; utmSource: string | null; utmMedium: string | null;
+  utmCampaign: string | null; status: string; notes: string | null; createdAt: Date;
+}
+
+const mapCampaign = (r: Record<string, unknown>): Campaign => ({
+  id: r.id as string, name: r.name as string, platform: r.platform as string, code: r.code as string, adIds: (r.ad_ids as string[]) ?? [],
+  utmSource: r.utm_source as string | null, utmMedium: r.utm_medium as string | null, utmCampaign: r.utm_campaign as string | null,
+  status: r.status as string, notes: r.notes as string | null, createdAt: r.created_at as Date,
+});
+
+/** Lista de campanhas. Quem atende vê as campanhas (para informar a origem) — a RLS decide. */
+export async function listCampaigns(tx: Tx, org: string, opts: { includeArchived?: boolean } = {}): Promise<Campaign[]> {
+  const { rows } = await tx.query(`
+    select id, name, platform, code, ad_ids, utm_source, utm_medium, utm_campaign, status, notes, created_at
+      from public.campaigns where organization_id = $1 and ($2 or status <> 'archived')
+     order by case status when 'active' then 0 when 'paused' then 1 else 2 end, name`, [org, Boolean(opts.includeArchived)]);
+  return rows.map(mapCampaign);
+}
+
+export async function getCampaign(tx: Tx, org: string, id: string): Promise<Campaign | null> {
+  uuid.parse(id);
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await tx.query(`
+    select id, name, platform, code, ad_ids, utm_source, utm_medium, utm_campaign, status, notes, created_at
+      from public.campaigns where organization_id = $1 and id = $2`, [org, id]);
+  return rows[0] ? mapCampaign(rows[0]) : null;
+}
+
+export async function createCampaign(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const c = campaignInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.create_campaign($1,$2,$3,$4,$5,$6,$7,$8) as id',
+    [org, c.name, c.platform, c.adIds, c.utmSource ?? null, c.utmMedium ?? null, c.utmCampaign ?? null, c.notes ?? null]));
+  return rows[0]!.id;
+}
+
+export async function updateCampaign(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const c = campaignUpdateInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.update_campaign($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [org, c.campaignId, c.name, c.platform, c.adIds, c.utmSource ?? null, c.utmMedium ?? null, c.utmCampaign ?? null, c.status, c.notes ?? null]));
+}
+
+/** Liga um anúncio (visto em conversas sem campanha) a uma campanha; as conversas já recebidas passam a contar. */
+export async function linkAdToCampaign(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const l = linkAdInput.parse(raw);
+  const c = await getCampaign(tx, org, l.campaignId);
+  if (!c) throw new DomainError('not_found', 'Campanha não encontrada.');
+  await requirePermission(tx, org, 'marketing.manage');
+  if (c.adIds.includes(l.adId)) return;
+  await guard(tx.query('select public.update_campaign($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [org, c.id, c.name, c.platform, [...c.adIds, l.adId], c.utmSource, c.utmMedium, c.utmCampaign, c.status === 'archived' ? 'active' : c.status, c.notes]));
+}
+
+export async function recordAdSpend(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const s = adSpendInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.record_ad_spend($1,$2,$3,$4,$5,$6,$7)',
+    [org, s.campaignId, s.day, s.spendCents, s.impressions ?? null, s.clicks ?? null, s.note ?? null]));
+}
+
+export interface AdSpendRow { id: string; campaignId: string; campaignName: string; day: string; spendCents: number; impressions: number | null; clicks: number | null; source: string; note: string | null }
+
+export async function listAdSpend(tx: Tx, org: string, opts: { campaignId?: string; limit?: number } = {}): Promise<AdSpendRow[]> {
+  await requirePermission(tx, org, 'marketing.read');
+  if (opts.campaignId) uuid.parse(opts.campaignId);
+  const { rows } = await tx.query(`
+    select s.id, s.campaign_id, c.name, to_char(s.day, 'YYYY-MM-DD') as day, s.spend_cents, s.impressions, s.clicks, s.source, s.note
+      from public.ad_spend s join public.campaigns c on c.id = s.campaign_id
+     where s.organization_id = $1 and ($2::uuid is null or s.campaign_id = $2)
+     order by s.day desc, c.name limit $3`, [org, opts.campaignId ?? null, Math.min(opts.limit ?? 60, 400)]);
+  return rows.map((r) => ({
+    id: r.id, campaignId: r.campaign_id, campaignName: r.name, day: r.day, spendCents: n(r.spend_cents),
+    impressions: r.impressions === null ? null : n(r.impressions), clicks: r.clicks === null ? null : n(r.clicks), source: r.source, note: r.note,
+  }));
+}
+
+// ---------------------------------------------------------------------
+// Relatório
+// ---------------------------------------------------------------------
+export interface MarketingRow {
+  key: string; label: string | null; platform: string | null; status: string | null;
+  spendCents: number; impressions: number; clicks: number; conversations: number; orders: number;
+  revenueCents: number; receivedCents: number; frustratedCents: number; delivered: number;
+  cpaCents: number | null; roas: number | null; roasBooked: number | null;
+}
+export interface MarketingReport {
+  from: string; to: string; group: 'campaign' | 'platform' | 'day'; rows: MarketingRow[];
+  totals: { spendCents: number; conversations: number; orders: number; revenueCents: number; receivedCents: number;
+    attributedOrders: number; attributedRevenueCents: number; attributedReceivedCents: number;
+    cpaCents: number | null; roas: number | null; roasBooked: number | null };
+}
+
+/** Período padrão: últimos 30 dias (no fuso do negócio). */
+export function defaultPeriod(days = 30): { from: string; to: string } {
+  const to = businessDate();
+  const d = new Date(`${to}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (days - 1));
+  return { from: d.toISOString().slice(0, 10), to };
+}
+
+function period(raw: unknown) {
+  const f = marketingFilter.parse(raw);
+  const def = defaultPeriod();
+  const from = f.from ?? def.from; const to = f.to ?? def.to;
+  if (to < from) throw new DomainError('invalid', 'o fim deve ser depois do início');
+  return { from, to, group: f.group };
+}
+
+export async function marketingReport(tx: Tx, org: string, raw: unknown = {}): Promise<MarketingReport> {
+  const p = period(raw);
+  await requirePermission(tx, org, 'marketing.read');
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.marketing_report($1,$2,$3,$4) as r', [org, p.from, p.to, p.group]))).rows[0]!.r;
+  const t = r.totals as Record<string, unknown>;
+  return {
+    ...p,
+    rows: (r.rows as Record<string, unknown>[]).map((x) => ({
+      key: x.key as string, label: x.label as string | null, platform: x.platform as string | null, status: x.status as string | null,
+      spendCents: n(x.spend_cents), impressions: n(x.impressions), clicks: n(x.clicks), conversations: n(x.conversations), orders: n(x.orders),
+      revenueCents: n(x.revenue_cents), receivedCents: n(x.received_cents), frustratedCents: n(x.frustrated_cents), delivered: n(x.delivered),
+      cpaCents: nn(x.cpa_cents), roas: nn(x.roas), roasBooked: nn(x.roas_booked),
+    })),
+    totals: {
+      spendCents: n(t.spend_cents), conversations: n(t.conversations), orders: n(t.orders), revenueCents: n(t.revenue_cents),
+      receivedCents: n(t.received_cents), attributedOrders: n(t.attributed_orders), attributedRevenueCents: n(t.attributed_revenue_cents),
+      attributedReceivedCents: n(t.attributed_received_cents),
+      cpaCents: nn(t.cpa_cents), roas: nn(t.roas), roasBooked: nn(t.roas_booked),
+    },
+  };
+}
+
+export interface TrackingSummary {
+  from: string; to: string; conversations: number; conversationsBy: Record<string, number>; orders: number; ordersBy: Record<string, number>;
+  ordersFromConversation: number; unmappedAds: { sourceId: string; headline: string | null; conversations: number }[];
+}
+
+export async function trackingSummary(tx: Tx, org: string, raw: unknown = {}): Promise<TrackingSummary> {
+  const p = period(raw);
+  await requirePermission(tx, org, 'tracking.read');
+  const s = (await guard(tx.query<{ s: Record<string, unknown> }>('select public.tracking_summary($1,$2,$3) as s', [org, p.from, p.to]))).rows[0]!.s;
+  const num = (o: unknown) => Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).map(([k, v]) => [k, n(v)]));
+  return {
+    from: p.from, to: p.to, conversations: n(s.conversations), conversationsBy: num(s.conversations_by), orders: n(s.orders), ordersBy: num(s.orders_by),
+    ordersFromConversation: n(s.orders_from_conversation),
+    unmappedAds: ((s.unmapped_ads as Record<string, unknown>[]) ?? []).map((u) => ({
+      sourceId: u.source_id as string, headline: u.headline as string | null, conversations: n(u.conversations),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------
+// Origem informada pela equipe
+// ---------------------------------------------------------------------
+export async function setConversationCampaign(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const c = conversationCampaignInput.parse(raw);
+  await requirePermission(tx, org, 'conversations.reply');
+  await guard(tx.query('select public.conversation_set_campaign($1,$2,$3)', [org, c.conversationId, c.campaignId ?? null]));
+}
+
+export async function setOrderCampaign(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const c = orderCampaignInput.parse(raw);
+  await requirePermission(tx, org, 'orders.manage');
+  await guard(tx.query('select public.order_set_campaign($1,$2,$3)', [org, c.orderId, c.campaignId ?? null]));
+}
+
+// ---------------------------------------------------------------------
+// Webhook (serviço): atribuição automática da mensagem recebida
+// ---------------------------------------------------------------------
+export interface InboundReferral { sourceId: string | null; sourceType: string | null; ctwaClid: string | null; headline: string | null }
+
+export async function attributeInbound(tx: Tx, org: string, waId: string, body: string | null, ref: InboundReferral | null): Promise<string | null> {
+  const { rows } = await tx.query<{ c: string | null }>('select public.conversation_attribute_inbound($1,$2,$3,$4,$5,$6,$7) as c',
+    [org, waId, body, ref?.sourceId ?? null, ref?.sourceType ?? null, ref?.ctwaClid ?? null, ref?.headline ?? null]);
+  return rows[0]?.c ?? null;
+}
+
+/** Link wa.me com o código da campanha no texto pré-preenchido. */
+export function campaignWhatsAppLink(phoneDigits: string, code: string, message = 'Olá! Quero saber mais'): string {
+  const digits = phoneDigits.replace(/\D/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(`${message} #${code}`)}`;
+}
+
+/** Link com UTM para páginas/sites (o código também vai em utm_content para cruzar depois). */
+export function campaignUtmLink(baseUrl: string, c: Pick<Campaign, 'code' | 'utmSource' | 'utmMedium' | 'utmCampaign'>): string | null {
+  let u: URL;
+  try { u = new URL(baseUrl); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  if (c.utmSource) u.searchParams.set('utm_source', c.utmSource);
+  if (c.utmMedium) u.searchParams.set('utm_medium', c.utmMedium);
+  if (c.utmCampaign) u.searchParams.set('utm_campaign', c.utmCampaign);
+  u.searchParams.set('utm_content', c.code);
+  return u.toString();
+}

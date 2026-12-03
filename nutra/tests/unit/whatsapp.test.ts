@@ -46,4 +46,23 @@ describe('WhatsApp Cloud API · webhook', () => {
     expect(whatsapp.parseWebhook({ object: 'page' })).toEqual({ inbound: [], statuses: [] });
     expect(whatsapp.parseWebhook(null)).toEqual({ inbound: [], statuses: [] });
   });
+  it('anúncio Click-to-WhatsApp: lê referral (source_id, ctwa_clid, headline); sem referral → null', () => {
+    const p = {
+      object: 'whatsapp_business_account',
+      entry: [{ id: 'W', changes: [{ field: 'messages', value: {
+        messaging_product: 'whatsapp', metadata: { display_phone_number: '15550001111', phone_number_id: '106540352242922' },
+        contacts: [{ profile: { name: 'Lead' }, wa_id: '5591999990000' }],
+        messages: [
+          { from: '5591999990000', id: 'wamid.R1', timestamp: '1749416383', type: 'text', text: { body: 'Quero saber mais' },
+            referral: { source_url: 'https://fb.me/x', source_id: '120226305854810', source_type: 'ad', headline: 'Colágeno', body: 'Oferta', media_type: 'image', ctwa_clid: 'Afd-clid' } },
+          { from: '5591999990000', id: 'wamid.R2', timestamp: '1749416384', type: 'text', text: { body: 'oi' } },
+          { from: '5591999990000', id: 'wamid.R3', timestamp: '1749416385', type: 'text', text: { body: 'oi' }, referral: { source_id: 'id inválido <x>' } },
+        ],
+      } }] }],
+    };
+    const { inbound } = whatsapp.parseWebhook(p);
+    expect(inbound[0]!.referral).toEqual({ sourceId: '120226305854810', sourceType: 'ad', sourceUrl: 'https://fb.me/x', headline: 'Colágeno', ctwaClid: 'Afd-clid' });
+    expect(inbound[1]!.referral).toBeNull();
+    expect(inbound[2]!.referral).toBeNull();
+  });
 });

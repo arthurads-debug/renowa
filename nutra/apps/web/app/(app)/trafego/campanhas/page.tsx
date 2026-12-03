@@ -1,0 +1,75 @@
+import { listCampaigns } from '@nutra/domain';
+import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS } from '@nutra/shared';
+import { asCurrentUser, requirePermission } from '@/lib/session';
+import { EmptyState, PageHeader } from '@/components/ui/page-header';
+import { ActionForm } from '@/components/ui/action-form';
+import { Tone } from '@/components/ui/status-badge';
+import { createCampaignAction, updateCampaignAction } from '../actions';
+import { MarketingNav } from '../nav';
+
+export const metadata = { title: 'Campanhas' };
+
+function Fields({ c }: { c?: { name: string; platform: string; adIds: string[]; utmSource: string | null; utmMedium: string | null; utmCampaign: string | null; notes: string | null } }) {
+  return (
+    <>
+      <label className="label sm:col-span-3">Nome<input name="name" required minLength={2} maxLength={120} defaultValue={c?.name} className="input mt-1" /></label>
+      <label className="label sm:col-span-3">Plataforma<select name="platform" required defaultValue={c?.platform ?? 'meta'} className="input mt-1">
+        {Object.entries(CAMPAIGN_PLATFORM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      <label className="label sm:col-span-6">IDs dos anúncios Click-to-WhatsApp
+        <textarea name="adIds" rows={2} defaultValue={c?.adIds.join('\n')} placeholder="Um por linha (ID do anúncio no Gerenciador de Anúncios). Opcional." className="input mt-1 font-mono text-xs" /></label>
+      <label className="label sm:col-span-2">utm_source<input name="utmSource" maxLength={80} defaultValue={c?.utmSource ?? ''} placeholder="facebook" className="input mt-1" /></label>
+      <label className="label sm:col-span-2">utm_medium<input name="utmMedium" maxLength={80} defaultValue={c?.utmMedium ?? ''} placeholder="paid_social" className="input mt-1" /></label>
+      <label className="label sm:col-span-2">utm_campaign<input name="utmCampaign" maxLength={120} defaultValue={c?.utmCampaign ?? ''} className="input mt-1" /></label>
+      <label className="label sm:col-span-6">Observações<input name="notes" maxLength={2000} defaultValue={c?.notes ?? ''} placeholder="Opcional" className="input mt-1" /></label>
+    </>
+  );
+}
+
+export default async function Page() {
+  const ctx = await requirePermission('marketing.read');
+  const canManage = ctx.permissions.has('marketing.manage');
+  const rows = await asCurrentUser((tx) => listCampaigns(tx, ctx.org.organizationId, { includeArchived: true }));
+  return (
+    <div className="space-y-6">
+      <PageHeader eyebrow="Marketing" title="Campanhas"
+        description="Cada campanha tem um código. Conversas que chegam com o código na mensagem (#CÓDIGO) ou por um anúncio cujo ID esteja listado aqui são atribuídas automaticamente." />
+      <MarketingNav current="/trafego/campanhas" permissions={ctx.permissions} />
+
+      {canManage && (
+        <details className="card">
+          <summary className="cursor-pointer list-none font-semibold text-forest-900">+ Nova campanha</summary>
+          <ActionForm action={createCampaignAction} submit="Criar campanha" reset className="mt-4 grid items-end gap-3 sm:grid-cols-6"><Fields /></ActionForm>
+        </details>
+      )}
+
+      {rows.length === 0 ? <EmptyState title="Nenhuma campanha" text={canManage ? 'Crie a primeira campanha para gerar o código e os links de rastreio.' : 'As campanhas criadas pelo marketing aparecem aqui.'} /> : (
+        <ul className="space-y-3">{rows.map((c) => (
+          <li key={c.id} className={`card ${c.status === 'archived' ? 'opacity-70' : ''}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-forest-900">{c.name}
+                  <Tone tone={c.status === 'active' ? 'ok' : 'muted'}>{CAMPAIGN_STATUS[c.status] ?? c.status}</Tone></p>
+                <p className="mt-1 text-xs text-forest-400">{CAMPAIGN_PLATFORM[c.platform] ?? c.platform}
+                  {c.adIds.length > 0 && <> · {c.adIds.length} anúncio(s) ligado(s)</>}
+                  {(c.utmSource || c.utmCampaign) && <> · utm {[c.utmSource, c.utmMedium, c.utmCampaign].filter(Boolean).join(' / ')}</>}</p>
+                {c.notes && <p className="mt-1 text-sm text-forest-600">{c.notes}</p>}
+              </div>
+              <p className="rounded-lg bg-forest-50 px-3 py-1.5 font-mono text-lg font-bold tracking-widest text-forest-900" title="Código de rastreio">#{c.code}</p>
+            </div>
+            {canManage && (
+              <details className="mt-3 border-t border-forest-50 pt-3">
+                <summary className="cursor-pointer list-none text-sm font-semibold text-forest-500 hover:text-forest-800">Editar</summary>
+                <ActionForm action={updateCampaignAction} submit="Salvar" className="mt-3 grid items-end gap-3 sm:grid-cols-6">
+                  <input type="hidden" name="campaignId" value={c.id} />
+                  <Fields c={c} />
+                  <label className="label sm:col-span-2">Situação<select name="status" defaultValue={c.status} className="input mt-1">
+                    {Object.entries(CAMPAIGN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+                </ActionForm>
+              </details>
+            )}
+          </li>))}
+        </ul>
+      )}
+    </div>
+  );
+}

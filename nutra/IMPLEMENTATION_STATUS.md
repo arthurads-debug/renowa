@@ -28,7 +28,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Aguardando credenciais · Fase 3 |
 | Paylog | Aguardando credenciais · Fase 5 · documentação oficial lida (INTEGRATIONS.md) |
-| Meta Ads / Google Ads | Aguardando credenciais · Fase 6 |
+| Meta Ads / Google Ads | Aguardando credenciais · Fase 6 (parte interna entregue: campanhas, investimento manual, atribuição) |
 | Emissor de NF | Provedor não definido · Fase 7 |
 | IA | Aguardando credenciais · Fase 10 |
 
@@ -92,8 +92,22 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Demonstração: ~34 conversas (fila, em andamento, aguardando cliente, encerradas) com clientes fictícios, notas e pedidos ligados | ✅ | teste da demonstração |
 | Telas `/atendimentos`, `/atendimentos/{id}`, `/atendimentos/configuracoes` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
 
-## Fases 4, 6 e 10
-⏳ Não iniciadas — dependem de infraestrutura ou credenciais externas (worker com Redis, Ads, IA). Itens aparecem desabilitados no menu com a fase.
+## Fase 6 · Marketing (parte interna) — ✅ código, testes e migration `20261203000900` aplicada em produção (03/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Campanhas com código de rastreio único (`#CÓDIGO`), plataforma, IDs de anúncios Click-to-WhatsApp, UTMs, pausar/arquivar | ✅ | `marketing.test.ts`: vendedor vê, não cria; ID de anúncio inválido recusado |
+| Atribuição automática da conversa (primeiro toque): `referral.source_id` do anúncio → campanha; senão `#CÓDIGO` no texto. Somente o serviço atribui; reentrega do webhook não reatribui; campanha arquivada não atribui | ✅ | idem + `whatsapp.test.ts` (parser do referral) |
+| "Anúncios sem campanha" no Tracking; ao ligar o anúncio, as conversas já recebidas passam a contar | ✅ | idem |
+| Pedido criado no atendimento herda a origem; equipe informa/corrige a origem no atendimento (responsável ou supervisão, com registro na conversa) e no pedido (`orders.manage`) | ✅ | origem manual do pedido não é sobrescrita |
+| Investimento diário por campanha (lançamento manual; mesmo dia substitui; sem datas futuras) | ✅ | idem |
+| Relatório `/trafego` por campanha, plataforma ou dia: investimento, cliques, conversas, pedidos, CPA, vendido, recebido, frustrado, **ROAS sobre o recebido** (e sobre o vendido) — calculado no banco | ✅ | CPA e ROAS conferidos com valores exatos |
+| `/tracking`: origem das conversas e pedidos por forma de atribuição, gerador de link wa.me com o código e de link com UTM | ✅ | links testados (inclusive recusa de `javascript:`) |
+| Demonstração: 6 campanhas, 45 dias de investimento, pedidos e conversas atribuídos, um anúncio sem campanha | ✅ | teste da demonstração |
+| **Meta Ads / Google Ads** (OAuth, importar investimento e métricas automaticamente) | ⏳ aguardando credenciais | itens do menu seguem desabilitados; o investimento importado usará a mesma tabela (`source = meta_api/google_api`) |
+| Telas `/trafego`, `/trafego/campanhas`, `/trafego/investimento`, `/tracking` e a origem em `/atendimentos/{id}` e `/pedidos/{id}` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
+
+## Fases 4 e 10
+⏳ Não iniciadas — dependem de infraestrutura ou credenciais externas (worker com Redis, IA). Itens aparecem desabilitados no menu com a fase.
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

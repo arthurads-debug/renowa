@@ -250,3 +250,35 @@ export const conversationAgentInput = z.object({
   active: z.preprocess((v) => v === 'on' || v === 'true' || v === '1' || v === true, z.boolean()),
   maxOpen: z.coerce.number().int().min(1).max(500).default(40),
 });
+
+// ---------------------------------------------------------------------
+// Fase 6 · Marketing (parte interna)
+// ---------------------------------------------------------------------
+export const CAMPAIGN_PLATFORMS = ['meta', 'google', 'tiktok', 'instagram', 'referral', 'other'] as const;
+const adIds = z.preprocess(
+  (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[\s,;]+/)).map((s) => String(s).trim()).filter(Boolean),
+  z.array(z.string().regex(/^[A-Za-z0-9_.:-]{3,80}$/, 'ID de anúncio inválido')).max(200),
+);
+const utm = (max: number) => opt(z.string().trim().max(max).regex(/^[A-Za-z0-9_.-]*$/, 'use letras, números, ponto, hífen ou _'));
+export const campaignInput = z.object({
+  name: z.string().trim().min(2, 'nome muito curto').max(120),
+  platform: z.enum(CAMPAIGN_PLATFORMS),
+  adIds: adIds.default([]),
+  utmSource: utm(80), utmMedium: utm(80), utmCampaign: utm(120),
+  notes: opt(z.string().trim().max(2000)),
+});
+export const campaignUpdateInput = campaignInput.extend({ campaignId: uuid, status: z.enum(['active', 'paused', 'archived']) });
+export const adSpendInput = z.object({
+  campaignId: uuid, day,
+  spendCents: brl.refine((v) => v >= 0, 'valor inválido'),
+  impressions: opt(z.coerce.number().int().min(0).max(2_000_000_000)),
+  clicks: opt(z.coerce.number().int().min(0).max(2_000_000_000)),
+  note: opt(z.string().trim().max(300)),
+});
+export const marketingFilter = z.object({
+  from: opt(day), to: opt(day),
+  group: z.preprocess(empty, z.enum(['campaign', 'platform', 'day']).default('campaign')),
+});
+export const conversationCampaignInput = z.object({ conversationId: uuid, campaignId: opt(uuid) });
+export const orderCampaignInput = z.object({ orderId: uuid, campaignId: opt(uuid) });
+export const linkAdInput = z.object({ campaignId: uuid, adId: z.string().trim().regex(/^[A-Za-z0-9_.:-]{3,80}$/, 'ID de anúncio inválido') });

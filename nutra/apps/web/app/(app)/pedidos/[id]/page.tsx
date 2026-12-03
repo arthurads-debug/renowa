@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, orderLogistics } from '@nutra/domain';
-import { AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
+import { DomainError, getOrder, listActiveMembers, listCampaigns, orderLogistics } from '@nutra/domain';
+import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
 import { receiveAction, transitionAction } from '../actions';
+import { setOrderCampaignAction } from '../../trafego/actions';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
 
 export const metadata = { title: 'Pedido' };
@@ -19,9 +20,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { order: o, items, history } = data;
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
-  const [logi, members] = await asCurrentUser((tx) => Promise.all([
+  const canOrigin = ctx.permissions.has('orders.manage');
+  const [logi, members, campaigns] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
+    canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
   ]));
   const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
@@ -77,6 +80,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           {o.notes && <p className="mt-4 rounded-xl bg-forest-50 p-3 text-sm text-forest-600">{o.notes}</p>}
         </section>
         <div className="space-y-6">
+          <section className="card">
+            <h2 className="mb-2 text-lg font-bold text-forest-900">Origem</h2>
+            {o.campaignId ? <p className="text-sm"><b className="text-forest-900">{o.campaignName}</b>
+              <span className="block text-xs text-forest-400">{ATTRIBUTION[o.attribution ?? ''] ?? 'Atribuída'}</span></p>
+              : <p className="text-sm text-forest-400">Não identificada</p>}
+            {o.conversationId && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${o.conversationId}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver atendimento</Link>}
+            {canOrigin && campaigns.length > 0 && (
+              <ActionForm action={setOrderCampaignAction} submit="Salvar" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
+                <input type="hidden" name="orderId" value={o.id} />
+                <select name="campaignId" defaultValue={o.campaignId ?? ''} className="input min-w-0 flex-1" aria-label="Campanha de origem">
+                  <option value="">Sem origem</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+              </ActionForm>
+            )}
+          </section>
           <section className="card">
             <h2 className="mb-2 text-lg font-bold text-forest-900">Entrega</h2>
             {o.shippingAddress ? (

@@ -38,8 +38,8 @@ export const MENU: MenuSection[] = [
   ] },
   { key: 'marketing', label: 'Marketing', items: [
     i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6, 'available'),
-    i('meta-ads', 'Meta Ads', '/meta-ads', 'marketing.read', 6),
-    i('google-ads', 'Google Ads', '/google-ads', 'marketing.read', 6),
+    i('meta-ads', 'Meta Ads', '/trafego/conexoes#meta', 'marketing.read', 6, 'available'),
+    i('google-ads', 'Google Ads', '/trafego/conexoes#google', 'marketing.read', 6, 'available'),
     i('tracking', 'Tracking', '/tracking', 'tracking.read', 6, 'available'),
     i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9, 'available'),
   ] },

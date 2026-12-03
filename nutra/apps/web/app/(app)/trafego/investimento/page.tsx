@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Investimento"
-        description="Quanto foi gasto em anúncios por dia e campanha. Lançar de novo o mesmo dia substitui o valor. Quando Meta Ads / Google Ads forem conectados, os valores passam a chegar automaticamente." />
+        description="Quanto foi gasto em anúncios por dia e campanha. Lançar de novo o mesmo dia substitui o valor. Contas da Meta e do Google conectadas em Conexões trazem o valor sozinhas; no relatório, o importado substitui o lançado à mão no mesmo dia e campanha." />
       <MarketingNav current="/trafego/investimento" permissions={ctx.permissions} />
 
       {canManage && (paid.length === 0 ? (

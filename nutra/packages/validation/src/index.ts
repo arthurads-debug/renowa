@@ -282,3 +282,13 @@ export const marketingFilter = z.object({
 export const conversationCampaignInput = z.object({ conversationId: uuid, campaignId: opt(uuid) });
 export const orderCampaignInput = z.object({ orderId: uuid, campaignId: opt(uuid) });
 export const linkAdInput = z.object({ campaignId: uuid, adId: z.string().trim().regex(/^[A-Za-z0-9_.:-]{3,80}$/, 'ID de anúncio inválido') });
+
+// Fase 6 · Conexão com Meta Ads / Google Ads
+export const adAccountToggleInput = z.object({ accountId: uuid, enabled: z.enum(['true', 'false']).transform((v) => v === 'true') });
+export const adPlatformLinkInput = z.object({
+  platformCampaignId: uuid,
+  campaignId: z.union([uuid, z.literal('')]).optional().transform((v) => (v ? v : null)),
+});
+export const adPlatformAdoptInput = z.object({ platformCampaignId: uuid });
+export const adLoginInput = z.object({ loginId: uuid });
+export const adSyncInput = z.object({ accountId: uuid });

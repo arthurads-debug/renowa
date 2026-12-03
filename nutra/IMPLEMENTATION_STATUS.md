@@ -28,7 +28,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Aguardando credenciais · Fase 3 |
 | Paylog | Aguardando credenciais · Fase 5 · documentação oficial lida (INTEGRATIONS.md) |
-| Meta Ads / Google Ads | Aguardando credenciais · Fase 6 (parte interna entregue: campanhas, investimento manual, atribuição) |
+| Meta Ads / Google Ads | Código pronto (OAuth, contas, importação diária) · **Aguardando credenciais** (`META_APP_ID/SECRET`, `GOOGLE_ADS_CLIENT_ID/SECRET`, `NUTRA_SECRETS_KEY`, `CRON_SECRET`) |
 | Emissor de NF | Provedor não definido · Fase 7 |
 | IA | Aguardando credenciais · Fase 10 |
 
@@ -103,8 +103,13 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Relatório `/trafego` por campanha, plataforma ou dia: investimento, cliques, conversas, pedidos, CPA, vendido, recebido, frustrado, **ROAS sobre o recebido** (e sobre o vendido) — calculado no banco | ✅ | CPA e ROAS conferidos com valores exatos |
 | `/tracking`: origem das conversas e pedidos por forma de atribuição, gerador de link wa.me com o código e de link com UTM | ✅ | links testados (inclusive recusa de `javascript:`) |
 | Demonstração: 6 campanhas, 45 dias de investimento, pedidos e conversas atribuídos, um anúncio sem campanha | ✅ | teste da demonstração |
-| **Meta Ads / Google Ads** (OAuth, importar investimento e métricas automaticamente) | ⏳ aguardando credenciais | itens do menu seguem desabilitados; o investimento importado usará a mesma tabela (`source = meta_api/google_api`) |
-| Telas `/trafego`, `/trafego/campanhas`, `/trafego/investimento`, `/tracking` e a origem em `/atendimentos/{id}` e `/pedidos/{id}` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
+| **Meta Ads / Google Ads** — migration `20261203001000` aplicada em produção (03/12/2026, autorizado) | ✅ código e testes · ⏳ aguardando credenciais | ver linhas abaixo |
+| "Conectar Facebook/Google" (`/nutra/api/oauth/{meta,google}`): state assinado + cookie de nonce + mesmo usuário e organização; token de longa duração (Meta) / refresh token (Google) cifrado com AES-256-GCM em `private.ad_logins` | ✅ código e testes unitários · ⏳ nunca executado contra a Meta/Google (sem credenciais) | `ads.test.ts` (unit): cifra, adulteração, state vencido/adulterado; `ads.test.ts` (integração): usuário não lê `private.ad_logins`, vendedor não lê a cifra |
+| Lista de contas que o login enxerga (Google: diretas e sob gerente MCC) = teste real; integração vira "conectada" só aí | ✅ código e testes com respostas simuladas | idem |
+| Escolher contas a importar; importação 90 dias / depois 30; só BRL; campanhas da plataforma ligadas às do Nutra (ou "Criar com este nome"); importado substitui o manual no relatório | ✅ | `ads.test.ts`: valores exatos, correção de período, conta USD fora, desligar conta remove, desconectar mantém histórico |
+| Rotina diária `/nutra/api/cron/ads-sync` (Vercel Cron 09:00 UTC, `CRON_SECRET`) | ✅ código · ⏳ sem `CRON_SECRET` responde 503 | `apps/web/vercel.json` |
+| Organização de demonstração não se conecta a contas reais | ✅ | teste |
+| Telas `/trafego`, `/trafego/campanhas`, `/trafego/investimento`, `/trafego/conexoes`, `/tracking` e a origem em `/atendimentos/{id}` e `/pedidos/{id}` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
 
 ## Fases 4 e 10
 ⏳ Não iniciadas — dependem de infraestrutura ou credenciais externas (worker com Redis, IA). Itens aparecem desabilitados no menu com a fase.

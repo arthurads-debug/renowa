@@ -1,0 +1,135 @@
+import type { Tx } from '@nutra/database';
+import { adAccountToggleInput, adLoginInput, adPlatformAdoptInput, adPlatformLinkInput, uuid } from '@nutra/validation';
+import { requirePermission } from './access';
+import { guard } from './errors';
+
+// =====================================================================
+// Fase 6 · Contas de anúncio (Meta Ads / Google Ads). As chamadas HTTP às plataformas ficam
+// em @nutra/integrations; aqui só o banco (funções security definer com checagem de permissão).
+// O token só circula cifrado; nenhuma consulta daqui devolve o segredo à tela.
+// =====================================================================
+
+export type AdProvider = 'meta' | 'google';
+
+export interface AdLogin { id: string; provider: AdProvider; label: string; expiresAt: Date | null; connectedAt: Date; connectedByName: string | null; accounts: number }
+export interface AdAccount {
+  id: string; loginId: string | null; provider: AdProvider; externalId: string; name: string; currency: string | null; managerId: string | null;
+  status: string | null; enabled: boolean; available: boolean; lastSyncedAt: Date | null; lastError: string | null;
+}
+export interface PlatformCampaign {
+  id: string; adAccountId: string; accountName: string; provider: AdProvider; externalId: string; name: string; campaignId: string | null;
+  campaignName: string | null; spendCents: number; lastDay: string | null;
+}
+
+export async function listAdLogins(tx: Tx, org: string): Promise<AdLogin[]> {
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await guard(tx.query('select * from public.ad_logins_list($1)', [org]));
+  return rows.map((r) => ({ id: r.id, provider: r.provider, label: r.label, expiresAt: r.expires_at, connectedAt: r.connected_at, connectedByName: r.connected_by_name, accounts: Number(r.accounts) }));
+}
+
+export async function listAdAccounts(tx: Tx, org: string): Promise<AdAccount[]> {
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await tx.query(`
+    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error
+      from public.ad_accounts where organization_id = $1 order by enabled desc, available desc, provider, name`, [org]);
+  return rows.map((r) => ({ id: r.id, loginId: r.login_id, provider: r.provider, externalId: r.external_id, name: r.name, currency: r.currency,
+    managerId: r.manager_id, status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error }));
+}
+
+/** Campanhas vindas das plataformas, com o investimento dos últimos `days` dias. */
+export async function listPlatformCampaigns(tx: Tx, org: string, days = 30): Promise<PlatformCampaign[]> {
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await tx.query(`
+    select pc.id, pc.ad_account_id, a.name as account_name, a.provider, pc.external_id, pc.name, pc.campaign_id, c.name as campaign_name,
+           coalesce(sum(d.spend_cents) filter (where d.day >= current_date - $2::int), 0)::bigint as spend, max(d.day)::text as last_day
+      from public.ad_platform_campaigns pc
+      join public.ad_accounts a on a.id = pc.ad_account_id
+      left join public.campaigns c on c.id = pc.campaign_id
+      left join public.ad_platform_daily d on d.platform_campaign_id = pc.id
+     where pc.organization_id = $1 and a.enabled
+     group by pc.id, a.name, a.provider, c.name
+     order by (pc.campaign_id is null) desc, spend desc, pc.name`, [org, days]);
+  return rows.map((r) => ({ id: r.id, adAccountId: r.ad_account_id, accountName: r.account_name, provider: r.provider, externalId: r.external_id, name: r.name,
+    campaignId: r.campaign_id, campaignName: r.campaign_name, spendCents: Number(r.spend), lastDay: r.last_day }));
+}
+
+/** Depois do OAuth: grava o login com o token já cifrado. */
+export async function saveAdLogin(tx: Tx, org: string, l: { provider: AdProvider; externalUserId: string; label: string; ciphertext: string; expiresAt: Date | null }): Promise<string> {
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_login_save($1,$2,$3,$4,$5,$6) as id',
+    [org, l.provider, l.externalUserId, l.label, l.ciphertext, l.expiresAt]));
+  return rows[0]!.id;
+}
+
+/** Token cifrado (para o servidor decifrar). Usuário com marketing.manage ou o serviço. */
+export async function adLoginCiphertext(tx: Tx, org: string, loginId: string): Promise<string> {
+  uuid.parse(loginId);
+  const { rows } = await guard(tx.query<{ s: string }>('select public.ad_login_secret($1,$2) as s', [org, loginId]));
+  return rows[0]!.s;
+}
+
+export async function adAccountsDiscovered(tx: Tx, org: string, loginId: string,
+  accounts: { id: string; name: string; currency: string | null; status: string | null; managerId?: string | null }[]): Promise<number> {
+  const payload = accounts.slice(0, 500).map((a) => ({ id: a.id, name: a.name, currency: a.currency, status: a.status, manager_id: a.managerId ?? null }));
+  const { rows } = await guard(tx.query<{ n: number }>('select public.ad_accounts_discovered($1,$2,$3::jsonb) as n', [org, loginId, JSON.stringify(payload)]));
+  return Number(rows[0]!.n);
+}
+
+export async function adLoginFailed(tx: Tx, org: string, loginId: string, error: string): Promise<void> {
+  await guard(tx.query('select public.ad_login_failed($1,$2,$3)', [org, loginId, error.slice(0, 500)]));
+}
+
+export async function removeAdLogin(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const { loginId } = adLoginInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.ad_login_remove($1,$2)', [org, loginId]));
+}
+
+export async function setAdAccountEnabled(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const v = adAccountToggleInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.ad_account_set_enabled($1,$2,$3)', [org, v.accountId, v.enabled]));
+}
+
+export async function getAdAccount(tx: Tx, org: string, accountId: string): Promise<AdAccount | null> {
+  uuid.parse(accountId);
+  const { rows } = await tx.query(`
+    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error
+      from public.ad_accounts where organization_id = $1 and id = $2`, [org, accountId]);
+  const r = rows[0];
+  return r ? { id: r.id, loginId: r.login_id, provider: r.provider, externalId: r.external_id, name: r.name, currency: r.currency, managerId: r.manager_id,
+    status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error } : null;
+}
+
+export interface SyncRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number }
+
+export async function storeAdSync(tx: Tx, org: string, accountId: string, from: string, to: string, rows: SyncRow[], currency: string | null): Promise<number> {
+  const payload = rows.map((r) => ({ day: r.day, campaign_id: r.campaignId, campaign_name: r.campaignName, spend_cents: r.spendCents, impressions: r.impressions, clicks: r.clicks }));
+  const { rows: out } = await guard(tx.query<{ n: number }>('select public.ad_sync_store($1,$2,$3,$4,$5::jsonb,$6) as n',
+    [org, accountId, from, to, JSON.stringify(payload), currency]));
+  return Number(out[0]!.n);
+}
+
+export async function adSyncFailed(tx: Tx, org: string, accountId: string, error: string): Promise<void> {
+  await guard(tx.query('select public.ad_sync_failed($1,$2,$3)', [org, accountId, error.slice(0, 600)]));
+}
+
+export async function linkPlatformCampaign(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const v = adPlatformLinkInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.ad_platform_campaign_link($1,$2,$3)', [org, v.platformCampaignId, v.campaignId]));
+}
+
+export async function adoptPlatformCampaign(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const v = adPlatformAdoptInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_platform_campaign_adopt($1,$2) as id', [org, v.platformCampaignId]));
+  return rows[0]!.id;
+}
+
+/** Sincronização agendada (somente serviço). */
+export async function adSyncTargets(tx: Tx) {
+  const { rows } = await tx.query('select * from public.ad_sync_targets()');
+  return rows.map((r) => ({ organizationId: r.organization_id as string, accountId: r.account_id as string, loginId: r.login_id as string,
+    provider: r.provider as AdProvider, externalId: r.external_id as string, managerId: r.manager_id as string | null, lastSyncedAt: r.last_synced_at as Date | null }));
+}

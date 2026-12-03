@@ -39,3 +39,18 @@ export function safeNext(v: string | null | undefined, fallback = '/'): string {
 export function whatsappWebhookEnv() {
   return { verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || null, appSecret: process.env.WHATSAPP_APP_SECRET || null };
 }
+
+/** Meta Ads / Google Ads (Fase 6). Cada parte é null enquanto faltar a credencial. */
+export function adsEnv() {
+  const e = process.env;
+  return {
+    secretsKey: e.NUTRA_SECRETS_KEY || null,
+    meta: e.META_APP_ID && e.META_APP_SECRET ? { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, version: e.META_API_VERSION || null } : null,
+    google: e.GOOGLE_ADS_CLIENT_ID && e.GOOGLE_ADS_CLIENT_SECRET
+      ? { clientId: e.GOOGLE_ADS_CLIENT_ID, clientSecret: e.GOOGLE_ADS_CLIENT_SECRET, developerToken: e.GOOGLE_ADS_DEVELOPER_TOKEN || null, version: e.GOOGLE_ADS_API_VERSION || null }
+      : null,
+    cronSecret: e.CRON_SECRET || null,
+  };
+}
+
+export const isProduction = () => process.env.NODE_ENV === 'production';

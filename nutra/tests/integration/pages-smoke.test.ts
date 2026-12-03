@@ -7,7 +7,7 @@ import {
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
   conversationSummary, conversationSettings, listConversations,
-  listAdSpend, listCampaigns, marketingReport, trackingSummary,
+  listAdSpend, listCampaigns, marketingReport, trackingSummary, listAdLogins, listAdAccounts, listPlatformCampaigns,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
@@ -57,6 +57,8 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
       await listCampaigns(tx, org, { includeArchived: true }); await listAdSpend(tx, org);
     },
     tracking: async (tx) => { await trackingSummary(tx, org, period()); await listCampaigns(tx, org); },
+    'meta-ads': async (tx) => { await listAdLogins(tx, org); await listAdAccounts(tx, org); await listPlatformCampaigns(tx, org, 30); await listCampaigns(tx, org); },
+    'google-ads': async (tx) => { await listAdLogins(tx, org); await listAdAccounts(tx, org); await listPlatformCampaigns(tx, org, 30); await listCampaigns(tx, org); },
   };
 
   beforeAll(async () => {

@@ -5,6 +5,7 @@ const ITEMS: { href: string; label: string; perm: Permission }[] = [
   { href: '/trafego', label: 'Resultado', perm: 'marketing.read' },
   { href: '/trafego/campanhas', label: 'Campanhas', perm: 'marketing.read' },
   { href: '/trafego/investimento', label: 'Investimento', perm: 'marketing.read' },
+  { href: '/trafego/conexoes', label: 'Conexões', perm: 'marketing.read' },
   { href: '/tracking', label: 'Tracking', perm: 'tracking.read' },
 ];
 

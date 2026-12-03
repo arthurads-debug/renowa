@@ -7,7 +7,7 @@
 4. **Anti-escalonamento** no banco (`guard_membership`): rank do cargo, proibição de alterar o próprio vínculo, último proprietário.
 5. **Auditoria imutável:** sem políticas de escrita; gatilhos bloqueiam UPDATE/DELETE/TRUNCATE até para service_role; cadeia SHA-256 detecta adulteração por superusuário (`audit_verify_chain`, exibido em Administração › Auditoria).
 6. **Outbox / filas** inacessíveis ao papel `authenticated` (sem grants nem políticas).
-7. **Segredos de integração** nunca em `integration_connections` (só status e config não sensível). Fase 3+: tokens OAuth cifrados com `NUTRA_SECRETS_KEY` (AES-256-GCM) ou Supabase Vault.
+7. **Segredos de integração** nunca em `integration_connections` (só status e config não sensível). Tokens OAuth (Meta/Google Ads) cifrados no servidor com `NUTRA_SECRETS_KEY` (AES-256-GCM, IV aleatório) e guardados em `private.ad_logins`, sem acesso de usuários; o `state` do OAuth é assinado (HMAC com chave derivada por HKDF), vale 15 min e é amarrado à organização, ao usuário e a um cookie HttpOnly de nonce.
 8. **Webhooks** (Fases 3 e 5): verificação de assinatura sobre o corpo bruto com comparação em tempo constante, inbox idempotente, resposta 2xx rápida e processamento assíncrono.
 9. **Cabeçalhos:** `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`, HSTS, `Permissions-Policy`, `noindex`; sem `x-powered-by` (verificado em E2E).
 10. **CSRF:** Server Actions do Next.js validam a origem; cookies `SameSite=Lax`.

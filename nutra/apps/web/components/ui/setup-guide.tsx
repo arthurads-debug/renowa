@@ -13,8 +13,8 @@ export function SetupGuide({ guide, open = false, connected }: { guide: Guide; o
           <span className="block text-sm text-forest-500">{guide.summary}</span>
         </span>
         {connected ? <Tone tone="ok">Conectado</Tone>
-          : guide.ready ? <Tone tone="info">Configurado no servidor</Tone>
-          : <Tone tone="warn">Falta configurar ({missing.length})</Tone>}
+          : guide.ready ? <Tone tone="info">Configurado</Tone>
+          : <Tone tone="warn">{missing.length ? `Falta configurar (${missing.length})` : 'Falta configurar'}</Tone>}
       </summary>
       <ol className="mt-4 space-y-3">
         {guide.steps.map((s, i) => (

@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { adAccountToggleInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
+import { adAccountToggleInput, adAppInput, adAppProviderInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
 import { guard } from './errors';
 
@@ -147,4 +147,34 @@ export async function adSyncTargets(tx: Tx, minAgeHours = 0) {
   const { rows } = await tx.query('select * from public.ad_sync_targets(make_interval(hours => $1))', [Math.max(0, Math.floor(minAgeHours))]);
   return rows.map((r) => ({ organizationId: r.organization_id as string, accountId: r.account_id as string, loginId: r.login_id as string,
     provider: r.provider as AdProvider, externalId: r.external_id as string, managerId: r.manager_id as string | null, lastSyncedAt: r.last_synced_at as Date | null }));
+}
+
+// ---------------------------------------------------------------------
+// App da Meta / Google por organização ("Ativar Facebook" pela tela). A chave fica no Vault.
+// ---------------------------------------------------------------------
+export interface AdAppStatus { provider: AdProvider; appId: string; appName: string | null; hasDevToken: boolean; updatedAt: Date }
+
+export async function adAppStatus(tx: Tx, org: string): Promise<AdAppStatus[]> {
+  const { rows } = await guard(tx.query('select * from public.ad_app_status($1)', [org]));
+  return rows.map((r) => ({ provider: r.provider, appId: r.app_id, appName: r.app_name, hasDevToken: r.has_dev_token, updatedAt: r.updated_at }));
+}
+
+/** Credenciais completas (só no servidor): marketing.manage, integrations.manage ou serviço. */
+export async function adAppCredentials(tx: Tx, org: string, provider: AdProvider): Promise<{ appId: string; secret: string; developerToken: string | null } | null> {
+  const { rows } = await guard(tx.query('select * from public.ad_app_credentials($1,$2)', [org, provider]));
+  const r = rows[0];
+  return r ? { appId: r.app_id, secret: r.secret, developerToken: r.developer_token } : null;
+}
+
+/** Grava o app depois do teste real na plataforma (quem chama testa antes). */
+export async function saveAdApp(tx: Tx, org: string, raw: unknown, appName: string | null): Promise<void> {
+  const v = adAppInput.parse(raw);
+  await requirePermission(tx, org, 'integrations.manage');
+  await guard(tx.query('select public.ad_app_save($1,$2,$3,$4,$5,$6)', [org, v.provider, v.appId, v.secret, appName, v.developerToken]));
+}
+
+export async function removeAdApp(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const { provider } = adAppProviderInput.parse(raw);
+  await requirePermission(tx, org, 'integrations.manage');
+  await guard(tx.query('select public.ad_app_remove($1,$2)', [org, provider]));
 }

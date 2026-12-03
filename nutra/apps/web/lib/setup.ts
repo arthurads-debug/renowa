@@ -20,36 +20,39 @@ const vercelStep = (names: string[]): GuideStep => ({
   link: { href: VERCEL_ENV_URL, label: 'Abrir variáveis na Vercel' },
 });
 
-export function guides(origin: string, opts: { showSecrets?: boolean; org?: string } = {}): Record<GuideKey, Guide> {
+export function guides(origin: string, opts: { showSecrets?: boolean; org?: string; adApps?: { meta: boolean; google: boolean } } = {}): Record<GuideKey, Guide> {
   const base = `${origin}/nutra`;
   const metaVars = [v('META_APP_ID', 'ID do app da Meta'), v('META_APP_SECRET', 'Chave secreta do app da Meta')];
+  const metaReady = opts.adApps?.meta ?? metaVars.every((x) => x.set);
+  const googleReady = opts.adApps?.google ?? (hasEnv('GOOGLE_ADS_CLIENT_ID') && hasEnv('GOOGLE_ADS_CLIENT_SECRET'));
+  const activateStep = (who: string): GuideStep => ({ text: `Em Marketing › Conexões, no quadro ${who}, cole o ID e a chave secreta e clique em "Testar e ativar". O Nutra confere na hora e guarda a chave cifrada no banco (não precisa mexer na Vercel).`, link: { href: `${base}/trafego/conexoes`, label: 'Abrir Conexões' } });
   const verify = whatsappWebhookEnv().verifyToken;
   const g: Record<GuideKey, Guide> = {
     meta: {
-      key: 'meta', title: 'Meta Ads (Facebook e Instagram)', summary: 'Um app da Meta da agência, criado uma vez. Depois disso cada cliente só clica em "Conectar com o Facebook".',
-      ready: metaVars.every((x) => x.set),
+      key: 'meta', title: 'Meta Ads (Facebook e Instagram)', summary: 'Um app da Meta da agência, criado uma vez. Depois disso é só clicar em "Conectar com o Facebook" e marcar as contas.',
+      ready: metaReady,
       steps: [
-        { text: 'Entre no Meta for Developers com o Facebook que administra o Business Manager da agência e clique em "Criar app". Escolha o tipo "Empresa" e ligue o app ao Business Manager.', link: { href: 'https://developers.facebook.com/apps', label: 'Abrir Meta for Developers' } },
-        { text: 'No painel do app, adicione os produtos "Login do Facebook para Empresas" e "API de Marketing".' },
-        { text: 'Em Login do Facebook › Configurações, cole o endereço abaixo em "URIs de redirecionamento do OAuth válidos" e salve.' },
-        { text: 'Em Configurações do app › Básico, copie o "ID do app" e a "Chave secreta do app" (clique em Mostrar).' },
-        vercelStep(['META_APP_ID', 'META_APP_SECRET']),
-        { text: 'Enquanto o app estiver "Em desenvolvimento", só quem tem função no app consegue conectar. Para clientes de fora, peça a permissão ads_read em Análise do app e coloque o app no modo "Ao vivo".' },
+        { text: 'Entre no Facebook (facebook.com) com a conta que administra o Business Manager da agência. Se o painel de apps da Meta mostrar "Página não encontrada", é porque você ainda não está logado ou ainda não se registrou como desenvolvedor: faça o registro neste link (aceitar os termos, confirmar o código por SMS/e-mail e escolher a profissão).', link: { href: 'https://developers.facebook.com/async/registration', label: 'Registrar como desenvolvedor da Meta' } },
+        { text: 'Crie o app: dê um nome (ex.: "Renowa Nutra") e um e-mail. Em Casos de uso, escolha o de anúncios (API de Marketing; se não aparecer, escolha "Outro" › tipo "Empresa"). Ligue ao portfólio empresarial (Business Manager) da agência e clique em "Ir para o painel".', link: { href: 'https://developers.facebook.com/apps/creation/', label: 'Criar app na Meta' } },
+        { text: 'No painel do app, abra Login do Facebook para Empresas (ou Login do Facebook) › Configurações e cole o endereço abaixo em "URIs de redirecionamento do OAuth válidos". Salve.' },
+        { text: 'Em Configurações do app › Básico, copie o "ID do app" e a "Chave secreta do app" (clique em Mostrar e confirme a senha do Facebook).' },
+        activateStep('"Facebook e Instagram"'),
+        { text: 'Enquanto o app estiver "Em desenvolvimento", só quem tem função no app consegue conectar. Para conectar contas de clientes de fora, peça a permissão ads_read em Análise do app e coloque o app no modo "Ao vivo".' },
       ],
-      vars: metaVars, copy: [{ label: 'URI de redirecionamento', value: `${base}/api/oauth/meta` }],
+      vars: [], copy: [{ label: 'URI de redirecionamento', value: `${base}/api/oauth/meta` }],
       after: 'Pronto: o botão "Conectar com o Facebook" aparece em Marketing › Conexões.',
     },
     google: {
       key: 'google', title: 'Google Ads', summary: 'Um projeto no Google Cloud e o token de desenvolvedor da conta administradora (MCC), feitos uma vez.',
-      ready: hasEnv('GOOGLE_ADS_CLIENT_ID') && hasEnv('GOOGLE_ADS_CLIENT_SECRET') && hasEnv('GOOGLE_ADS_DEVELOPER_TOKEN'),
+      ready: googleReady,
       steps: [
         { text: 'No Google Cloud Console, crie um projeto e ative a "Google Ads API" em APIs e serviços › Biblioteca.', link: { href: 'https://console.cloud.google.com/apis/library/googleads.googleapis.com', label: 'Abrir Google Cloud' } },
         { text: 'Em APIs e serviços › Tela de consentimento OAuth, escolha "Externo", preencha nome e e-mail de suporte, adicione o escopo da Google Ads API (.../auth/adwords) e publique o app.' },
         { text: 'Em Credenciais › Criar credenciais › ID do cliente OAuth, escolha "Aplicativo da Web" e cole o endereço abaixo em "URIs de redirecionamento autorizados". Copie o ID do cliente e a chave secreta.' },
         { text: 'No Google Ads da conta administradora (MCC), abra Administrador › Centro de API e copie o token de desenvolvedor (precisa de acesso Básico para contas reais).', link: { href: 'https://ads.google.com/aw/apicenter', label: 'Abrir Centro de API' } },
-        vercelStep(['GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET', 'GOOGLE_ADS_DEVELOPER_TOKEN']),
+        activateStep('"Google Ads"'),
       ],
-      vars: [v('GOOGLE_ADS_CLIENT_ID', 'ID do cliente OAuth'), v('GOOGLE_ADS_CLIENT_SECRET', 'Chave secreta do cliente OAuth'), v('GOOGLE_ADS_DEVELOPER_TOKEN', 'Token de desenvolvedor do Google Ads')],
+      vars: [],
       copy: [{ label: 'URI de redirecionamento', value: `${base}/api/oauth/google` }],
       after: 'Pronto: o botão "Conectar com o Google" aparece em Marketing › Conexões.',
     },

@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdProvider } from '@nutra/domain';
+import { adAppStatus, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider } from '@nutra/domain';
 import { formatBRL, formatDateTime } from '@nutra/shared';
-import { adsMissing } from '@/lib/ads';
+import { adsReady } from '@/lib/ads';
 import { publicOrigin } from '@/lib/env';
 import { guides } from '@/lib/setup';
 import { SetupGuide } from '@/components/ui/setup-guide';
@@ -11,7 +11,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
 import { MarketingNav } from '../nav';
-import { chooseAccountsAction, linkPlatformAction, refreshLoginAction, removeLoginAction, syncAllAction } from './actions';
+import { activateAppAction, chooseAccountsAction, linkPlatformAction, refreshLoginAction, removeAppAction, removeLoginAction, syncAllAction } from './actions';
 
 export const metadata = { title: 'Conexões de anúncios' };
 export const dynamic = 'force-dynamic';
@@ -19,6 +19,34 @@ export const dynamic = 'force-dynamic';
 const NAME: Record<AdProvider, string> = { meta: 'Facebook e Instagram (Meta Ads)', google: 'Google Ads' };
 const BUTTON: Record<AdProvider, string> = { meta: 'Conectar com o Facebook', google: 'Conectar com o Google' };
 const COLOR: Record<AdProvider, string> = { meta: 'bg-[#1877F2] hover:bg-[#166fe0] text-white', google: 'bg-white text-forest-900 ring-1 ring-forest-200 hover:bg-forest-50' };
+
+/** Formulário "Ativar": ID do app + chave secreta; o servidor testa na plataforma antes de gravar. */
+function AppForm({ provider, again }: { provider: AdProvider; again?: boolean }) {
+  const meta = provider === 'meta';
+  return (
+    <ActionForm action={activateAppAction} submit={again ? 'Testar e trocar' : meta ? 'Testar e ativar o Facebook' : 'Testar e ativar o Google'} className="space-y-3 rounded-xl border border-forest-100 bg-forest-50/50 p-3">
+      <input type="hidden" name="provider" value={provider} />
+      <label className="block text-sm">
+        <span className="font-semibold text-forest-800">{meta ? 'ID do app' : 'ID do cliente OAuth'}</span>
+        <input name="appId" required autoComplete="off" spellCheck={false} inputMode={meta ? 'numeric' : 'text'} className="input mt-1 w-full"
+          placeholder={meta ? 'Ex.: 1234567890123456' : 'Ex.: 1234-abc.apps.googleusercontent.com'} />
+        <span className="mt-1 block text-xs text-forest-500">{meta ? 'No painel do app: Configurações do app › Básico › "ID do app".' : 'Google Cloud › Credenciais › seu ID do cliente OAuth.'}</span>
+      </label>
+      <label className="block text-sm">
+        <span className="font-semibold text-forest-800">{meta ? 'Chave secreta do app' : 'Chave secreta do cliente'}</span>
+        <input name="secret" type="password" required autoComplete="new-password" spellCheck={false} className="input mt-1 w-full" />
+        <span className="mt-1 block text-xs text-forest-500">{meta ? 'Mesma tela, "Chave secreta do app" › Mostrar. Fica guardada cifrada no cofre do banco; ninguém vê depois.' : 'Fica guardada cifrada no cofre do banco; ninguém vê depois.'}</span>
+      </label>
+      {!meta && (
+        <label className="block text-sm">
+          <span className="font-semibold text-forest-800">Token de desenvolvedor (opcional)</span>
+          <input name="developerToken" autoComplete="off" spellCheck={false} className="input mt-1 w-full" />
+          <span className="mt-1 block text-xs text-forest-500">Google Ads › Administrador › Centro de API.</span>
+        </label>
+      )}
+    </ActionForm>
+  );
+}
 
 function ChooseAccounts({ loginId, label, provider, accounts }: { loginId: string; label: string; provider: AdProvider; accounts: AdAccount[] }) {
   const anyEnabled = accounts.some((a) => a.enabled);
@@ -57,13 +85,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   const sp = await searchParams;
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('marketing.manage');
-  const [logins, accounts, platform, campaigns] = await asCurrentUser(async (tx) => Promise.all([
-    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org),
+  const canAdmin = ctx.permissions.has('integrations.manage') && !ctx.org.isDemo;
+  const [logins, accounts, platform, campaigns, apps] = await asCurrentUser(async (tx) => Promise.all([
+    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org), adAppStatus(tx, org),
   ]));
+  const readyBy = adsReady(apps);
+  const appOf = (p: AdProvider): AdAppStatus | undefined => apps.find((a) => a.provider === p);
   const choosing = canManage ? logins.find((l) => l.id === sp.escolher) : undefined;
   const soon = (d: Date | null) => d && d.getTime() - Date.now() < 10 * 864e5;
   const active = accounts.filter((a) => a.enabled && a.available);
-  const g = guides(publicOrigin(await headers()));
+  const g = guides(publicOrigin(await headers()), { adApps: { meta: readyBy.meta !== null, google: readyBy.google !== null } });
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Conexões"
@@ -77,7 +108,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
 
       <section className="grid gap-4 md:grid-cols-2">
         {(['meta', 'google'] as const).map((p) => {
-          const ready = adsMissing(p).length === 0;
+          const ready = readyBy[p] !== null;
+          const app = appOf(p);
           const mine = logins.filter((l) => l.provider === p);
           return (
             <div key={p} id={p} className="card scroll-mt-24 space-y-3">
@@ -85,7 +117,27 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
                 <h2 className="font-bold text-forest-900">{NAME[p]}</h2>
                 {mine.length ? <Tone tone="ok">Conectado</Tone> : ready ? <Tone tone="muted">Não conectado</Tone> : <Tone tone="warn">Falta configurar o app</Tone>}
               </div>
-              {!ready && <p className="text-xs text-forest-500">O botão aparece depois que o app da {p === 'meta' ? 'Meta' : 'Google'} for configurado (uma vez só). <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Ver o passo a passo ↓</a></p>}
+              {!ready && !ctx.org.isDemo && (canAdmin ? (
+                <div className="space-y-2">
+                  <p className="text-sm text-forest-600">Primeiro, ative o app {p === 'meta' ? 'da Meta' : 'do Google'} (uma vez só): cole abaixo o ID e a chave secreta. O Nutra testa na hora. Não tem o app ainda? <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Veja como criar ↓</a></p>
+                  <AppForm provider={p} />
+                </div>
+              ) : <p className="text-xs text-forest-500">Falta ativar o app {p === 'meta' ? 'da Meta' : 'do Google'}. Peça a quem administra a organização (permissão "Conectar e desconectar integrações"). <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Ver o passo a passo ↓</a></p>)}
+              {app && (
+                <div className="text-xs text-forest-500">
+                  <p>App ativado: <strong className="text-forest-800">{app.appName ?? (p === 'meta' ? 'Meta' : 'Google')}</strong> · ID {app.appId.length > 24 ? `${app.appId.slice(0, 12)}…` : app.appId} · {formatDateTime(app.updatedAt)}</p>
+                  {canAdmin && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer font-semibold text-forest-600 hover:text-forest-900">Trocar ou remover o app</summary>
+                      <div className="mt-2 space-y-2">
+                        <AppForm provider={p} again />
+                        <ActionForm action={removeAppAction} submit="Remover o app" submitClass="btn-secondary text-xs text-red-600"
+                          confirm="Remover o app? As contas e o histórico continuam, mas o botão de conectar some até ativar de novo."><input type="hidden" name="provider" value={p} /></ActionForm>
+                      </div>
+                    </details>
+                  )}
+                </div>
+              )}
               {ctx.org.isDemo && <p className="text-xs text-forest-500">A organização de demonstração não se conecta a contas reais.</p>}
               <ul className="space-y-2">{mine.map((l) => (
                 <li key={l.id} className="rounded-lg bg-forest-50 p-3 text-sm">
@@ -111,7 +163,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
         })}
       </section>
 
-      {(['meta', 'google'] as const).filter((p) => adsMissing(p).length > 0).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
+      {(['meta', 'google'] as const).filter((p) => readyBy[p] === null).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
 
       {active.length > 0 && (
         <section className="card space-y-3">

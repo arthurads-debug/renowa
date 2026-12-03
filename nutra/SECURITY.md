@@ -19,6 +19,8 @@
 15. **WhatsApp e IA:** o token do WhatsApp e a chave da Anthropic ficam só na Vercel (servidor). A IA só lê a conversa quando uma pessoa com "Usar IA" clica; o resultado vira nota interna. A Anthropic recebe o texto da conversa (sem telefone) — informar o cliente na política de privacidade.
 16. **Paylog:** cada evento exige `X-Webhook-Signature` (HMAC-SHA256 com `PAYLOG_WEBHOOK_SECRET`); sem o segredo a rota responde 503; eventos repetidos são ignorados pela chave de idempotência.
 
+17. **App de anúncios pela tela:** a chave secreta digitada pela pessoa vai direto para o servidor, é testada na plataforma e gravada no Supabase Vault; a tela só mostra ID, nome e data. Só `integrations.manage` grava/remove; o token do app nunca é guardado.
+
 ## Riscos e decisões em aberto
 - `DATABASE_URL` usa o usuário dedicado `nutra_app` (não o `postgres`): só pode assumir `authenticated` e `service_role`; senha gerada localmente, enviada ao banco apenas como verificador SCRAM. Mitigação: só servidor; papel trocado em toda transação de usuário (`withUser`); `withService` restrito a worker/webhooks.
 - O Postgres local de testes usa a camada `supabase/local/00_supabase_compat.sql` (nunca aplicar em produção).

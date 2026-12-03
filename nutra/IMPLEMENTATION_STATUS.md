@@ -28,7 +28,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Código pronto (receber, responder, escolher o número, automações) · **Aguardando `WHATSAPP_ACCESS_TOKEN`** (passo a passo em Administração › Integrações) · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
-| Meta Ads / Google Ads | Código pronto (clicar → entrar → marcar contas → importação diária) · **Aguardando o app da Renowa** (`META_APP_ID/SECRET` e/ou `GOOGLE_ADS_CLIENT_ID/SECRET`, uma vez) |
+| Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Aguardando o app da Meta/Google ser ativado** em Marketing › Conexões (ou variáveis na Vercel) · teste do app nunca executado contra a Meta/Google reais |
 | Emissor de NF | Registro manual das notas pronto (`/financeiro/notas`) · emissão automática depende de contratar um emissor com API |
 | IA | Código pronto (Anthropic, `claude-opus-5-5`) · **Aguardando `ANTHROPIC_API_KEY`** e o "Testar conexão" em Administração › IA · nunca executado contra a API real |
 
@@ -122,6 +122,8 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Paylog webhook v2 (assinatura HMAC, evento de teste, rastreio e situação automáticos, idempotência) | ✅ código e testes · 🟡 nenhum evento real recebido | idem |
 | IA: testar conexão, resumir atendimento e sugerir resposta como nota interna; só com a permissão "Usar IA" | ✅ código · 🟡 nunca chamado contra a API real | teste de permissão |
 | Menu: todos os itens disponíveis | ✅ | `rbac.test.ts` |
+| "Ativar Facebook / Google" pela tela (migration `20261204000300`, aplicada em produção em 03/12/2026): ID + chave do app por organização, chave no Vault, teste na plataforma antes de gravar (Meta: token do app; Google: troca de código inválido), trocar/remover; Vercel vira reserva | ✅ código e testes (permissões, Vault, demo; checagens com `fetch` simulado) · 🟡 formulário não aberto logado numa organização real pelo agente; nunca testado contra a Meta real | `ads.test.ts` (unit e integração) |
+| Guia da Meta: o painel `developers.facebook.com/apps` mostra "Página não encontrada" para quem não está logado/registrado como desenvolvedor; o guia agora começa pelo registro (`/async/registration`) e cria o app em `/apps/creation/` (documentação oficial conferida em 03/12/2026) | ✅ | conferido no navegador |
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

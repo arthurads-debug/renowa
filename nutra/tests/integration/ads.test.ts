@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  adAccountsDiscovered, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
+  adAccountsDiscovered, adAppCredentials, adAppStatus, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
   createOrganization, finishAdOAuth, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
-  listPlatformCampaigns, marketingReport, recordAdSpend, removeAdLogin, storeAdLogin, storeAdSync,
+  listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
@@ -109,5 +109,30 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     const demo = await asUser(db, u.id, (tx) => createDemoOrganization(tx));
     await expect(asUser(db, u.id, (tx) => beginAdOAuth(tx, demo, 'meta'))).rejects.toThrow(/demonstração/);
     await expect(asUser(db, u.id, (tx) => storeAdLogin(tx, demo, { provider: 'meta', externalUserId: '1', label: 'x', token: 'token-qualquer', expiresAt: null }))).rejects.toThrow(/demonstração/);
+  });
+
+  it('app da Meta/Google pela tela: só quem administra integrações grava; chave no Vault, nunca na listagem', async () => {
+    const meta = { provider: 'meta', appId: '1234567890123', secret: 'segredo-do-app-123' };
+    await expect(asUser(db, seller.id, (tx) => saveAdApp(tx, org, meta, 'App'))).rejects.toThrow();
+    await expect(asUser(db, owner.id, (tx) => saveAdApp(tx, org, { ...meta, appId: 'abc' }, null))).rejects.toThrow(/só números/);
+    await asUser(db, owner.id, (tx) => saveAdApp(tx, org, meta, 'Renowa Nutra'));
+    const st = await asUser(db, owner.id, (tx) => adAppStatus(tx, org));
+    expect(st).toEqual([expect.objectContaining({ provider: 'meta', appId: '1234567890123', appName: 'Renowa Nutra' })]);
+    expect(JSON.stringify(st)).not.toContain('segredo');
+    expect(await asUser(db, seller.id, (tx) => adAppStatus(tx, org))).toEqual([]);
+    expect(await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta'))).toMatchObject({ appId: '1234567890123', secret: 'segredo-do-app-123' });
+    expect(await asService(db, (tx) => adAppCredentials(tx, org, 'meta'))).toMatchObject({ secret: 'segredo-do-app-123' });
+    await expect(asUser(db, seller.id, (tx) => adAppCredentials(tx, org, 'meta'))).rejects.toThrow();
+    // Trocar mantém um só segredo no Vault
+    await asUser(db, owner.id, (tx) => saveAdApp(tx, org, { ...meta, secret: 'segredo-novo-456' }, null));
+    expect((await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta')))!.secret).toBe('segredo-novo-456');
+    expect((await db.pool.query("select count(*)::int n from vault.secrets where secret like 'segredo-%'")).rows[0].n).toBe(1);
+    await expect(asUser(db, owner.id, (tx) => saveAdApp(tx, org, { provider: 'google', appId: 'x.com', secret: 'segredo-google' }, null))).rejects.toThrow(/googleusercontent/);
+    await asUser(db, owner.id, (tx) => removeAdApp(tx, org, { provider: 'meta' }));
+    expect(await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta'))).toBeNull();
+    expect((await db.pool.query("select count(*)::int n from vault.secrets where secret like 'segredo-%'")).rows[0].n).toBe(0);
+    const u = await createUser(db, 'ads-app-demo');
+    const demo = await asUser(db, u.id, (tx) => createDemoOrganization(tx));
+    await expect(asUser(db, u.id, (tx) => saveAdApp(tx, demo, meta, null))).rejects.toThrow(/demonstração/);
   });
 });

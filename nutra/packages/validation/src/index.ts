@@ -335,3 +335,15 @@ export const invoiceInput = z.object({
   pdfUrl: opt(z.string().trim().url('link inválido').max(500).refine((v) => v.startsWith('https://'), 'use um link https://')),
 });
 export const invoiceCancelInput = z.object({ invoiceId: uuid, reason: z.string().trim().min(15, 'explique o motivo (mínimo de 15 caracteres)').max(255) });
+
+// "Ativar Facebook / Google": app da agência guardado por organização (chave no Vault)
+export const adAppInput = z.object({
+  provider: z.enum(['meta', 'google']),
+  appId: z.string().trim().min(5, 'cole o ID do app').max(200),
+  secret: z.string().trim().min(8, 'cole a chave secreta').max(200),
+  developerToken: z.string().trim().max(100).optional().transform((v) => v || null),
+}).superRefine((v, c) => {
+  if (v.provider === 'meta' && !/^[0-9]{5,30}$/.test(v.appId)) c.addIssue({ code: 'custom', path: ['appId'], message: 'o ID do app da Meta tem só números' });
+  if (v.provider === 'google' && !/\.apps\.googleusercontent\.com$/.test(v.appId)) c.addIssue({ code: 'custom', path: ['appId'], message: 'o ID do cliente do Google termina em .apps.googleusercontent.com' });
+});
+export const adAppProviderInput = z.object({ provider: z.enum(['meta', 'google']) });

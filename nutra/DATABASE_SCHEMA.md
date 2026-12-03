@@ -83,6 +83,9 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - Paylog: `private.paylog_events` (único por `idempotency_key`), `private.logistics_auto` (mesmas transições de `order_transitions`) e `paylog_apply` (só serviço).
 - `20261204000200`: extensões `pg_net` e `pg_cron` e o job `nutra-outbox` (a cada minuto chama `/nutra/api/cron/outbox`). Só roda no Supabase.
 
+## App de anúncios por organização (migration `20261204000300`)
+- `private.ad_apps` (organização × `meta|google`: ID do app, nome, `secret_id` no Vault, token de desenvolvedor opcional). Funções `ad_app_save`/`ad_app_remove` (`integrations.manage`, nunca na demonstração), `ad_app_status` (sem a chave; `marketing.read` ou `integrations.manage`) e `ad_app_credentials` (com a chave; `marketing.manage`, `integrations.manage` ou serviço — só o servidor chama).
+
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.
 Fase 4: `automations`, `automation_versions` (grafo XYFlow imutável por versão), `automation_runs`, `automation_steps`.

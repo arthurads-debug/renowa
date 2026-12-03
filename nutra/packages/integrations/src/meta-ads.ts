@@ -98,3 +98,18 @@ export async function metaDaily(app: MetaApp, token: string, accountId: string, 
     })),
   };
 }
+
+/**
+ * Teste do app (ID + chave secreta): pede o token do app (grant_type=client_credentials) e lê o nome do app.
+ * Documentação: facebook-login/guides/access-tokens › App Access Tokens; graph-api/reference/application (lidas em 2026-12-03).
+ */
+export async function metaAppCheck(appId: string, appSecret: string, version: string, f: typeof fetch = fetch): Promise<{ name: string | null }> {
+  const r1 = await f(`${GRAPH(version)}/oauth/access_token?${new URLSearchParams({ client_id: appId, client_secret: appSecret, grant_type: 'client_credentials' })}`, { signal: AbortSignal.timeout(20_000) });
+  const t = await json(r1);
+  if (!r1.ok || typeof t.access_token !== 'string') {
+    throw new AdsApiError('meta', 'A Meta recusou esse ID e chave secreta. Confira em Configurações do app › Básico (clique em Mostrar na chave secreta).', r1.status, `code ${String(((t.error ?? {}) as Record<string, unknown>).code ?? '')}`);
+  }
+  const r2 = await f(`${GRAPH(version)}/${encodeURIComponent(appId)}?${new URLSearchParams({ fields: 'name', access_token: t.access_token })}`, { signal: AbortSignal.timeout(20_000) });
+  const app = await json(r2);
+  return { name: r2.ok && typeof app.name === 'string' ? app.name : null };
+}

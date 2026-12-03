@@ -2,7 +2,7 @@ import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { beginAdOAuth, finishAdOAuth, storeAdLogin } from '@nutra/domain';
 import { AdsApiError, googleAds, metaAds } from '@nutra/integrations';
-import { adsConfig, adsMissing, discoverAccounts } from '@/lib/ads';
+import { adsConfig, discoverAccounts } from '@/lib/ads';
 import { publicOrigin } from '@/lib/env';
 import { appContext, asCurrentUser } from '@/lib/session';
 
@@ -31,8 +31,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ provider
   const ctx = await appContext(); // sem sessão → login
   const org = ctx.org.organizationId;
   if (!ctx.permissions.has('marketing.manage')) return back(origin, { erro: 'Você não tem permissão para conectar contas de anúncio.' });
-  if (adsMissing(provider).length) return back(origin, { erro: 'A conexão com essa plataforma ainda não foi ativada no Nutra.' });
-  const cfg = adsConfig();
+  const cfg = await adsConfig((fn) => asCurrentUser((tx) => fn(tx)), org);
+  if (!cfg[provider]) return back(origin, { erro: `Ative primeiro o app ${provider === 'meta' ? 'da Meta' : 'do Google'} aqui em Conexões (uma vez só).` });
   const q = new URL(req.url).searchParams;
 
   // ---------- Ida ----------

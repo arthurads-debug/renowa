@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
-import { PROVIDERS, STATUS_LABEL, listIntegrations, whatsappConnection } from '@nutra/domain';
+import { PROVIDERS, STATUS_LABEL, adAppStatus, listIntegrations, whatsappConnection } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
+import { adsReady } from '@/lib/ads';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
 import { guides, type GuideKey } from '@/lib/setup';
@@ -22,7 +23,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('integrations.manage');
   const [rows, wa] = await asCurrentUser((tx) => Promise.all([listIntegrations(tx, org), whatsappConnection(tx, org)]));
-  const g = guides(publicOrigin(await headers()), { showSecrets: canManage, org });
+  const adApps = adsReady(await asCurrentUser((tx) => adAppStatus(tx, org)));
+  const g = guides(publicOrigin(await headers()), { showSecrets: canManage, org, adApps: { meta: adApps.meta !== null, google: adApps.google !== null } });
   const status = new Map(rows.map((r) => [r.provider, r.status]));
   const hint = sp.waba && /^[0-9]{5,30}$/.test(sp.waba) ? sp.waba : wa.wabaId;
   const discovery = canManage && g.whatsapp.ready && !ctx.org.isDemo ? await discoverNumbers(hint) : null;

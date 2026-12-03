@@ -1,7 +1,7 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
 import {
-  adAccountsDiscovered, adLoginFailed, adLoginToken, adSyncFailed, adSyncTargets, getAdAccount, storeAdSync, type AdProvider,
+  adAccountsDiscovered, adAppCredentials, adLoginFailed, adLoginToken, adSyncFailed, adSyncTargets, getAdAccount, storeAdSync, type AdProvider,
 } from '@nutra/domain';
 import { AdsApiError, googleAds, metaAds } from '@nutra/integrations';
 import { businessDate } from '@nutra/shared';
@@ -14,21 +14,38 @@ import { adsEnv } from './env';
 
 export type Runner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 
-export function adsConfig() {
+export type AdsConfig = {
+  meta: metaAds.MetaApp | null;
+  google: googleAds.GoogleApp | null;
+  source: { meta: 'org' | 'env' | null; google: 'org' | 'env' | null };
+};
+
+/**
+ * Credenciais do app de cada plataforma para a organização: primeiro o app ativado pela tela
+ * (Marketing › Conexões › Ativar), senão as variáveis da Vercel. A chave nunca vai para o navegador.
+ */
+export async function adsConfig(run: Runner, org: string): Promise<AdsConfig> {
   const env = adsEnv();
-  return {
-    meta: env.meta ? { appId: env.meta.appId, appSecret: env.meta.appSecret, version: metaAds.META_VERSION(env.meta.version) } : null,
-    google: env.google ? { clientId: env.google.clientId, clientSecret: env.google.clientSecret, developerToken: env.google.developerToken, version: googleAds.GOOGLE_VERSION(env.google.version) } : null,
-    cronSecret: env.cronSecret,
-  };
+  const [m, g] = await run((tx) => Promise.all([adAppCredentials(tx, org, 'meta'), adAppCredentials(tx, org, 'google')]));
+  const meta = m ? { appId: m.appId, appSecret: m.secret, version: metaAds.META_VERSION(env.meta?.version) }
+    : env.meta ? { appId: env.meta.appId, appSecret: env.meta.appSecret, version: metaAds.META_VERSION(env.meta.version) } : null;
+  const google = g ? { clientId: g.appId, clientSecret: g.secret, developerToken: g.developerToken ?? env.google?.developerToken ?? null, version: googleAds.GOOGLE_VERSION(env.google?.version) }
+    : env.google ? { clientId: env.google.clientId, clientSecret: env.google.clientSecret, developerToken: env.google.developerToken, version: googleAds.GOOGLE_VERSION(env.google.version) } : null;
+  return { meta, google, source: { meta: m ? 'org' : env.meta ? 'env' : null, google: g ? 'org' : env.google ? 'env' : null } };
 }
 
-/** O que falta para cada plataforma (nomes de variáveis, nunca valores). */
-export function adsMissing(provider: AdProvider): string[] {
-  const c = adsConfig(); const miss: string[] = [];
-  if (provider === 'meta' && !c.meta) miss.push('META_APP_ID', 'META_APP_SECRET');
-  if (provider === 'google' && !c.google) miss.push('GOOGLE_ADS_CLIENT_ID', 'GOOGLE_ADS_CLIENT_SECRET');
-  return miss;
+/** Quais plataformas já podem mostrar o botão de conectar (só leitura: serve para quem tem marketing.read). */
+export function adsReady(apps: { provider: AdProvider }[]): Record<AdProvider, 'org' | 'env' | null> {
+  const env = adsEnv();
+  const has = (p: AdProvider) => apps.some((a) => a.provider === p);
+  return { meta: has('meta') ? 'org' : env.meta ? 'env' : null, google: has('google') ? 'org' : env.google ? 'env' : null };
+}
+
+/** Testa o par ID + chave secreta na plataforma; devolve o nome do app (Meta) quando a plataforma informa. */
+export async function checkAdApp(provider: AdProvider, appId: string, secret: string): Promise<string | null> {
+  if (provider === 'meta') return (await metaAds.metaAppCheck(appId, secret, metaAds.META_VERSION(adsEnv().meta?.version))).name;
+  await googleAds.googleClientCheck(appId, secret);
+  return null;
 }
 
 const errText = (e: unknown) => (e instanceof AdsApiError ? e.message : 'Falha inesperada ao falar com a plataforma.');
@@ -36,15 +53,15 @@ const errDetail = (e: unknown) => (e instanceof AdsApiError ? `${e.message} (${e
 
 /** Lista as contas que o login enxerga e grava (é o teste real da conexão). */
 export async function discoverAccounts(run: Runner, org: string, loginId: string, provider: AdProvider): Promise<{ ok: boolean; message: string }> {
-  const c = adsConfig();
+  const c = await adsConfig(run, org);
   try {
     const secret = await run((tx) => adLoginToken(tx, org, loginId));
     let list;
     if (provider === 'meta') {
-      if (!c.meta) return { ok: false, message: 'Aguardando credenciais: META_APP_ID e META_APP_SECRET.' };
+      if (!c.meta) return { ok: false, message: 'Ative o app da Meta em Marketing › Conexões.' };
       list = await metaAds.metaListAccounts(c.meta, secret);
     } else {
-      if (!c.google) return { ok: false, message: 'Aguardando credenciais: GOOGLE_ADS_CLIENT_ID e GOOGLE_ADS_CLIENT_SECRET.' };
+      if (!c.google) return { ok: false, message: 'Ative o app do Google em Marketing › Conexões.' };
       list = await googleAds.googleListAccounts(c.google, await googleAds.googleAccessToken(c.google, secret));
     }
     const n = await run((tx) => adAccountsDiscovered(tx, org, loginId, list));
@@ -60,7 +77,7 @@ const shift = (day: string, days: number) => { const d = new Date(`${day}T12:00:
 
 /** Importa o investimento diário de uma conta: 90 dias na primeira vez, depois os últimos 30 (a plataforma ainda ajusta dias recentes). */
 export async function syncAccount(run: Runner, org: string, accountId: string): Promise<{ ok: boolean; message: string }> {
-  const c = adsConfig();
+  const c = await adsConfig(run, org);
   const acc = await run((tx) => getAdAccount(tx, org, accountId));
   if (!acc) return { ok: false, message: 'Conta não encontrada.' };
   if (!acc.loginId) return { ok: false, message: 'Essa conta não tem mais um login conectado. Conecte de novo.' };
@@ -70,10 +87,10 @@ export async function syncAccount(run: Runner, org: string, accountId: string): 
     const secret = await run((tx) => adLoginToken(tx, org, acc.loginId!));
     let res;
     if (acc.provider === 'meta') {
-      if (!c.meta) return { ok: false, message: 'Aguardando credenciais: META_APP_ID e META_APP_SECRET.' };
+      if (!c.meta) return { ok: false, message: 'Ative o app da Meta em Marketing › Conexões.' };
       res = await metaAds.metaDaily(c.meta, secret, acc.externalId, from, to);
     } else {
-      if (!c.google) return { ok: false, message: 'Aguardando credenciais: GOOGLE_ADS_CLIENT_ID e GOOGLE_ADS_CLIENT_SECRET.' };
+      if (!c.google) return { ok: false, message: 'Ative o app do Google em Marketing › Conexões.' };
       res = await googleAds.googleDaily(c.google, await googleAds.googleAccessToken(c.google, secret), acc.externalId, acc.managerId, from, to);
     }
     const currency = res.currency ?? acc.currency;

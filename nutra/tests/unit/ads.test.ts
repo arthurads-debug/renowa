@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { decimalToCents, microsToCents, googleAds, metaAds } from '@nutra/integrations';
 
 describe('valores das plataformas → centavos', () => {
@@ -90,5 +90,26 @@ describe('Google Ads (respostas simuladas)', () => {
   it('erro de acesso de teste vira orientação', () => {
     expect(googleAds.explainGoogle('CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION')).toMatch(/Explorer/);
     expect(googleAds.explainGoogle('invalid_grant')).toMatch(/Conecte de novo/);
+  });
+});
+
+describe('teste do app antes de ativar', () => {
+  const resp = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  it('Meta: token do app + nome; chave errada vira mensagem clara', async () => {
+    const f = vi.fn().mockResolvedValueOnce(resp(200, { access_token: '123|abc', token_type: 'bearer' })).mockResolvedValueOnce(resp(200, { name: 'Renowa Nutra', id: '123' }));
+    expect(await metaAds.metaAppCheck('123456', 'segredo', 'v26.0', f as unknown as typeof fetch)).toEqual({ name: 'Renowa Nutra' });
+    const url = String(f.mock.calls[0]![0]);
+    expect(url).toContain('grant_type=client_credentials');
+    expect(url).toContain('/v26.0/oauth/access_token');
+    const bad = vi.fn().mockResolvedValue(resp(400, { error: { code: 1, message: 'Error validating client secret.' } }));
+    await expect(metaAds.metaAppCheck('123456', 'errado', 'v26.0', bad as unknown as typeof fetch)).rejects.toThrow(/recusou/);
+  });
+  it('Google: invalid_grant confirma o cliente; invalid_client recusa; outro erro não confirma', async () => {
+    const ok = vi.fn().mockResolvedValue(resp(400, { error: 'invalid_grant' }));
+    await expect(googleAds.googleClientCheck('a.apps.googleusercontent.com', 's', ok as unknown as typeof fetch)).resolves.toBeUndefined();
+    const bad = vi.fn().mockResolvedValue(resp(401, { error: 'invalid_client' }));
+    await expect(googleAds.googleClientCheck('a.apps.googleusercontent.com', 's', bad as unknown as typeof fetch)).rejects.toThrow(/recusou/);
+    const odd = vi.fn().mockResolvedValue(resp(500, {}));
+    await expect(googleAds.googleClientCheck('a.apps.googleusercontent.com', 's', odd as unknown as typeof fetch)).rejects.toThrow(/confirmar/);
   });
 });

@@ -134,3 +134,22 @@ export async function googleDaily(app: GoogleApp, access: string, customerId: st
     }).filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.day) && /^\d+$/.test(r.campaignId)),
   };
 }
+
+/**
+ * Teste do cliente OAuth (ID + chave secreta) sem precisar de login: troca um código inválido no endpoint
+ * de token. Pela RFC 6749 §5.2, cliente errado responde invalid_client; cliente certo com código inválido
+ * responde invalid_grant. Qualquer outra resposta não confirma nada (lido em 2026-12-03).
+ */
+export async function googleClientCheck(clientId: string, clientSecret: string, f: typeof fetch = fetch): Promise<void> {
+  const res = await f('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(20_000),
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, code: 'nutra-teste-de-credencial', grant_type: 'authorization_code', redirect_uri: 'https://localhost/' }),
+  });
+  let err = '';
+  try { err = String(((await res.json()) as Record<string, unknown>).error ?? ''); } catch { /* corpo não JSON */ }
+  if (err === 'invalid_grant' || err === 'redirect_uri_mismatch') return;
+  if (err === 'invalid_client' || err === 'unauthorized_client') {
+    throw new AdsApiError('google', 'O Google recusou esse ID do cliente e chave secreta. Confira em Credenciais › ID do cliente OAuth.', res.status, err);
+  }
+  throw new AdsApiError('google', 'Não consegui confirmar o cliente com o Google agora. Tente de novo em alguns minutos.', res.status, err || 'sem erro');
+}

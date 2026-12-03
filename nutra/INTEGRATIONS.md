@@ -67,6 +67,10 @@ Fontes: google-ads/api/docs/sunset-dates, release-notes, rest/overview, rest/com
 - Rotina diária às 06:00 (Belém) por Vercel Cron. `CRON_SECRET` é opcional: com ele a rota exige o cabeçalho; sem ele, a rota só importa contas paradas há mais de 6 h (chamadas repetidas não fazem nada) e devolve só contagens.
 - O relatório usa o importado no lugar do lançamento manual do mesmo dia e campanha.
 
+## Ativar o app da Meta / Google pela tela (lido em 2026-12-03)
+- **Meta:** painel de apps em `developers.facebook.com/apps` (criação em `/apps/creation/`); para quem não está logado ou não é desenvolvedor registrado a página aparece como "Página não encontrada" — registro em `developers.facebook.com/async/registration` (documentation/development/register e create-an-app). Redirecionamento: Login do Facebook › Configurações › "URIs de redirecionamento do OAuth válidos" (facebook-login/web). Teste do par ID + chave: `GET /oauth/access_token?client_id&client_secret&grant_type=client_credentials` (facebook-login/guides/access-tokens › App Access Tokens) e `GET /{app-id}?fields=name` com esse token (graph-api/reference/application). A documentação não mostra o erro exato de chave errada: qualquer falha = recusado.
+- **Google:** `POST https://oauth2.googleapis.com/token` com um código inválido: `invalid_client` = cliente/chave errados; `invalid_grant` = cliente válido (RFC 6749 §5.2). Outras respostas não confirmam e a tela pede para tentar de novo. Comportamento real ainda não conferido ao vivo.
+
 ## Paylog — uso no Nutra
 URL por organização: `https://renowa-theta.vercel.app/nutra/api/webhooks/paylog/{id-da-organização}` (mostrada na tela). Valida `X-Webhook-Signature`, aceita `X-Webhook-Test`, deduplica por `idempotency_key`; eventos `shipment.*` atualizam rastreio e situação logística, `order.blocked` vira ocorrência. A Paylog não informa pagamento.
 

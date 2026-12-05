@@ -17,12 +17,13 @@ export type Runner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 export type AdsConfig = {
   meta: metaAds.MetaApp | null;
   google: googleAds.GoogleApp | null;
-  source: { meta: 'org' | 'env' | null; google: 'org' | 'env' | null };
+  source: { meta: 'platform' | 'env' | null; google: 'platform' | 'env' | null };
 };
 
 /**
- * Credenciais do app de cada plataforma para a organização: primeiro o app ativado pela tela
- * (Marketing › Conexões › Ativar), senão as variáveis da Vercel. A chave nunca vai para o navegador.
+ * Credenciais do app de cada plataforma: primeiro o app da plataforma ativado pelo administrador
+ * (Marketing › Conexões), senão as variáveis da Vercel. O mesmo app vale para todas as empresas,
+ * que só fazem login (estilo UTMify). A chave nunca vai para o navegador.
  */
 export async function adsConfig(run: Runner, org: string): Promise<AdsConfig> {
   const env = adsEnv();
@@ -31,14 +32,14 @@ export async function adsConfig(run: Runner, org: string): Promise<AdsConfig> {
     : env.meta ? { appId: env.meta.appId, appSecret: env.meta.appSecret, version: metaAds.META_VERSION(env.meta.version) } : null;
   const google = g ? { clientId: g.appId, clientSecret: g.secret, developerToken: g.developerToken ?? env.google?.developerToken ?? null, version: googleAds.GOOGLE_VERSION(env.google?.version) }
     : env.google ? { clientId: env.google.clientId, clientSecret: env.google.clientSecret, developerToken: env.google.developerToken, version: googleAds.GOOGLE_VERSION(env.google.version) } : null;
-  return { meta, google, source: { meta: m ? 'org' : env.meta ? 'env' : null, google: g ? 'org' : env.google ? 'env' : null } };
+  return { meta, google, source: { meta: m ? 'platform' : env.meta ? 'env' : null, google: g ? 'platform' : env.google ? 'env' : null } };
 }
 
-/** Quais plataformas já podem mostrar o botão de conectar (só leitura: serve para quem tem marketing.read). */
-export function adsReady(apps: { provider: AdProvider }[]): Record<AdProvider, 'org' | 'env' | null> {
+/** Quais plataformas já podem mostrar o botão de conectar (só leitura: serve para qualquer usuário). */
+export function adsReady(apps: { provider: AdProvider }[]): Record<AdProvider, 'platform' | 'env' | null> {
   const env = adsEnv();
   const has = (p: AdProvider) => apps.some((a) => a.provider === p);
-  return { meta: has('meta') ? 'org' : env.meta ? 'env' : null, google: has('google') ? 'org' : env.google ? 'env' : null };
+  return { meta: has('meta') ? 'platform' : env.meta ? 'env' : null, google: has('google') ? 'platform' : env.google ? 'env' : null };
 }
 
 /** Testa o par ID + chave secreta na plataforma; devolve o nome do app (Meta) quando a plataforma informa. */
@@ -58,10 +59,10 @@ export async function discoverAccounts(run: Runner, org: string, loginId: string
     const secret = await run((tx) => adLoginToken(tx, org, loginId));
     let list;
     if (provider === 'meta') {
-      if (!c.meta) return { ok: false, message: 'Ative o app da Meta em Marketing › Conexões.' };
+      if (!c.meta) return { ok: false, message: 'A conexão com a Meta ainda está em liberação pela Renowa.' };
       list = await metaAds.metaListAccounts(c.meta, secret);
     } else {
-      if (!c.google) return { ok: false, message: 'Ative o app do Google em Marketing › Conexões.' };
+      if (!c.google) return { ok: false, message: 'A conexão com o Google ainda está em liberação pela Renowa.' };
       list = await googleAds.googleListAccounts(c.google, await googleAds.googleAccessToken(c.google, secret));
     }
     const n = await run((tx) => adAccountsDiscovered(tx, org, loginId, list));
@@ -87,10 +88,10 @@ export async function syncAccount(run: Runner, org: string, accountId: string): 
     const secret = await run((tx) => adLoginToken(tx, org, acc.loginId!));
     let res;
     if (acc.provider === 'meta') {
-      if (!c.meta) return { ok: false, message: 'Ative o app da Meta em Marketing › Conexões.' };
+      if (!c.meta) return { ok: false, message: 'A conexão com a Meta ainda está em liberação pela Renowa.' };
       res = await metaAds.metaDaily(c.meta, secret, acc.externalId, from, to);
     } else {
-      if (!c.google) return { ok: false, message: 'Ative o app do Google em Marketing › Conexões.' };
+      if (!c.google) return { ok: false, message: 'A conexão com o Google ainda está em liberação pela Renowa.' };
       res = await googleAds.googleDaily(c.google, await googleAds.googleAccessToken(c.google, secret), acc.externalId, acc.managerId, from, to);
     }
     const currency = res.currency ?? acc.currency;

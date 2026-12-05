@@ -1,7 +1,7 @@
 import type { Tx } from '@nutra/database';
 import { adAccountToggleInput, adAppInput, adAppProviderInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
-import { guard } from './errors';
+import { forbidden, guard } from './errors';
 
 // =====================================================================
 // Fase 6 · Contas de anúncio (Meta Ads / Google Ads). As chamadas HTTP às plataformas ficam
@@ -150,31 +150,38 @@ export async function adSyncTargets(tx: Tx, minAgeHours = 0) {
 }
 
 // ---------------------------------------------------------------------
-// App da Meta / Google por organização ("Ativar Facebook" pela tela). A chave fica no Vault.
+// App da Meta / Google da PLATAFORMA (estilo UTMify): a Renowa ativa uma vez e todas as empresas
+// só fazem login. Só o administrador da plataforma grava; a chave fica no Vault.
 // ---------------------------------------------------------------------
 export interface AdAppStatus { provider: AdProvider; appId: string; appName: string | null; hasDevToken: boolean; updatedAt: Date }
 
-export async function adAppStatus(tx: Tx, org: string): Promise<AdAppStatus[]> {
-  const { rows } = await guard(tx.query('select * from public.ad_app_status($1)', [org]));
+/** O usuário logado administra a plataforma (pode ativar o app de anúncios)? */
+export async function amPlatformAdmin(tx: Tx): Promise<boolean> {
+  const { rows } = await tx.query('select public.am_platform_admin() as ok');
+  return rows[0]?.ok === true;
+}
+
+export async function adAppStatus(tx: Tx): Promise<AdAppStatus[]> {
+  const { rows } = await guard(tx.query('select * from public.platform_ad_app_status()'));
   return rows.map((r) => ({ provider: r.provider, appId: r.app_id, appName: r.app_name, hasDevToken: r.has_dev_token, updatedAt: r.updated_at }));
 }
 
-/** Credenciais completas (só no servidor): marketing.manage, integrations.manage ou serviço. */
+/** Credenciais completas (só no servidor, agindo por uma organização): marketing.manage, integrations.manage ou serviço. */
 export async function adAppCredentials(tx: Tx, org: string, provider: AdProvider): Promise<{ appId: string; secret: string; developerToken: string | null } | null> {
-  const { rows } = await guard(tx.query('select * from public.ad_app_credentials($1,$2)', [org, provider]));
+  const { rows } = await guard(tx.query('select * from public.platform_ad_app_credentials($1,$2)', [org, provider]));
   const r = rows[0];
   return r ? { appId: r.app_id, secret: r.secret, developerToken: r.developer_token } : null;
 }
 
-/** Grava o app depois do teste real na plataforma (quem chama testa antes). */
-export async function saveAdApp(tx: Tx, org: string, raw: unknown, appName: string | null): Promise<void> {
+/** Grava o app depois do teste real na plataforma (quem chama testa antes). Só o administrador da plataforma. */
+export async function saveAdApp(tx: Tx, raw: unknown, appName: string | null): Promise<void> {
   const v = adAppInput.parse(raw);
-  await requirePermission(tx, org, 'integrations.manage');
-  await guard(tx.query('select public.ad_app_save($1,$2,$3,$4,$5,$6)', [org, v.provider, v.appId, v.secret, appName, v.developerToken]));
+  if (!(await amPlatformAdmin(tx))) throw forbidden('Só o administrador da plataforma ativa o app.');
+  await guard(tx.query('select public.platform_ad_app_save($1,$2,$3,$4,$5)', [v.provider, v.appId, v.secret, appName, v.developerToken]));
 }
 
-export async function removeAdApp(tx: Tx, org: string, raw: unknown): Promise<void> {
+export async function removeAdApp(tx: Tx, raw: unknown): Promise<void> {
   const { provider } = adAppProviderInput.parse(raw);
-  await requirePermission(tx, org, 'integrations.manage');
-  await guard(tx.query('select public.ad_app_remove($1,$2)', [org, provider]));
+  if (!(await amPlatformAdmin(tx))) throw forbidden('Só o administrador da plataforma remove o app.');
+  await guard(tx.query('select public.platform_ad_app_remove($1)', [provider]));
 }

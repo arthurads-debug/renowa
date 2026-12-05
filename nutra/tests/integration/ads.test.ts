@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  adAccountsDiscovered, adAppCredentials, adAppStatus, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
+  adAccountsDiscovered, adAppCredentials, adAppStatus, amPlatformAdmin, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
   createOrganization, finishAdOAuth, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
   listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
@@ -111,28 +111,36 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     await expect(asUser(db, u.id, (tx) => storeAdLogin(tx, demo, { provider: 'meta', externalUserId: '1', label: 'x', token: 'token-qualquer', expiresAt: null }))).rejects.toThrow(/demonstração/);
   });
 
-  it('app da Meta/Google pela tela: só quem administra integrações grava; chave no Vault, nunca na listagem', async () => {
+  it('app da plataforma (estilo UTMify): só o administrador da plataforma grava; vale para todas as empresas; chave no Vault', async () => {
     const meta = { provider: 'meta', appId: '1234567890123', secret: 'segredo-do-app-123' };
-    await expect(asUser(db, seller.id, (tx) => saveAdApp(tx, org, meta, 'App'))).rejects.toThrow();
-    await expect(asUser(db, owner.id, (tx) => saveAdApp(tx, org, { ...meta, appId: 'abc' }, null))).rejects.toThrow(/só números/);
-    await asUser(db, owner.id, (tx) => saveAdApp(tx, org, meta, 'Renowa Nutra'));
-    const st = await asUser(db, owner.id, (tx) => adAppStatus(tx, org));
+    // Dono de empresa não é administrador da plataforma: não cadastra app
+    expect(await asUser(db, owner.id, (tx) => amPlatformAdmin(tx))).toBe(false);
+    await expect(asUser(db, owner.id, (tx) => saveAdApp(tx, meta, 'App'))).rejects.toThrow(/administrador da plataforma/);
+    const admin = await createUser(db, 'ads-plataforma');
+    await db.pool.query('insert into private.platform_admins (user_id) values ($1)', [admin.id]);
+    expect(await asUser(db, admin.id, (tx) => amPlatformAdmin(tx))).toBe(true);
+    await expect(asUser(db, admin.id, (tx) => saveAdApp(tx, { ...meta, appId: 'abc' }, null))).rejects.toThrow(/só números/);
+    await asUser(db, admin.id, (tx) => saveAdApp(tx, meta, 'Renowa Nutra'));
+    // Qualquer usuário vê que está liberado (sem a chave)
+    const st = await asUser(db, seller.id, (tx) => adAppStatus(tx));
     expect(st).toEqual([expect.objectContaining({ provider: 'meta', appId: '1234567890123', appName: 'Renowa Nutra' })]);
     expect(JSON.stringify(st)).not.toContain('segredo');
-    expect(await asUser(db, seller.id, (tx) => adAppStatus(tx, org))).toEqual([]);
+    // A chave só sai para quem age por uma empresa com permissão de marketing (ou serviço)
     expect(await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta'))).toMatchObject({ appId: '1234567890123', secret: 'segredo-do-app-123' });
     expect(await asService(db, (tx) => adAppCredentials(tx, org, 'meta'))).toMatchObject({ secret: 'segredo-do-app-123' });
     await expect(asUser(db, seller.id, (tx) => adAppCredentials(tx, org, 'meta'))).rejects.toThrow();
+    const other = await createUser(db, 'ads-outra');
+    const org2 = await asUser(db, other.id, (tx) => createOrganization(tx, { name: 'Outra', slug: uniqueSlug('ads2') }));
+    expect(await asUser(db, other.id, (tx) => adAppCredentials(tx, org2, 'meta'))).toMatchObject({ appId: '1234567890123' }); // mesmo app para todas
+    await expect(asUser(db, other.id, (tx) => adAppCredentials(tx, org, 'meta'))).rejects.toThrow(); // mas não age por empresa alheia
     // Trocar mantém um só segredo no Vault
-    await asUser(db, owner.id, (tx) => saveAdApp(tx, org, { ...meta, secret: 'segredo-novo-456' }, null));
+    await asUser(db, admin.id, (tx) => saveAdApp(tx, { ...meta, secret: 'segredo-novo-456' }, null));
     expect((await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta')))!.secret).toBe('segredo-novo-456');
     expect((await db.pool.query("select count(*)::int n from vault.secrets where secret like 'segredo-%'")).rows[0].n).toBe(1);
-    await expect(asUser(db, owner.id, (tx) => saveAdApp(tx, org, { provider: 'google', appId: 'x.com', secret: 'segredo-google' }, null))).rejects.toThrow(/googleusercontent/);
-    await asUser(db, owner.id, (tx) => removeAdApp(tx, org, { provider: 'meta' }));
+    await expect(asUser(db, admin.id, (tx) => saveAdApp(tx, { provider: 'google', appId: 'x.com', secret: 'segredo-google' }, null))).rejects.toThrow(/googleusercontent/);
+    await expect(asUser(db, owner.id, (tx) => removeAdApp(tx, { provider: 'meta' }))).rejects.toThrow(/administrador da plataforma/);
+    await asUser(db, admin.id, (tx) => removeAdApp(tx, { provider: 'meta' }));
     expect(await asUser(db, owner.id, (tx) => adAppCredentials(tx, org, 'meta'))).toBeNull();
     expect((await db.pool.query("select count(*)::int n from vault.secrets where secret like 'segredo-%'")).rows[0].n).toBe(0);
-    const u = await createUser(db, 'ads-app-demo');
-    const demo = await asUser(db, u.id, (tx) => createDemoOrganization(tx));
-    await expect(asUser(db, u.id, (tx) => saveAdApp(tx, demo, meta, null))).rejects.toThrow(/demonstração/);
   });
 });

@@ -84,7 +84,7 @@ Toda tabela tem `organization_id`, RLS por permissão e gatilho `private.audit_e
 - `20261204000200`: extensões `pg_net` e `pg_cron` e o job `nutra-outbox` (a cada minuto chama `/nutra/api/cron/outbox`). Só roda no Supabase.
 
 ## App de anúncios por organização (migration `20261204000300`)
-- `private.ad_apps` (organização × `meta|google`: ID do app, nome, `secret_id` no Vault, token de desenvolvedor opcional). Funções `ad_app_save`/`ad_app_remove` (`integrations.manage`, nunca na demonstração), `ad_app_status` (sem a chave; `marketing.read` ou `integrations.manage`) e `ad_app_credentials` (com a chave; `marketing.manage`, `integrations.manage` ou serviço — só o servidor chama).
+- `private.platform_ad_apps` (um app por plataforma `meta|google` para TODAS as empresas, estilo UTMify: ID do app, nome, `secret_id` no Vault, token de desenvolvedor opcional) e `private.platform_admins` (equipe da Renowa; inclusão só pelo banco). Funções `platform_ad_app_save`/`platform_ad_app_remove` (só administrador da plataforma), `platform_ad_app_status` (sem a chave; qualquer usuário logado), `platform_ad_app_credentials(org, provider)` (com a chave; `marketing.manage`/`integrations.manage` na empresa ou serviço — só o servidor chama) e `am_platform_admin()`. Migration `20261205000100` removeu o antigo `private.ad_apps` por organização (estava vazio).
 
 ## Fases seguintes (planejado — ver PROJECT_PLAN.md)
 Fase 3: `channels`, `contacts`, `conversations`, `messages`, `conversation_assignments` (com `version` para concorrência otimista), `assignment_rules`, `webhook_inbox`.

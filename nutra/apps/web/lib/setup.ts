@@ -20,42 +20,56 @@ const vercelStep = (names: string[]): GuideStep => ({
   link: { href: VERCEL_ENV_URL, label: 'Abrir variáveis na Vercel' },
 });
 
-export function guides(origin: string, opts: { showSecrets?: boolean; org?: string; adApps?: { meta: boolean; google: boolean } } = {}): Record<GuideKey, Guide> {
+export function guides(origin: string, opts: { showSecrets?: boolean; org?: string; adApps?: { meta: boolean; google: boolean }; platformAdmin?: boolean } = {}): Record<GuideKey, Guide> {
   const base = `${origin}/nutra`;
   const metaVars = [v('META_APP_ID', 'ID do app da Meta'), v('META_APP_SECRET', 'Chave secreta do app da Meta')];
   const metaReady = opts.adApps?.meta ?? metaVars.every((x) => x.set);
   const googleReady = opts.adApps?.google ?? (hasEnv('GOOGLE_ADS_CLIENT_ID') && hasEnv('GOOGLE_ADS_CLIENT_SECRET'));
-  const activateStep = (who: string): GuideStep => ({ text: `Em Marketing › Conexões, no quadro ${who}, cole o ID e a chave secreta e clique em "Testar e ativar". O Nutra confere na hora e guarda a chave cifrada no banco (não precisa mexer na Vercel).`, link: { href: `${base}/trafego/conexoes`, label: 'Abrir Conexões' } });
+  const conexoes = { href: `${base}/trafego/conexoes`, label: 'Abrir Conexões' };
+  const activateStep = (who: string): GuideStep => ({ text: `Em Marketing › Conexões, no quadro ${who}, cole o ID e a chave secreta e clique em "Testar e ativar". O Nutra confere na hora e guarda a chave cifrada no banco. Vale para todas as empresas da plataforma.`, link: conexoes });
+  // Para as empresas (clientes) o app já é da Renowa: só login, como na UTMify.
+  const clientGuide = (key: 'meta' | 'google', title: string, who: string, ready: boolean): Guide => ({
+    key, title, ready, vars: [], copy: [],
+    summary: ready ? `Liberado. Basta entrar com o ${who} de quem cuida dos anúncios e marcar as contas.` : `A Renowa está liberando a conexão com o ${who}. Quando estiver pronta, o botão aparece em Marketing › Conexões.`,
+    steps: [
+      { text: `Em Marketing › Conexões, clique em "Conectar com o ${who}".`, link: conexoes },
+      { text: `Entre com a conta do ${who} que administra os anúncios da empresa e autorize o acesso de leitura.` },
+      { text: 'Marque as contas de anúncio que entram no relatório e clique em "Salvar e importar". O investimento chega sozinho todo dia.' },
+    ],
+  });
   const verify = whatsappWebhookEnv().verifyToken;
   const g: Record<GuideKey, Guide> = {
-    meta: {
-      key: 'meta', title: 'Meta Ads (Facebook e Instagram)', summary: 'Um app da Meta da agência, criado uma vez. Depois disso é só clicar em "Conectar com o Facebook" e marcar as contas.',
+    meta: opts.platformAdmin ? {
+      key: 'meta', title: 'Meta Ads (Facebook e Instagram) · app da plataforma', summary: 'Feito uma vez pela Renowa. Depois disso, todas as empresas só clicam em "Conectar com o Facebook", fazem login e marcam as contas.',
       ready: metaReady,
       steps: [
-        { text: 'Entre no Facebook (facebook.com) com a conta que administra o Business Manager da agência. Se o painel de apps da Meta mostrar "Página não encontrada", é porque você ainda não está logado ou ainda não se registrou como desenvolvedor: faça o registro neste link (aceitar os termos, confirmar o código por SMS/e-mail e escolher a profissão).', link: { href: 'https://developers.facebook.com/async/registration', label: 'Registrar como desenvolvedor da Meta' } },
-        { text: 'Crie o app: dê um nome (ex.: "Renowa Nutra") e um e-mail. Em Casos de uso, escolha o de anúncios (API de Marketing; se não aparecer, escolha "Outro" › tipo "Empresa"). Ligue ao portfólio empresarial (Business Manager) da agência e clique em "Ir para o painel".', link: { href: 'https://developers.facebook.com/apps/creation/', label: 'Criar app na Meta' } },
+        { text: 'Entre no Facebook (facebook.com) com a conta que administra o portfólio empresarial (Business Manager) da Renowa. Se o painel de apps da Meta mostrar "Página não encontrada", você ainda não está logado ou não se registrou como desenvolvedor: faça o registro neste link.', link: { href: 'https://developers.facebook.com/async/registration', label: 'Registrar como desenvolvedor da Meta' } },
+        { text: 'Crie o app: nome (ex.: "Renowa Nutra") e e-mail. Em Casos de uso, escolha o de anúncios (API de Marketing; se não aparecer, "Outro" › tipo "Empresa"). Ligue ao portfólio empresarial da Renowa.', link: { href: 'https://developers.facebook.com/apps/creation/', label: 'Criar app na Meta' } },
         { text: 'No painel do app, abra Login do Facebook para Empresas (ou Login do Facebook) › Configurações e cole o endereço abaixo em "URIs de redirecionamento do OAuth válidos". Salve.' },
-        { text: 'Em Configurações do app › Básico, copie o "ID do app" e a "Chave secreta do app" (clique em Mostrar e confirme a senha do Facebook).' },
+        { text: 'Em Configurações do app › Básico, copie o "ID do app" e a "Chave secreta do app".' },
         activateStep('"Facebook e Instagram"'),
-        { text: 'Enquanto o app estiver "Em desenvolvimento", só quem tem função no app consegue conectar. Para conectar contas de clientes de fora, peça a permissão ads_read em Análise do app e coloque o app no modo "Ao vivo".' },
+        { text: 'Teste já: você e quem tiver função no app (Administrador, Desenvolvedor ou Testador, em Funções do app) conseguem conectar desde agora. Se as contas dos clientes estão no Business Manager da Renowa, isso já basta para trazer todas elas.' },
+        { text: 'Para liberar qualquer cliente: verifique a empresa (CNPJ) em Configurações do app › Básico › Verificação › "Iniciar verificação". Quem conclui é um administrador do portfólio empresarial.' },
+        { text: 'Depois, em Análise do app › Permissões e recursos, clique em "Solicitar acesso avançado" na permissão ads_read e envie a análise (descreva o uso: relatório de investimento x vendas, e grave um vídeo curto do botão Conectar até o relatório). Com o acesso avançado aprovado, qualquer pessoa que fizer login consegue conectar.' },
       ],
       vars: [], copy: [{ label: 'URI de redirecionamento', value: `${base}/api/oauth/meta` }],
-      after: 'Pronto: o botão "Conectar com o Facebook" aparece em Marketing › Conexões.',
-    },
-    google: {
-      key: 'google', title: 'Google Ads', summary: 'Um projeto no Google Cloud e o token de desenvolvedor da conta administradora (MCC), feitos uma vez.',
+      after: 'Pronto: o botão "Conectar com o Facebook" aparece em Marketing › Conexões de todas as empresas.',
+    } : clientGuide('meta', 'Meta Ads (Facebook e Instagram)', 'Facebook', metaReady),
+    google: opts.platformAdmin ? {
+      key: 'google', title: 'Google Ads · app da plataforma', summary: 'Um projeto no Google Cloud da Renowa, feito uma vez. Depois disso, todas as empresas só clicam em "Conectar com o Google".',
       ready: googleReady,
       steps: [
-        { text: 'No Google Cloud Console, crie um projeto e ative a "Google Ads API" em APIs e serviços › Biblioteca.', link: { href: 'https://console.cloud.google.com/apis/library/googleads.googleapis.com', label: 'Abrir Google Cloud' } },
-        { text: 'Em APIs e serviços › Tela de consentimento OAuth, escolha "Externo", preencha nome e e-mail de suporte, adicione o escopo da Google Ads API (.../auth/adwords) e publique o app.' },
+        { text: 'No Google Cloud Console, crie um projeto (com faturamento ativo, fora do período de teste gratuito) e ative a "Google Ads API".', link: { href: 'https://console.cloud.google.com/flows/enableapi?apiid=googleads.googleapis.com', label: 'Ativar a Google Ads API' } },
+        { text: 'Em APIs e serviços › Tela de consentimento OAuth, escolha "Externo", preencha nome e e-mail de suporte e adicione o escopo da Google Ads API (.../auth/adwords).' },
         { text: 'Em Credenciais › Criar credenciais › ID do cliente OAuth, escolha "Aplicativo da Web" e cole o endereço abaixo em "URIs de redirecionamento autorizados". Copie o ID do cliente e a chave secreta.' },
-        { text: 'No Google Ads da conta administradora (MCC), abra Administrador › Centro de API e copie o token de desenvolvedor (precisa de acesso Básico para contas reais).', link: { href: 'https://ads.google.com/aw/apicenter', label: 'Abrir Centro de API' } },
         activateStep('"Google Ads"'),
+        { text: 'Peça o nível de acesso para contas reais: na página da Google Ads API no Cloud Console, abra "Upgrade access level" e solicite Explorer ou Basic (o Basic pede a verificação da marca do projeto). Desde setembro de 2026 o acesso é por projeto do Cloud, não mais pelo token do Centro de API.', link: { href: 'https://console.cloud.google.com/google/ads-apis/overview', label: 'Abrir nível de acesso' } },
+        { text: 'Para clientes fora da sua equipe, envie a tela de consentimento OAuth para verificação do Google (o Cloud Console avisa quando o escopo exige). Até lá aparece um aviso de "app não verificado" no login.' },
       ],
       vars: [],
       copy: [{ label: 'URI de redirecionamento', value: `${base}/api/oauth/google` }],
-      after: 'Pronto: o botão "Conectar com o Google" aparece em Marketing › Conexões.',
-    },
+      after: 'Pronto: o botão "Conectar com o Google" aparece em Marketing › Conexões de todas as empresas.',
+    } : clientGuide('google', 'Google Ads', 'Google', googleReady),
     whatsapp: {
       key: 'whatsapp', title: 'WhatsApp (Cloud API oficial)', summary: 'Usa o mesmo app da Meta dos anúncios. Com ele, as mensagens chegam no Nutra, a equipe responde por aqui e as automações enviam mensagens.',
       ready: metaVars.every((x) => x.set) && hasEnv('WHATSAPP_ACCESS_TOKEN'),

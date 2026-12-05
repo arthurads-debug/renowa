@@ -32,7 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ provider
   const org = ctx.org.organizationId;
   if (!ctx.permissions.has('marketing.manage')) return back(origin, { erro: 'Você não tem permissão para conectar contas de anúncio.' });
   const cfg = await adsConfig((fn) => asCurrentUser((tx) => fn(tx)), org);
-  if (!cfg[provider]) return back(origin, { erro: `Ative primeiro o app ${provider === 'meta' ? 'da Meta' : 'do Google'} aqui em Conexões (uma vez só).` });
+  if (!cfg[provider]) return back(origin, { erro: `A conexão com ${provider === 'meta' ? 'a Meta' : 'o Google'} ainda está em liberação pela Renowa.` });
   const q = new URL(req.url).searchParams;
 
   // ---------- Ida ----------

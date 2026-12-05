@@ -1,7 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
-import { chooseAdAccounts, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, saveAdApp } from '@nutra/domain';
+import { amPlatformAdmin, chooseAdAccounts, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, saveAdApp } from '@nutra/domain';
 import { AdsApiError } from '@nutra/integrations';
 import { adAppInput, adChooseInput, adLoginInput, adSyncInput } from '@nutra/validation';
 import { checkAdApp, discoverAccounts, syncAccount, syncMany, type Runner } from '@/lib/ads';
@@ -75,29 +75,32 @@ export async function refreshLoginAction(_: ActionState, f: FormData): Promise<A
 }
 
 /**
- * "Ativar Facebook / Google": testa o ID e a chave secreta direto na plataforma e só então grava
- * (chave no Supabase Vault). A chave não volta para a tela.
+ * App da plataforma (estilo UTMify): só o administrador da plataforma ativa, uma vez, para todas as
+ * empresas. Testa o ID e a chave direto na plataforma e só então grava (chave no Supabase Vault).
  */
 export async function activateAppAction(_: ActionState, f: FormData): Promise<ActionState> {
   let msg: string;
   try {
-    const ctx = await requirePermission('integrations.manage');
-    if (ctx.org.isDemo) return { ok: false, message: 'A organização de demonstração não se conecta a contas reais.' };
+    if (!(await asCurrentUser((tx) => amPlatformAdmin(tx)))) return { ok: false, message: 'Só o administrador da plataforma ativa o app.' };
     const v = adAppInput.parse(fields(f));
     let name: string | null;
     try { name = await checkAdApp(v.provider, v.appId, v.secret); } catch (e) {
       if (e instanceof AdsApiError) { console.error('[ad app check]', v.provider, e.detail); return { ok: false, message: e.message }; }
       throw e;
     }
-    await asCurrentUser((tx) => saveAdApp(tx, ctx.org.organizationId, v, name));
+    await asCurrentUser((tx) => saveAdApp(tx, v, name));
     refresh();
     msg = v.provider === 'meta'
-      ? `App da Meta ativado${name ? ` (${name})` : ''}. Agora clique em "Conectar com o Facebook".`
-      : 'App do Google ativado. Agora clique em "Conectar com o Google".';
+      ? `App da Meta ativado${name ? ` (${name})` : ''} para todas as empresas. Agora o botão "Conectar com o Facebook" aparece para elas.`
+      : 'App do Google ativado para todas as empresas. Agora o botão "Conectar com o Google" aparece para elas.';
   } catch (e) { unstable_rethrow(e); return toState(e); }
   redirect(`/trafego/conexoes?ok=${encodeURIComponent(msg)}`);
 }
 
-export async function removeAppAction(_: ActionState, f: FormData) {
-  return act((tx, c) => removeAdApp(tx, c.org.organizationId, fields(f)), 'App removido. As contas e o histórico continuam; sem app, o botão de conectar some.', PATHS);
+export async function removeAppAction(_: ActionState, f: FormData): Promise<ActionState> {
+  try {
+    await asCurrentUser((tx) => removeAdApp(tx, fields(f)));
+    refresh();
+    return { ok: true, message: 'App removido. As contas e o histórico continuam; sem app, o botão de conectar some para todas as empresas.' };
+  } catch (e) { unstable_rethrow(e); return toState(e); }
 }

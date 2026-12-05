@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { adAppStatus, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider } from '@nutra/domain';
+import { adAppStatus, amPlatformAdmin, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider } from '@nutra/domain';
 import { formatBRL, formatDateTime } from '@nutra/shared';
 import { adsReady } from '@/lib/ads';
 import { publicOrigin } from '@/lib/env';
@@ -20,7 +20,7 @@ const NAME: Record<AdProvider, string> = { meta: 'Facebook e Instagram (Meta Ads
 const BUTTON: Record<AdProvider, string> = { meta: 'Conectar com o Facebook', google: 'Conectar com o Google' };
 const COLOR: Record<AdProvider, string> = { meta: 'bg-[#1877F2] hover:bg-[#166fe0] text-white', google: 'bg-white text-forest-900 ring-1 ring-forest-200 hover:bg-forest-50' };
 
-/** Formulário "Ativar": ID do app + chave secreta; o servidor testa na plataforma antes de gravar. */
+/** Formulário "Ativar" (só administrador da plataforma): ID do app + chave secreta; o servidor testa antes de gravar. */
 function AppForm({ provider, again }: { provider: AdProvider; again?: boolean }) {
   const meta = provider === 'meta';
   return (
@@ -85,16 +85,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   const sp = await searchParams;
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('marketing.manage');
-  const canAdmin = ctx.permissions.has('integrations.manage') && !ctx.org.isDemo;
-  const [logins, accounts, platform, campaigns, apps] = await asCurrentUser(async (tx) => Promise.all([
-    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org), adAppStatus(tx, org),
+  const [logins, accounts, platform, campaigns, apps, platformAdmin] = await asCurrentUser(async (tx) => Promise.all([
+    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org), adAppStatus(tx), amPlatformAdmin(tx),
   ]));
   const readyBy = adsReady(apps);
   const appOf = (p: AdProvider): AdAppStatus | undefined => apps.find((a) => a.provider === p);
   const choosing = canManage ? logins.find((l) => l.id === sp.escolher) : undefined;
   const soon = (d: Date | null) => d && d.getTime() - Date.now() < 10 * 864e5;
   const active = accounts.filter((a) => a.enabled && a.available);
-  const g = guides(publicOrigin(await headers()), { adApps: { meta: readyBy.meta !== null, google: readyBy.google !== null } });
+  const g = guides(publicOrigin(await headers()), { platformAdmin, adApps: { meta: readyBy.meta !== null, google: readyBy.google !== null } });
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Conexões"
@@ -115,27 +114,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
             <div key={p} id={p} className="card scroll-mt-24 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-forest-900">{NAME[p]}</h2>
-                {mine.length ? <Tone tone="ok">Conectado</Tone> : ready ? <Tone tone="muted">Não conectado</Tone> : <Tone tone="warn">Falta configurar o app</Tone>}
+                {mine.length ? <Tone tone="ok">Conectado</Tone> : ready ? <Tone tone="muted">Não conectado</Tone> : <Tone tone="warn">{platformAdmin ? 'Falta ativar o app' : 'Em liberação'}</Tone>}
               </div>
-              {!ready && !ctx.org.isDemo && (canAdmin ? (
+              {!ready && (platformAdmin ? (
                 <div className="space-y-2">
-                  <p className="text-sm text-forest-600">Primeiro, ative o app {p === 'meta' ? 'da Meta' : 'do Google'} (uma vez só): cole abaixo o ID e a chave secreta. O Nutra testa na hora. Não tem o app ainda? <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Veja como criar ↓</a></p>
+                  <p className="text-sm text-forest-600"><strong>Só você vê isto (administrador da plataforma).</strong> Ative o app {p === 'meta' ? 'da Meta' : 'do Google'} da Renowa uma vez: cole o ID e a chave secreta. O Nutra testa na hora, e o botão de conectar passa a aparecer para todas as empresas. Ainda não tem o app? <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Veja como criar ↓</a></p>
                   <AppForm provider={p} />
                 </div>
-              ) : <p className="text-xs text-forest-500">Falta ativar o app {p === 'meta' ? 'da Meta' : 'do Google'}. Peça a quem administra a organização (permissão "Conectar e desconectar integrações"). <a href={`#guia-${p}`} className="font-semibold text-brand-700 hover:underline">Ver o passo a passo ↓</a></p>)}
-              {app && (
+              ) : <p className="text-sm text-forest-500">A Renowa está liberando a conexão com o {p === 'meta' ? 'Facebook' : 'Google'}. Quando estiver pronta, o botão de conectar aparece aqui. Não precisa criar nada.</p>)}
+              {app && platformAdmin && (
                 <div className="text-xs text-forest-500">
-                  <p>App ativado: <strong className="text-forest-800">{app.appName ?? (p === 'meta' ? 'Meta' : 'Google')}</strong> · ID {app.appId.length > 24 ? `${app.appId.slice(0, 12)}…` : app.appId} · {formatDateTime(app.updatedAt)}</p>
-                  {canAdmin && (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer font-semibold text-forest-600 hover:text-forest-900">Trocar ou remover o app</summary>
-                      <div className="mt-2 space-y-2">
-                        <AppForm provider={p} again />
-                        <ActionForm action={removeAppAction} submit="Remover o app" submitClass="btn-secondary text-xs text-red-600"
-                          confirm="Remover o app? As contas e o histórico continuam, mas o botão de conectar some até ativar de novo."><input type="hidden" name="provider" value={p} /></ActionForm>
-                      </div>
-                    </details>
-                  )}
+                  <p>App da plataforma: <strong className="text-forest-800">{app.appName ?? (p === 'meta' ? 'Meta' : 'Google')}</strong> · ID {app.appId.length > 24 ? `${app.appId.slice(0, 12)}…` : app.appId} · {formatDateTime(app.updatedAt)} · vale para todas as empresas</p>
+                  <details className="mt-1">
+                    <summary className="cursor-pointer font-semibold text-forest-600 hover:text-forest-900">Trocar ou remover o app</summary>
+                    <div className="mt-2 space-y-2">
+                      <AppForm provider={p} again />
+                      <ActionForm action={removeAppAction} submit="Remover o app" submitClass="btn-secondary text-xs text-red-600"
+                        confirm="Remover o app da plataforma? As contas e o histórico continuam, mas o botão de conectar some para todas as empresas até ativar de novo."><input type="hidden" name="provider" value={p} /></ActionForm>
+                    </div>
+                  </details>
                 </div>
               )}
               {ctx.org.isDemo && <p className="text-xs text-forest-500">A organização de demonstração não se conecta a contas reais.</p>}
@@ -163,7 +160,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
         })}
       </section>
 
-      {(['meta', 'google'] as const).filter((p) => readyBy[p] === null).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
+      {platformAdmin && (['meta', 'google'] as const).filter((p) => readyBy[p] === null).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
 
       {active.length > 0 && (
         <section className="card space-y-3">

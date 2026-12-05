@@ -128,3 +128,12 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* Fluxo do painel Tempo real */
+@keyframes flowFloat { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(0, -3px); } }
+@keyframes flowPing { from { transform: scale(1); opacity: .9; } to { transform: scale(2.1); opacity: 0; } }
+@keyframes flowDelta { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-10px); } }
+.flow-float { animation: flowFloat 6s ease-in-out infinite; }
+.flow-ping { transform-box: fill-box; transform-origin: center; animation: flowPing 1.6s ease-out 3; opacity: 0; }
+.flow-delta { animation: flowDelta 6s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) { .flow-float, .flow-ping, .flow-delta { animation: none; } }

@@ -3,7 +3,7 @@ import type { Db, Tx } from '@nutra/database';
 import { MENU, ROLE_KEYS, ROLES, type RoleKey } from '@nutra/shared';
 import {
   addMember, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
-  listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot,
+  listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot, flowSnapshot,
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
   conversationSummary, conversationSettings, listConversations,
@@ -25,7 +25,7 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
   const period = () => ({ from: `${day().slice(0, 8)}01`, to: day() });
   const LOADERS: Record<string, (tx: Tx, perms: Set<string>) => Promise<unknown>> = {
     'visao-geral': (tx) => dashboardSummary(tx, org),
-    'tempo-real': (tx) => realtimeSnapshot(tx, org),
+    'tempo-real': async (tx) => { await realtimeSnapshot(tx, org); return flowSnapshot(tx, org); },
     notificacoes: async (tx) => { await listNotifications(tx, org); await unreadCount(tx, org); },
     crm: async (tx, p) => { await getBoard(tx, org); if (p.has('crm.manage')) await listActiveMembers(tx, org); },
     clientes: async (tx, p) => { await listCustomers(tx, org, { q: 'Teste' }); await getCustomer(tx, org, customerId); if (p.has('orders.read')) await listOrders(tx, org, { customerId }); },

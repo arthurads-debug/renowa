@@ -3,7 +3,7 @@ import type { Db } from '@nutra/database';
 import { ORDER_TRANSITIONS, applyBasisPoints, cents } from '@nutra/shared';
 import {
   addAddress, addCommissionVersion, addMember, commissionReport, createCommissionPlan, createCustomer, createDeal, createGoal, createOrder,
-  createOrganization, createTask, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress, grantAward, listActiveMembers, listCustomers,
+  createOrganization, createTask, dashboardSummary, flowSnapshot, getBoard, getCustomer, getOrder, goalProgress, grantAward, listActiveMembers, listCustomers,
   listNotifications, listOrders, listTasks, markNotificationsRead, moveDeal, realtimeSnapshot, receiveOrder, salesReport, saveCustomerPrivate,
   saveKit, saveProduct, setTaskStatus, teamPerformance, transitionOrder, unreadCount,
 } from '@nutra/domain';
@@ -178,6 +178,13 @@ d('Fases 2, 8 e 9 · comercial, equipe e painéis (Postgres real)', () => {
     const tvView = await asUser(db, tv.id, (tx) => realtimeSnapshot(tx, org));
     expect(tvView.ranking).toEqual([]);
     expect(JSON.stringify(tvView)).not.toContain('Maria');
+    // fluxo do funil: números de hoje e tela só para quem tem realtime.read (a conta de TV não vê)
+    const flow = await asUser(db, owner.id, (tx) => flowSnapshot(tx, org));
+    expect(flow.stages.confirmed.value).toBeGreaterThanOrEqual(1);
+    expect(flow.stages.confirmed.cents).toBeGreaterThan(0);
+    expect(flow.stages.customers.value).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(flow.stages)).toHaveLength(12);
+    await expect(asUser(db, tv.id, (tx) => flowSnapshot(tx, org))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(asUser(db, tv.id, (tx) => dashboardSummary(tx, org))).rejects.toMatchObject({ code: 'forbidden' });
     const t = today();
     const byProduct = await asUser(db, analyst.id, (tx) => salesReport(tx, org, { from: t, to: t, group: 'product' }));

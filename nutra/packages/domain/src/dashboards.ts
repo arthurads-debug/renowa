@@ -58,3 +58,22 @@ export async function salesReport(tx: Tx, org: string, raw: unknown): Promise<{ 
   const { rows } = await guard(tx.query('select * from public.sales_report($1,$2,$3,$4)', [org, p.from, p.to, p.group]));
   return { group: p.group, rows: rows.map((r) => ({ key: r.key, label: r.label, orders: n(r.orders), quantity: n(r.quantity), totalCents: n(r.total_cents), receivedCents: r.received_cents === null ? null : n(r.received_cents) })) };
 }
+
+/** Números de cada etapa do funil (agora / hoje / última hora), para o fluxo do painel Tempo real. */
+export type FlowStage = 'leads' | 'customers' | 'conversations' | 'tasks' | 'deals' | 'won' | 'drafts' | 'confirmed' | 'to_ship' | 'in_transit' | 'delivered' | 'received';
+export interface FlowSnapshot {
+  generatedAt: string;
+  stages: Record<FlowStage, { value: number; hour: number; cents: number; extra: number }>;
+}
+const FLOW_STAGES: FlowStage[] = ['leads', 'customers', 'conversations', 'tasks', 'deals', 'won', 'drafts', 'confirmed', 'to_ship', 'in_transit', 'delivered', 'received'];
+
+export async function flowSnapshot(tx: Tx, org: string): Promise<FlowSnapshot> {
+  const { rows } = await guard(tx.query('select public.flow_snapshot($1) as s', [org]));
+  const s = rows[0].s as Record<string, Record<string, unknown>> & { generated_at: string };
+  const stages = Object.fromEntries(FLOW_STAGES.map((k) => {
+    const x = s[k] ?? {};
+    // extra: não lidas (atendimentos) ou atrasadas (tarefas)
+    return [k, { value: n(x.now ?? x.today), hour: n(x.hour), cents: n(x.cents), extra: n(x.unread ?? x.late) }];
+  })) as FlowSnapshot['stages'];
+  return { generatedAt: s.generated_at, stages };
+}

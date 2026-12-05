@@ -23,10 +23,10 @@ export default async function Page() {
         {ctx.permissions.has('realtime.read') && <Link href="/tempo-real" className="btn-secondary">Tempo real →</Link>}
       </PageHeader>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Spotlight className="card"><p className="text-[13px] text-forest-400">Vendido hoje</p><p className="mt-2 text-3xl font-extrabold text-forest-900">{formatBRL(s.today.cents)}</p><p className="mt-1 text-xs text-forest-400">{s.today.orders} pedido(s)</p></Spotlight>
-        <Spotlight className="card"><p className="text-[13px] text-forest-400">Vendido no mês</p><p className="mt-2 text-3xl font-extrabold text-forest-900">{formatBRL(s.month.cents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.orders} pedidos · ticket {formatBRL(ticket)}</p></Spotlight>
-        <Spotlight className="card"><p className="text-[13px] text-forest-400">Recebido no mês</p><p className="mt-2 text-3xl font-extrabold text-leaf-600">{formatBRL(s.month.receivedCents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.delivered} entregues no mês</p></Spotlight>
-        <Spotlight className="card"><p className="text-[13px] text-forest-400">A receber</p><p className="mt-2 text-3xl font-extrabold text-amber-600">{formatBRL(s.toReceiveCents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.canceled} cancelados no mês</p></Spotlight>
+        <Spotlight className="card"><p className="text-[13px] text-forest-400">Vendido hoje</p><p className="mt-2 text-2xl font-bold text-forest-900">{formatBRL(s.today.cents)}</p><p className="mt-1 text-xs text-forest-400">{s.today.orders} pedido(s)</p></Spotlight>
+        <Spotlight className="card"><p className="text-[13px] text-forest-400">Vendido no mês</p><p className="mt-2 text-2xl font-bold text-forest-900">{formatBRL(s.month.cents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.orders} pedidos · ticket {formatBRL(ticket)}</p></Spotlight>
+        <Spotlight className="card"><p className="text-[13px] text-forest-400">Recebido no mês</p><p className="mt-2 text-2xl font-bold text-leaf-600">{formatBRL(s.month.receivedCents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.delivered} entregues no mês</p></Spotlight>
+        <Spotlight className="card"><p className="text-[13px] text-forest-400">A receber</p><p className="mt-2 text-2xl font-bold text-amber-600">{formatBRL(s.toReceiveCents)}</p><p className="mt-1 text-xs text-forest-400">{s.month.canceled} cancelados no mês</p></Spotlight>
       </div>
       <section className="card">
         <div className="mb-3 flex items-baseline justify-between"><h2 className="text-lg font-bold text-forest-900">Vendas confirmadas · últimos 30 dias</h2>

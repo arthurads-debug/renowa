@@ -21,9 +21,9 @@ export default async function Page() {
           <Spotlight key={k.label} className="card overflow-hidden">
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm text-forest-400">{k.label}</p>
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${k.danger ? 'bg-red-100 text-red-600' : k.warn ? 'bg-amber-100 text-amber-700' : 'bg-gradient-to-br from-lime-200 to-lime-400 text-forest-800 shadow-glow'}`}><Icon name={k.icon} /></span>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${k.danger ? 'bg-red-100 text-red-600' : k.warn ? 'bg-amber-100 text-amber-700' : 'bg-leaf-50 text-leaf-700'}`}><Icon name={k.icon} /></span>
             </div>
-            <p className={`mt-4 text-5xl font-extrabold ${k.danger ? 'text-red-600' : 'text-forest-900'}`} style={{ fontStretch: '115%' }}><CountUp value={k.value} /></p>
+            <p className={`mt-4 text-5xl font-extrabold ${k.danger ? 'text-red-600' : 'text-forest-900'}`}><CountUp value={k.value} /></p>
             <p className="mt-1 text-xs text-forest-400">{k.sub}</p>
           </Spotlight>
         ))}

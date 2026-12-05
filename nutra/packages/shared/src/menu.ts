@@ -21,6 +21,7 @@ export const MENU: MenuSection[] = [
     i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9, 'available'),
     i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9, 'available'),
     i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8, 'available'),
+    i('integracoes', 'Integrações', '/admin/integracoes', 'integrations.read', 1, 'available'),
   ] },
   { key: 'comercial', label: 'Comercial', items: [
     i('atendimentos', 'Atendimentos', '/atendimentos', 'conversations.read', 3, 'available'),
@@ -38,8 +39,7 @@ export const MENU: MenuSection[] = [
   ] },
   { key: 'marketing', label: 'Marketing', items: [
     i('trafego', 'Visão de tráfego', '/trafego', 'marketing.read', 6, 'available'),
-    i('meta-ads', 'Meta Ads', '/trafego/conexoes#meta', 'marketing.read', 6, 'available'),
-    i('google-ads', 'Google Ads', '/trafego/conexoes#google', 'marketing.read', 6, 'available'),
+    i('conexoes', 'Conexões de anúncios', '/trafego/conexoes', 'marketing.read', 6, 'available'),
     i('tracking', 'Tracking', '/tracking', 'tracking.read', 6, 'available'),
     i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9, 'available'),
   ] },
@@ -62,7 +62,6 @@ export const MENU: MenuSection[] = [
   ] },
   { key: 'administracao', label: 'Administração', items: [
     i('ia', 'IA', '/admin/ia', 'ai.manage', 10, 'available'),
-    i('integracoes', 'Integrações', '/admin/integracoes', 'integrations.read', 1, 'available'),
     i('permissoes', 'Permissões', '/admin/permissoes', 'permissions.read', 1, 'available'),
     i('configuracoes', 'Configurações', '/admin/configuracoes', 'settings.manage', 1, 'available'),
     i('auditoria', 'Auditoria', '/admin/auditoria', 'audit.read', 1, 'available'),

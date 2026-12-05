@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
       {!waOn && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <b>Mensagens no WhatsApp precisam do número conectado.</b> Tarefas e avisos já funcionam. Para enviar mensagens, siga o passo a passo em{' '}
-          <Link href="/admin/integracoes#guia-whatsapp" className="font-semibold underline">Administração › Integrações</Link>. Até lá, automações de mensagem ficam registradas como &quot;não enviada&quot;.
+          <Link href="/admin/integracoes/whatsapp" className="font-semibold underline">Integrações</Link>. Até lá, automações de mensagem ficam registradas como &quot;não enviada&quot;.
         </div>
       )}
 

@@ -34,13 +34,8 @@ export function NutraLogo({ onDark = false, size = 36, className = '' }: { onDar
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`} aria-label="Renowa Nutra" role="img">
       <svg viewBox="0 0 1058 177" height={h} width={h * (1058 / 177)} aria-hidden className="overflow-visible">
-        <defs>
-          <linearGradient id={onDark ? 'nl-d' : 'nl-l'} x1="0" y1="0" x2="1" y2="1">
-            {onDark ? <><stop offset="0" stopColor="#EEFBDD" /><stop offset="1" stopColor="#9EDC5E" /></>
-              : <><stop offset="0" stopColor="#5AAA64" /><stop offset="1" stopColor="#1E4034" /></>}
-          </linearGradient>
-        </defs>
-        <path fill={`url(#${onDark ? 'nl-d' : 'nl-l'})`} transform="scale(0.2445)" d={MARK_D} />
+        {/* Cor sólida: um degradê com id fixo quebra quando o logo aparece duas vezes (menu do celular + lateral oculta) */}
+        <path fill={onDark ? '#B8EC84' : '#377A41'} transform="scale(0.2445)" d={MARK_D} />
         <path fill={onDark ? '#FFFFFF' : '#0B1713'} fillRule="evenodd" d={WORDMARK_D} />
       </svg>
       <span

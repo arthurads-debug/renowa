@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       {!connected && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <b>WhatsApp ainda não conectado.</b> Para as mensagens entrarem aqui e a equipe responder pelo Nutra, siga o passo a passo em{' '}
-          <Link href="/admin/integracoes#guia-whatsapp" className="font-semibold underline">Administração › Integrações</Link> (cerca de 15 minutos, uma vez só).
+          <Link href="/admin/integracoes/whatsapp" className="font-semibold underline">Integrações</Link> (cerca de 15 minutos, uma vez só).
           Até lá, responda pelo próprio WhatsApp com o botão &quot;Abrir no WhatsApp&quot; de cada conversa.
           {ctx.org.isDemo && ' As conversas desta organização são fictícias.'}
         </div>

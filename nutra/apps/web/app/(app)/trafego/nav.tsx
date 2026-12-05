@@ -11,10 +11,10 @@ const ITEMS: { href: string; label: string; perm: Permission }[] = [
 
 export function MarketingNav({ current, permissions }: { current: string; permissions: Set<string> }) {
   return (
-    <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto rounded-xl bg-forest-50 p-1" aria-label="Marketing">
+    <nav className="tabs no-scrollbar" aria-label="Marketing">
       {ITEMS.filter((i) => permissions.has(i.perm)).map((i) => (
         <Link key={i.href} href={i.href} aria-current={current === i.href ? 'page' : undefined}
-          className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition ${current === i.href ? 'bg-white text-forest-900 shadow' : 'text-forest-400 hover:text-forest-700'}`}>{i.label}</Link>
+          className="tab">{i.label}</Link>
       ))}
     </nav>
   );

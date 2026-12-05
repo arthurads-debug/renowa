@@ -22,8 +22,8 @@ export function DemoButton({ action, className, label = 'Ver demonstração com 
 export function DemoBanner({ organizationId, canDelete, deleteAction }: { organizationId: string; canDelete: boolean; deleteAction: Action }) {
   const [state, run, pending] = useActionState(deleteAction, null);
   return (
-    <div role="note" className="sticky top-0 z-30 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-amber-300 px-4 py-2 text-center text-xs font-semibold text-amber-950 shadow">
-      <span>Dados de demonstração — clientes, pedidos e números desta organização são fictícios.</span>
+    <div role="note" className="sticky top-0 z-30 flex items-center justify-center gap-x-3 bg-amber-200 px-4 py-1.5 text-center text-xs font-semibold text-amber-950">
+      <span><span className="sm:hidden">Demonstração: dados fictícios</span><span className="hidden sm:inline">Dados de demonstração — clientes, pedidos e números desta organização são fictícios.</span></span>
       {canDelete && (
         <form action={run} onSubmit={(e) => { if (!window.confirm('Apagar a organização de demonstração e todos os dados fictícios? Organizações reais não são afetadas.')) e.preventDefault(); }}>
           <input type="hidden" name="organizationId" value={organizationId} />

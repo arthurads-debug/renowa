@@ -1,0 +1,78 @@
+import 'server-only';
+import { adAppStatus, amPlatformAdmin, listAdLogins, listIntegrations, whatsappConnection, type AdLogin } from '@nutra/domain';
+import { adsReady } from './ads';
+import { hasEnv } from './env';
+import { asCurrentUser, type AppContext } from './session';
+
+/**
+ * Central de integrações: a situação de cada conexão numa linguagem simples, calculada a partir
+ * do que de fato existe (login conectado, número escolhido, teste do servidor), nunca de suposição.
+ */
+export type HubKey = 'meta' | 'google' | 'whatsapp' | 'paylog' | 'ai' | 'invoices' | 'routine';
+export type HubState = 'connected' | 'ready' | 'pending' | 'error' | 'automatic';
+
+export interface HubItem {
+  key: HubKey;
+  name: string;
+  description: string;
+  state: HubState;
+  /** Frase curta do estado ("2 contas conectadas", "Pronto para conectar"…). */
+  detail: string;
+  href: string;
+  cta: string;
+}
+
+export const HUB_HREF: Record<HubKey, string> = {
+  meta: '/trafego/conexoes#meta', google: '/trafego/conexoes#google', whatsapp: '/admin/integracoes/whatsapp',
+  paylog: '/admin/integracoes/paylog', ai: '/admin/integracoes/ai', invoices: '/admin/integracoes/invoices', routine: '/admin/integracoes/routine',
+};
+
+export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[]; platformAdmin: boolean }> {
+  const org = ctx.org.organizationId;
+  const canAds = ctx.permissions.has('marketing.read');
+  const { rows, wa, apps, logins, platformAdmin } = await asCurrentUser(async (tx) => {
+    const rows = ctx.permissions.has('integrations.read') ? await listIntegrations(tx, org) : [];
+    const wa = await whatsappConnection(tx, org);
+    const apps = await adAppStatus(tx);
+    const logins: AdLogin[] = canAds ? await listAdLogins(tx, org) : [];
+    const platformAdmin = await amPlatformAdmin(tx);
+    return { rows, wa, apps, logins, platformAdmin };
+  });
+  const status = new Map(rows.map((r) => [r.provider, r]));
+  const ready = adsReady(apps);
+
+  const ads = (p: 'meta' | 'google', who: string): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
+    const mine = logins.filter((l) => l.provider === p);
+    if (mine.length) return { state: 'connected', detail: `${mine.length} login(s) conectado(s)`, cta: 'Ver contas' };
+    if (ready[p]) return { state: 'ready', detail: 'Pronto: é só entrar com o ' + who, cta: `Conectar com o ${who}` };
+    return platformAdmin ? { state: 'pending', detail: 'Falta ativar o app da plataforma', cta: 'Ativar' }
+      : { state: 'pending', detail: 'Em liberação pela Renowa', cta: 'Ver detalhes' };
+  };
+
+  const waState = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
+    if (wa.lastError) return { state: 'error', detail: wa.lastError, cta: 'Resolver' };
+    if (wa.phoneNumberId) return { state: 'connected', detail: `Número ${wa.display || wa.phoneNumberId}`, cta: 'Gerenciar' };
+    const tokenOk = hasEnv('WHATSAPP_ACCESS_TOKEN') && hasEnv('META_APP_ID') && hasEnv('META_APP_SECRET');
+    return tokenOk ? { state: 'ready', detail: 'Escolha o número da empresa', cta: 'Escolher número' } : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
+  };
+
+  const fromRow = (provider: 'paylog' | 'ai', configured: boolean): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
+    const r = status.get(provider);
+    if (r?.status === 'error') return { state: 'error', detail: r.last_error ?? 'Erro no último teste', cta: 'Resolver' };
+    if (r?.status === 'connected') return { state: 'connected', detail: 'Testado e funcionando', cta: 'Ver detalhes' };
+    return configured ? { state: 'ready', detail: provider === 'ai' ? 'Falta testar a conexão' : 'Aguardando o primeiro aviso da Paylog', cta: 'Ver detalhes' }
+      : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
+  };
+
+  const items: HubItem[] = [
+    { key: 'meta', name: 'Meta Ads', description: 'Investimento do Facebook e Instagram no relatório, junto com as vendas.', href: HUB_HREF.meta, ...ads('meta', 'Facebook') },
+    { key: 'google', name: 'Google Ads', description: 'Investimento das campanhas do Google, importado todo dia.', href: HUB_HREF.google, ...ads('google', 'Google') },
+    { key: 'whatsapp', name: 'WhatsApp', description: 'Conversas da empresa em Atendimentos e mensagens automáticas.', href: HUB_HREF.whatsapp, ...waState() },
+    { key: 'paylog', name: 'Paylog', description: 'Rastreio e situação dos envios atualizados sozinhos.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET')) },
+    { key: 'ai', name: 'IA (Claude)', description: 'Resumo dos atendimentos e sugestão de resposta.', href: HUB_HREF.ai, ...fromRow('ai', hasEnv('ANTHROPIC_API_KEY')) },
+    { key: 'invoices', name: 'Notas fiscais', description: 'Registro das notas emitidas, ligadas a cada pedido.', href: HUB_HREF.invoices, state: 'automatic', detail: 'Funcionando (registro manual)', cta: 'Ver detalhes' },
+    { key: 'routine', name: 'Rotinas automáticas', description: 'Automações a cada minuto e anúncios todo dia.', href: HUB_HREF.routine, state: 'automatic', detail: 'Funcionando, nada a fazer', cta: 'Ver detalhes' },
+  ];
+  // Quem não vê marketing não precisa dos cartões de anúncio
+  return { items: canAds ? items : items.filter((i) => i.key !== 'meta' && i.key !== 'google'), platformAdmin };
+}

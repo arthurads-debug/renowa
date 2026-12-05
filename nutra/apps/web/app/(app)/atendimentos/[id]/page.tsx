@@ -90,7 +90,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </ActionForm>
             ) : (
               <p className="rounded-xl bg-forest-50 px-3 py-2 text-xs text-forest-500">
-                {!waReady ? <>Para responder por aqui, conecte o WhatsApp da empresa (<Link href="/admin/integracoes#guia-whatsapp" className="font-semibold text-brand-700 hover:underline">passo a passo</Link>). Enquanto isso, use &quot;Abrir no WhatsApp&quot;.</>
+                {!waReady ? <>Para responder por aqui, conecte o WhatsApp da empresa (<Link href="/admin/integracoes/whatsapp" className="font-semibold text-brand-700 hover:underline">passo a passo</Link>). Enquanto isso, use &quot;Abrir no WhatsApp&quot;.</>
                   : !mine && c.assigneeId ? 'Este atendimento está com outra pessoa.' : 'Assuma o atendimento para responder.'}
               </p>
             )}

@@ -5,7 +5,7 @@ export function PageHeader({ eyebrow, title, description, children }: { eyebrow:
       <div className="min-w-0">
         <p className="page-eyebrow">{eyebrow}</p>
         <h1 className="page-title mt-1">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-sm text-forest-400">{description}</p>}
+        {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-forest-500">{description}</p>}
       </div>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </header>
@@ -14,8 +14,8 @@ export function PageHeader({ eyebrow, title, description, children }: { eyebrow:
 
 export function EmptyState({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
   return (
-    <div className="grid place-items-center rounded-2xl border border-dashed border-forest-200 bg-white/50 px-6 py-12 text-center">
-      <span className="grid h-12 w-12 animate-floaty place-items-center rounded-2xl bg-gradient-to-br from-lime-200 to-lime-400 text-forest-800 shadow-glow">
+    <div className="grid place-items-center rounded-2xl border border-dashed border-forest-200 bg-white px-6 py-12 text-center">
+      <span className="grid h-11 w-11 place-items-center rounded-xl bg-forest-50 text-forest-500">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </span>
       <p className="mt-4 font-semibold text-forest-900">{title}</p>
@@ -28,8 +28,8 @@ export function EmptyState({ title, text, children }: { title: string; text?: st
 export function Stat({ label, value, sub, tone = 'default' }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'default' | 'warn' | 'bad' }) {
   return (
     <div className="card">
-      <p className="text-[13px] text-forest-400">{label}</p>
-      <p className={`mt-2 text-3xl font-extrabold tracking-tight ${tone === 'bad' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-forest-900'}`} style={{ fontStretch: '112%' }}>{value}</p>
+      <p className="text-[13px] text-forest-500">{label}</p>
+      <p className={`mt-1.5 text-2xl font-bold tracking-tight ${tone === 'bad' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-forest-900'}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-forest-400">{sub}</p>}
     </div>
   );

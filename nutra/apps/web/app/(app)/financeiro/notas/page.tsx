@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
 
       <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
         <b>Como funciona hoje:</b> emita a nota no emissor que a empresa já usa (contador, ERP ou portal da SEFAZ) e registre aqui. Para o Nutra emitir sozinho a partir do pedido,
-        contrate um emissor com API (por exemplo Focus NFe, NFE.io ou eNotas) com o certificado digital A1 da empresa — veja <Link href="/admin/integracoes#guia-invoices" className="font-semibold underline">Administração › Integrações</Link>.
+        contrate um emissor com API (por exemplo Focus NFe, NFE.io ou eNotas) com o certificado digital A1 da empresa — veja <Link href="/admin/integracoes/invoices" className="font-semibold underline">Integrações</Link>.
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

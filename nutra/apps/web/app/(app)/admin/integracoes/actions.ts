@@ -5,7 +5,7 @@ import { act, fields, type ActionState } from '@/lib/actions';
 import { prepareNumber } from '@/lib/whatsapp';
 import { requirePermission } from '@/lib/session';
 
-const PATHS = ['/admin/integracoes', '/atendimentos'];
+const PATHS = ['/admin/integracoes', '/admin/integracoes/whatsapp', '/atendimentos'];
 
 export async function connectWhatsappAction(_: ActionState, f: FormData): Promise<ActionState> {
   await requirePermission('integrations.manage');

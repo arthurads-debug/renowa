@@ -24,7 +24,7 @@ function Sidebar({ ctx, menu, unread }: { ctx: AppContext; menu: MenuSection[]; 
         <div className="mt-5 rounded-xl bg-white/[.05] p-2.5">
           {ctx.memberships.length > 1 ? (
             <form action={switchOrg} className="flex gap-1.5">
-              <select name="organizationId" defaultValue={ctx.org.organizationId} aria-label="Organização"
+              <select key={ctx.org.organizationId} name="organizationId" defaultValue={ctx.org.organizationId} aria-label="Organização"
                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0F241D] px-2 py-1.5 text-[13px] font-medium text-white focus:border-lime-300/60 focus:outline-none">
                 {ctx.memberships.map((m) => <option key={m.organizationId} value={m.organizationId}>{m.organizationName}{m.isDemo ? ' (fictícia)' : ''}</option>)}
               </select>
@@ -79,6 +79,7 @@ function Sidebar({ ctx, menu, unread }: { ctx: AppContext; menu: MenuSection[]; 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await appContext();
   const menu = buildMenu(ctx.permissions);
+  const real = ctx.memberships.find((m) => !m.isDemo);
   const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   return (
     <div className="relative flex min-h-screen">
@@ -87,7 +88,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {ctx.org.isDemo && <DemoBanner organizationId={ctx.org.organizationId} canDelete={ctx.org.role === 'owner'} deleteAction={deleteDemoAction} />}
+        {ctx.org.isDemo && <DemoBanner organizationId={ctx.org.organizationId} canDelete={ctx.org.role === 'owner'} deleteAction={deleteDemoAction}
+          realOrg={real ? { id: real.organizationId, name: real.organizationName } : undefined} switchAction={switchOrg} />}
         {/* Barra superior (celular e tablet) */}
         <header className="sticky top-0 z-20 flex items-center justify-between border-b border-forest-100 bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
           <Link href="/"><NutraLogo size={28} /></Link>

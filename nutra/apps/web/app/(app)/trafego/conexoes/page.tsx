@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
 import { MarketingNav } from '../nav';
+import { switchOrg } from '../../actions';
 import { activateAppAction, chooseAccountsAction, linkPlatformAction, refreshLoginAction, removeAppAction, removeLoginAction, syncAllAction } from './actions';
 
 export const metadata = { title: 'Conexões de anúncios' };
@@ -82,6 +83,7 @@ function ChooseAccounts({ loginId, label, provider, accounts }: { loginId: strin
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string; escolher?: string }> }) {
   const ctx = await requirePermission('marketing.read');
+  const realOrg = ctx.memberships.find((m) => !m.isDemo);
   const sp = await searchParams;
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('marketing.manage');
@@ -135,7 +137,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
                   </details>
                 </div>
               )}
-              {ctx.org.isDemo && <p className="text-xs text-forest-500">A organização de demonstração não se conecta a contas reais.</p>}
+              {ctx.org.isDemo && (
+                <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  <p>Você está na <b>organização de demonstração</b>, que não se conecta a contas reais.{realOrg ? <> A conta da Meta se conecta na <b>{realOrg.organizationName}</b>.</> : ''}</p>
+                  {realOrg && (
+                    <form action={switchOrg} className="mt-2">
+                      <input type="hidden" name="organizationId" value={realOrg.organizationId} />
+                      <input type="hidden" name="next" value="/trafego/conexoes" />
+                      <button className="btn text-sm">Ir para {realOrg.organizationName}</button>
+                    </form>
+                  )}
+                </div>
+              )}
               <ul className="space-y-2">{mine.map((l) => (
                 <li key={l.id} className="rounded-lg bg-forest-50 p-3 text-sm">
                   <p className="font-semibold text-forest-900">{l.label}</p>

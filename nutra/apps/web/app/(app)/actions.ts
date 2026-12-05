@@ -1,6 +1,7 @@
 'use server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { getDb, withUser } from '@nutra/database';
 import { createDemoOrganization, deleteDemoOrganization } from '@nutra/domain';
 import { appContext, currentUser, ORG_COOKIE } from '@/lib/session';
@@ -11,7 +12,10 @@ export async function switchOrg(form: FormData) {
   const id = String(form.get('organizationId') ?? '');
   if (!ctx.memberships.some((m) => m.organizationId === id)) redirect('/sem-acesso');
   (await cookies()).set(ORG_COOKIE, id, { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/nutra' });
-  redirect('/');
+  revalidatePath('/', 'layout'); // a tela passa a mostrar a organização nova na hora
+  // volta para a tela pedida (só caminhos internos)
+  const next = String(form.get('next') ?? '');
+  redirect(/^\/(?!\/)[\w\-/]*$/.test(next) ? next : '/');
 }
 
 const orgCookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/nutra' };

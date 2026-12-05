@@ -7,9 +7,12 @@ export function AutoRefresh({ seconds = 15, dark = false }: { seconds?: number; 
   const router = useRouter();
   const [left, setLeft] = useState(seconds);
   useEffect(() => {
+    let left = seconds;
     const t = setInterval(() => {
       if (document.hidden) return;
-      setLeft((s) => { if (s <= 1) { router.refresh(); return seconds; } return s - 1; });
+      left = left <= 1 ? seconds : left - 1;
+      if (left === seconds) router.refresh(); // fora do setState: nada de atualizar o Router durante a renderização
+      setLeft(left);
     }, 1000);
     return () => clearInterval(t);
   }, [router, seconds]);

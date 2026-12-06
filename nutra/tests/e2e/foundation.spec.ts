@@ -31,3 +31,12 @@ test('fora do basePath não há app', async ({ request }) => {
   const r = await request.get('/admin/permissoes', { maxRedirects: 0 });
   expect(r.status()).toBe(404);
 });
+
+test('Privacidade e Exclusão de dados são públicas (exigidas pela Meta), sem login', async ({ page }) => {
+  for (const [path, title] of [['/nutra/privacidade', 'Política de Privacidade'], ['/nutra/exclusao-de-dados', 'Exclusão de dados']] as const) {
+    const r = await page.goto(path);
+    expect(r?.status()).toBe(200);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  }
+});

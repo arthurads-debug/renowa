@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
 const PUBLIC = ['/login', '/aguardando-credenciais', '/recuperar-senha', '/auth/callback'];
+const LEGAL = ['/privacidade', '/exclusao-de-dados'];
 
 // Em produção o Nutra é servido pelo rewrite de renowa-theta.vercel.app/nutra, mas req.url traz o host
 // interno do projeto (nutra-ashen.vercel.app). NUTRA_PUBLIC_URL (não secreta) fixa o domínio público;
@@ -16,6 +17,8 @@ export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   // Webhooks: assinatura do provedor. Cron: Authorization com CRON_SECRET (conferido na rota)
   if (path.startsWith('/api/webhooks/') || path.startsWith('/api/cron/')) return NextResponse.next();
+  // Páginas legais (exigidas pela Meta/Google): públicas, sem login e sem banco
+  if (LEGAL.includes(path)) return NextResponse.next();
   if (!url || !key || !process.env.DATABASE_URL) {
     if (path === '/aguardando-credenciais') return NextResponse.next();
     return redirectTo(req, '/aguardando-credenciais');

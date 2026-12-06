@@ -28,7 +28,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
 | WhatsApp Cloud API | Código pronto (receber, responder, escolher o número, automações) · **Aguardando `WHATSAPP_ACCESS_TOKEN`** (passo a passo em Administração › Integrações) · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
-| Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Aguardando o app da Meta/Google ser ativado** em Marketing › Conexões (ou variáveis na Vercel) · teste do app nunca executado contra a Meta/Google reais |
+| Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Meta: app RENOWA IMOB ativado em 06/12/2026 e testado de verdade** (login do administrador + 2 contas importadas) · Google: aguardando o app · contas de clientes sem função no app só depois da verificação do portfólio e do acesso avançado a `ads_read` |
 | Emissor de NF | Registro manual das notas pronto (`/financeiro/notas`) · emissão automática depende de contratar um emissor com API |
 | IA | Código pronto (Anthropic, `claude-opus-5-5`) · **Aguardando `ANTHROPIC_API_KEY`** e o "Testar conexão" em Administração › IA · nunca executado contra a API real |
 

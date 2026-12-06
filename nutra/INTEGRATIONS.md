@@ -8,7 +8,7 @@ Regra: nenhuma integração aparece como conectada sem teste real feito pelo ser
 | Redis (BullMQ) | 1 | Aguardando credenciais | `REDIS_URL` TCP/TLS |
 | WhatsApp Cloud API | 3 | Aguardando credenciais | App Secret, verify token, token de sistema, phone number id, WABA id |
 | Paylog | 5 | Aguardando credenciais | token Sanctum (painel › Ferramentas › API), segredo do webhook v2 |
-| Meta Ads | 6 | Código pronto · Aguardando o app (uma vez) | `META_APP_ID`, `META_APP_SECRET`; permissão `ads_read` |
+| Meta Ads | 6 | **Conectado** (06/12/2026: app RENOWA IMOB ativado; login real e importação de 2 contas OK) · clientes sem função no app dependem da verificação do portfólio + acesso avançado a `ads_read` | `META_APP_ID`, `META_APP_SECRET`; permissão `ads_read` |
 | Google Ads | 6 | Código pronto · Aguardando o app (uma vez) | `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`; projeto do Cloud com acesso Explorer |
 | Notas fiscais | 7 | Provedor não escolhido | — |
 | IA | 10 | Aguardando credenciais | chave do provedor |

@@ -120,7 +120,8 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     await db.pool.query('insert into private.platform_admins (user_id) values ($1)', [admin.id]);
     expect(await asUser(db, admin.id, (tx) => amPlatformAdmin(tx))).toBe(true);
     await expect(asUser(db, admin.id, (tx) => saveAdApp(tx, { ...meta, appId: 'abc' }, null))).rejects.toThrow(/só números/);
-    await asUser(db, admin.id, (tx) => saveAdApp(tx, meta, 'Renowa Nutra'));
+    // A tela passa o valor já validado (developerToken: null no app da Meta): precisa ser aceito
+    await asUser(db, admin.id, (tx) => saveAdApp(tx, { ...meta, developerToken: null }, 'Renowa Nutra'));
     // Qualquer usuário vê que está liberado (sem a chave)
     const st = await asUser(db, seller.id, (tx) => adAppStatus(tx));
     expect(st).toEqual([expect.objectContaining({ provider: 'meta', appId: '1234567890123', appName: 'Renowa Nutra' })]);

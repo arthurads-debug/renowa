@@ -152,6 +152,15 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Privacidade: quem vê o Tempo real sem acesso a atendimentos (ex.: analista) não vê nome de cliente | ✅ | `journey_live` |
 | Atribuição | primeiro toque: a conversa guarda o primeiro anúncio; pedido criado na conversa herda a origem | — |
 
+### Demonstração com anúncios, funis e jornada — ✅ migrations `20261208000300`/`20261208000400` aplicadas em produção (07/12/2026, autorizado; só na organização de demonstração)
+| Item | Estado | Evidência |
+|---|---|---|
+| Conta Meta fictícia (sem login; a sincronização ignora demonstrações), 3 campanhas ligadas, 6 criativos com 45 dias de investimento; investimento importado substitui o lançado à mão | ✅ | teste da demonstração (`ad_spend` meta_api, nada a sincronizar) |
+| 3 funis ligados com execuções dos últimos 30 dias (números por passo e por botão no editor) | ✅ | teste (`funnel_step_stats`) |
+| 17 contatos de hoje: no funil, esperando a atendente, em conversa e 6 vendas com compra enviada à Meta | ✅ | teste + conferido no Tempo real (3 no funil, 3 esperando, 16/17 com criativo) |
+| Pedidos antigos das campanhas Meta ligados à conversa do anúncio (primeiro toque) para lucro e ROAS por criativo | ✅ | conferido em Tráfego → Criativos (30 dias) |
+| Horários relativos à criação: o "ao vivo" vale 24 h; para renovar, apagar e criar a demonstração de novo | ⚠️ limitação conhecida | — |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

@@ -9,8 +9,11 @@ import { appContext, asCurrentUser, type AppContext } from '@/lib/session';
 import { signOut } from '../login/actions';
 import { createDemoAction, deleteDemoAction, switchOrg } from './actions';
 import { DemoBanner, DemoButton } from '@/components/demo';
+import { ClaudiaDock } from '@/components/claudia';
 
 export const dynamic = 'force-dynamic';
+// a Cláudia pode consultar o site algumas vezes antes de responder
+export const maxDuration = 60;
 
 /** Ícone próprio de alguns itens; os demais usam um ponto discreto. */
 const ITEM_ICON: Record<string, string> = { 'visao-geral': 'principal', 'tempo-real': 'pulse', notificacoes: 'spark', integracoes: 'plug' };
@@ -104,6 +107,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>
+      <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} />
     </div>
   );
 }

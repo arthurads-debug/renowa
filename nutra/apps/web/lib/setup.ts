@@ -89,7 +89,7 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       after: 'Pronto: as mensagens novas entram em Atendimentos e a resposta sai pelo número da empresa.',
     },
     ai: {
-      key: 'ai', title: 'IA (Claude, da Anthropic)', summary: 'Resume atendimentos e sugere respostas para a equipe. Cobrança por uso, direto na conta da Anthropic da empresa.',
+      key: 'ai', title: 'IA (Claude, da Anthropic)', summary: 'Liga a Cláudia (assistente que atualiza pedidos, pagamentos, devoluções e estoque a pedido da equipe), o resumo de atendimentos e a sugestão de respostas. Cobrança por uso, direto na conta da Anthropic da empresa; a Cláudia usa o modelo mais barato (Claude Haiku 5.5): cada pedido custa uma fração de centavo.',
       ready: hasEnv('ANTHROPIC_API_KEY'),
       steps: [
         { text: 'Crie a conta da empresa no Console da Anthropic e adicione créditos em Billing.', link: { href: 'https://console.anthropic.com/settings/billing', label: 'Abrir Console da Anthropic' } },
@@ -97,7 +97,7 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
         vercelStep(['ANTHROPIC_API_KEY']),
         { text: 'Em Administração › IA, clique em "Testar conexão". Só depois do teste os botões de IA aparecem nos atendimentos.' },
       ],
-      vars: [v('ANTHROPIC_API_KEY', 'Chave da API da Anthropic'), v('NUTRA_AI_MODEL', 'Modelo (opcional; padrão claude-opus-5-5)', true)],
+      vars: [v('ANTHROPIC_API_KEY', 'Chave da API da Anthropic'), v('NUTRA_AI_MODEL', 'Modelo do resumo e das sugestões (opcional; padrão claude-opus-5-5)', true), v('NUTRA_CLAUDIA_MODEL', 'Modelo da Cláudia (opcional; padrão claude-haiku-5-5, o mais barato)', true)],
       copy: [],
     },
     paylog: {

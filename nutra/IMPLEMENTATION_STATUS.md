@@ -203,7 +203,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Tracking mostra quantas etapas foram enviadas por tipo, aguardando e com falha | ✅ | `npm run check` (build) |
 | Se a Meta usa as etapas para otimizar ou só para relatório não está escrito na documentação | 🟡 | INTEGRATIONS.md |
 
-## Cláudia, assistente da equipe — ✅ código e testes · ⏸ migration `20261211000100_claudia` não aplicada · ⏳ depende da `ANTHROPIC_API_KEY` na Vercel
+## Cláudia, assistente da equipe — ✅ código, testes e migration `20261211000100_claudia` aplicada em produção (07/12/2026, autorizado) · ⏳ depende da `ANTHROPIC_API_KEY` na Vercel
 | Item | Estado | Evidência |
 |---|---|---|
 | Botão "Cláudia" fixo em todas as telas, para todas as pessoas da equipe; conversa por texto ou voz (ditado do navegador), guardada por pessoa e organização; "Nova conversa" | ✅ código · 🟡 não testado com a IA real | `claudia.test.ts` |

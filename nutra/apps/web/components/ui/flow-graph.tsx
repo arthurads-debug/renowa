@@ -4,46 +4,60 @@ import { useRouter } from 'next/navigation';
 
 export type FlowNodeKey = 'leads' | 'customers' | 'conversations' | 'tasks' | 'deals' | 'won' | 'drafts' | 'confirmed' | 'to_ship' | 'in_transit' | 'delivered' | 'received';
 export interface FlowNodeData { value: number; hour: number; cents: number; extra: number }
-type Group = 'entrada' | 'atendimento' | 'comercial' | 'pedido' | 'logistica' | 'financeiro';
 
-const GROUP: Record<Group, { color: string; label: string }> = {
-  entrada: { color: '#B8EC84', label: 'Entrada' },
-  atendimento: { color: '#67E8F9', label: 'Atendimento' },
-  comercial: { color: '#C4B5FD', label: 'Comercial' },
-  pedido: { color: '#FCD34D', label: 'Pedidos' },
-  logistica: { color: '#7DD3FC', label: 'Logística' },
-  financeiro: { color: '#6EE7B7', label: 'Financeiro' },
-};
-
-/** Posição no desenho deitado (computador); no celular o desenho é girado (x↔y). */
-const NODES: { key: FlowNodeKey; label: string; when: 'agora' | 'hoje'; group: Group; x: number; y: number }[] = [
-  { key: 'leads', label: 'Novos contatos', when: 'hoje', group: 'entrada', x: 80, y: 220 },
-  { key: 'conversations', label: 'Em atendimento', when: 'agora', group: 'atendimento', x: 215, y: 120 },
-  { key: 'customers', label: 'Clientes novos', when: 'hoje', group: 'entrada', x: 215, y: 330 },
-  { key: 'tasks', label: 'Tarefas para hoje', when: 'agora', group: 'atendimento', x: 350, y: 40 },
-  { key: 'deals', label: 'Em negociação', when: 'agora', group: 'comercial', x: 360, y: 225 },
-  { key: 'won', label: 'Negócios ganhos', when: 'hoje', group: 'comercial', x: 500, y: 110 },
-  { key: 'drafts', label: 'Pedidos em rascunho', when: 'agora', group: 'pedido', x: 500, y: 340 },
-  { key: 'confirmed', label: 'Pedidos confirmados', when: 'hoje', group: 'pedido', x: 640, y: 225 },
-  { key: 'to_ship', label: 'Aguardando envio', when: 'agora', group: 'logistica', x: 775, y: 110 },
-  { key: 'in_transit', label: 'A caminho', when: 'agora', group: 'logistica', x: 900, y: 300 },
-  { key: 'delivered', label: 'Entregues', when: 'hoje', group: 'logistica', x: 1025, y: 150 },
-  { key: 'received', label: 'Recebidos', when: 'hoje', group: 'financeiro', x: 1130, y: 330 },
+/**
+ * Desenho: uma espinha central da esquerda para a direita (contato → dinheiro recebido) com os desvios
+ * acima e abaixo. Coluna = posição no caminho (0..7; 2,5 = entre negociação e pedido); linha: -1 acima, 0 espinha, 1 abaixo.
+ * No celular o desenho gira: a espinha desce pelo meio e os desvios ficam dos lados.
+ */
+const NODES: { key: FlowNodeKey; label: string; when: 'agora' | 'hoje'; col: number; row: -1 | 0 | 1 }[] = [
+  { key: 'leads', label: 'Novos contatos', when: 'hoje', col: 0, row: 0 },
+  { key: 'conversations', label: 'Em atendimento', when: 'agora', col: 1, row: 0 },
+  { key: 'tasks', label: 'Tarefas', when: 'agora', col: 1, row: -1 },
+  { key: 'customers', label: 'Clientes novos', when: 'hoje', col: 1, row: 1 },
+  { key: 'deals', label: 'Em negociação', when: 'agora', col: 2, row: 0 },
+  { key: 'won', label: 'Ganhos', when: 'hoje', col: 2.5, row: -1 },
+  { key: 'drafts', label: 'Rascunhos', when: 'agora', col: 2.5, row: 1 },
+  { key: 'confirmed', label: 'Confirmados', when: 'hoje', col: 3, row: 0 },
+  { key: 'to_ship', label: 'Aguardando envio', when: 'agora', col: 4, row: 0 },
+  { key: 'in_transit', label: 'A caminho', when: 'agora', col: 5, row: 0 },
+  { key: 'delivered', label: 'Entregues', when: 'hoje', col: 6, row: 0 },
+  { key: 'received', label: 'Recebidos', when: 'hoje', col: 7, row: 0 },
 ];
 const EDGES: [FlowNodeKey, FlowNodeKey][] = [
   ['leads', 'conversations'], ['leads', 'customers'], ['conversations', 'tasks'], ['conversations', 'deals'], ['customers', 'deals'],
   ['deals', 'won'], ['deals', 'drafts'], ['won', 'confirmed'], ['drafts', 'confirmed'], ['confirmed', 'to_ship'],
   ['to_ship', 'in_transit'], ['in_transit', 'delivered'], ['delivered', 'received'],
 ];
-const W = 1210, H = 400;
+/** Fases do caminho, alinhadas às colunas (faixa de cima do desenho). */
+const PHASES: { label: string; from: number; to: number }[] = [
+  { label: 'Entrada', from: 0, to: 0 }, { label: 'Atendimento', from: 1, to: 1 }, { label: 'Comercial', from: 2, to: 2.5 },
+  { label: 'Pedidos', from: 3, to: 3 }, { label: 'Logística', from: 4, to: 6 }, { label: 'Financeiro', from: 7, to: 7 },
+];
+
+// Cor: rampa da marca, do verde-folha no início ao lima no dinheiro recebido
+const RAMP = ['#80C288', '#91CD89', '#9EDC5E', '#A9E26E', '#B2E679', '#B8EC84', '#C4F096', '#CFF5A8'];
+const ramp = (col: number) => RAMP[Math.floor(col)]!;
+const BG = '#0A1712';
+
+// Geometria (desenho deitado)
+const CW = 134, CH = 90;            // cartão
+const STEP = 154, PADX = 20;        // distância entre colunas
+const ROWY = { [-1]: 142, 0: 266, 1: 390 } as const;
+const W = PADX * 2 + STEP * 7 + CW, H = 466;
+// Desenho em pé (celular)
+const VSTEP = 128, VCOLX = { [-1]: 78, 0: 220, 1: 362 } as const, VW = 440, VTOP = 24;
+const VH = VTOP + VSTEP * 8 + CH + 30;
+/** Em pé há espaço: o desvio entre negociação e pedido ganha uma linha própria. */
+const vrow = (col: number) => (col === 2.5 ? 3 : col > 2.5 ? col + 1 : col);
 
 const brl = (c: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(c / 100);
 const fmt = (v: number) => new Intl.NumberFormat('pt-BR').format(v);
 
 /**
- * Fluxo do funil no estilo de grafo: cada etapa é uma célula (o tamanho segue a quantidade),
- * e partículas correm pelas ligações quando há movimento. Os números vêm do servidor a cada atualização;
- * quando um número muda, a célula pulsa e mostra a diferença.
+ * Fluxo do funil ao vivo: cada etapa é um cartão (a barra embaixo mostra o tamanho em relação à maior etapa),
+ * e pontos de luz correm pelas ligações quando houve movimento na última hora.
+ * Quando um número muda entre uma atualização e outra, o cartão pulsa e mostra a diferença.
  */
 export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeData>; hrefs: Partial<Record<FlowNodeKey, string>> }) {
   const router = useRouter();
@@ -57,7 +71,7 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setVertical((e?.contentRect.width ?? 1000) < 700));
+    const ro = new ResizeObserver(([e]) => setVertical((e?.contentRect.width ?? 1000) < 760));
     ro.observe(el);
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     setStill(mq.matches);
@@ -66,7 +80,6 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
     return () => { ro.disconnect(); mq.removeEventListener('change', onMq); };
   }, []);
 
-  // Pulso quando um número muda entre uma atualização e outra
   useEffect(() => {
     const cur = Object.fromEntries(NODES.map((nd) => [nd.key, data[nd.key].value]));
     if (prev.current) {
@@ -81,51 +94,112 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
   }, [data]);
 
   const max = Math.max(1, ...NODES.map((nd) => data[nd.key].value));
-  const pos = useMemo(() => Object.fromEntries(NODES.map((nd) => [nd.key, vertical ? { x: nd.y + 50, y: nd.x } : { x: nd.x, y: nd.y + 28 }])) as Record<FlowNodeKey, { x: number; y: number }>, [vertical]);
-  const radius = (v: number) => 15 + 17 * Math.sqrt(v / max);
+  const node = (k: FlowNodeKey) => NODES.find((n) => n.key === k)!;
+  // centro de cada cartão
+  const pos = useMemo(() => Object.fromEntries(NODES.map((nd) => [nd.key, vertical
+    ? { x: VCOLX[nd.row], y: VTOP + CH / 2 + vrow(nd.col) * VSTEP }
+    : { x: PADX + CW / 2 + nd.col * STEP, y: ROWY[nd.row] }])) as Record<FlowNodeKey, { x: number; y: number }>, [vertical]);
   const linked = (k: FlowNodeKey) => !hover || k === hover || EDGES.some(([a, b]) => (a === hover && b === k) || (b === hover && a === k));
 
+  /** Ligação: sai da borda do cartão e entra na borda do próximo, em curva suave. */
   const path = (a: FlowNodeKey, b: FlowNodeKey) => {
     const p = pos[a], q = pos[b];
-    if (vertical) { const m = (p.y + q.y) / 2; return `M${p.x},${p.y} C${p.x},${m} ${q.x},${m} ${q.x},${q.y}`; }
-    const m = (p.x + q.x) / 2;
-    return `M${p.x},${p.y} C${m},${p.y} ${m},${q.y} ${q.x},${q.y}`;
+    const sameLine = vertical ? Math.abs(p.y - q.y) < 1 : Math.abs(p.x - q.x) < 1;
+    // cartões encavalados (desvio entre duas colunas): liga pela borda de cima/baixo (ou dos lados, em pé)
+    if (!sameLine && (vertical ? Math.abs(q.y - p.y) < CH : Math.abs(q.x - p.x) < CW)) {
+      if (vertical) {
+        const dir = q.x > p.x ? 1 : -1, s = q.y > p.y ? CH / 4 : -CH / 4;
+        const x1 = p.x + dir * CW / 2, x2 = q.x - dir * CW / 2, y1 = p.y + s, y2 = q.y - s, m = (x1 + x2) / 2;
+        return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
+      }
+      const dir = q.y > p.y ? 1 : -1, s = q.x > p.x ? CW / 4 : -CW / 4;
+      const y1 = p.y + dir * CH / 2, y2 = q.y - dir * CH / 2, x1 = p.x + s, x2 = q.x - s, m = (y1 + y2) / 2;
+      return `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`;
+    }
+    if (vertical) {
+      if (sameLine) { const dir = q.x > p.x ? 1 : -1; const x1 = p.x + dir * CW / 2, x2 = q.x - dir * CW / 2; return `M${x1},${p.y} L${x2},${q.y}`; }
+      const y1 = p.y + CH / 2, y2 = q.y - CH / 2, m = (y1 + y2) / 2;
+      return `M${p.x},${y1} C${p.x},${m} ${q.x},${m} ${q.x},${y2}`;
+    }
+    if (sameLine) { const dir = q.y > p.y ? 1 : -1; const y1 = p.y + dir * CH / 2, y2 = q.y - dir * CH / 2; return `M${p.x},${y1} L${q.x},${y2}`; }
+    const x1 = p.x + CW / 2, x2 = q.x - CW / 2, m = (x1 + x2) / 2;
+    return `M${x1},${p.y} C${m},${p.y} ${m},${q.y} ${x2},${q.y}`;
   };
 
-  const vbW = vertical ? H + 100 : W, vbH = vertical ? W : H + 70;
+  const vbW = vertical ? VW : W, vbH = vertical ? VH : H;
+  const color = (k: FlowNodeKey) => ramp(node(k).col);
 
   return (
-    <div ref={box} className="flow-canvas relative overflow-hidden rounded-2xl border border-white/5 bg-[#0B1813] text-white">
+    <div ref={box} className="flow-canvas relative overflow-hidden rounded-2xl border border-lime-300/10 text-white"
+      style={{ background: `radial-gradient(120% 90% at 10% 0%, #17352B 0%, ${BG} 55%), ${BG}` }}>
+      <div className="relative flex items-center justify-between gap-3 px-5 pt-4">
+        <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-lime-200/80">
+          <span className="relative flex h-2 w-2">
+            {!still && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-300 opacity-60" />}
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-lime-300" />
+          </span>
+          Fluxo ao vivo
+        </p>
+        <p className="hidden text-[11px] text-white/40 sm:block">Barra = tamanho em relação à maior etapa · luz correndo = movimento na última hora</p>
+      </div>
       <svg viewBox={`0 0 ${vbW} ${vbH}`} className="block h-auto w-full" role="img" aria-label="Fluxo do funil: quantidade em cada etapa">
         <defs>
-          <pattern id="flow-dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="rgba(255,255,255,.06)" /></pattern>
-          <filter id="flow-glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="9" /></filter>
+          <pattern id="flow-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+            <path d="M28 0H0V28" fill="none" stroke="rgba(207,245,168,.045)" strokeWidth="1" />
+          </pattern>
+          <radialGradient id="flow-fade" cx="50%" cy="50%" r="65%">
+            <stop offset="0%" stopColor="#fff" stopOpacity="1" /><stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+          <mask id="flow-mask"><rect width={vbW} height={vbH} fill="url(#flow-fade)" /></mask>
+          <linearGradient id="flow-card" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#17352B" /><stop offset="100%" stopColor="#0E211B" />
+          </linearGradient>
+          <filter id="flow-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
           {EDGES.map(([a, b]) => <path key={`p-${a}-${b}`} id={`flow-e-${a}-${b}`} d={path(a, b)} />)}
         </defs>
-        <rect width={vbW} height={vbH} fill="url(#flow-dots)" />
+        <rect width={vbW} height={vbH} fill="url(#flow-grid)" mask="url(#flow-mask)" />
+
+        {/* Fases: faixa fina em cima (deitado) ou na lateral (em pé) */}
+        {!vertical && PHASES.map((ph) => {
+          const x1 = PADX + ph.from * STEP, x2 = PADX + ph.to * STEP + CW;
+          return (
+            <g key={ph.label}>
+              <line x1={x1} x2={x2} y1={56} y2={56} stroke="rgba(207,245,168,.22)" strokeWidth={1} />
+              <line x1={x1} x2={x1 + 22} y1={56} y2={56} stroke={ramp(ph.from)} strokeWidth={2} />
+              <text x={x1} y={43} fontSize={13} fontWeight={600} letterSpacing="1.8" fill="rgba(223,248,195,.55)">{ph.label.toUpperCase()}</text>
+            </g>
+          );
+        })}
+        {/* Espinha principal (linha de base atrás dos cartões) */}
+        {!vertical
+          ? <line x1={PADX + CW / 2} x2={PADX + CW / 2 + 7 * STEP} y1={ROWY[0]} y2={ROWY[0]} stroke="rgba(207,245,168,.035)" strokeWidth={CH + 22} strokeLinecap="round" />
+          : <line y1={VTOP + CH / 2} y2={VTOP + CH / 2 + 8 * VSTEP} x1={VCOLX[0]} x2={VCOLX[0]} stroke="rgba(207,245,168,.035)" strokeWidth={CW + 8} strokeLinecap="round" />}
 
         {/* Ligações */}
         {EDGES.map(([a, b]) => {
-          const on = linked(a) && linked(b) && (!hover || a === hover || b === hover);
+          const on = hover ? (a === hover || b === hover) : true;
           const active = data[a].value > 0 || data[b].hour > 0;
-          return <path key={`l-${a}-${b}`} d={path(a, b)} fill="none" stroke={active ? GROUP[NODES.find((n) => n.key === b)!.group].color : '#ffffff'}
-            strokeOpacity={hover ? (on ? 0.55 : 0.04) : active ? 0.22 : 0.08} strokeWidth={on && hover ? 2 : 1.3} className="transition-[stroke-opacity] duration-300" />;
+          return <path key={`l-${a}-${b}`} d={path(a, b)} fill="none" stroke={active ? color(b) : '#DFF8C3'}
+            strokeOpacity={hover ? (on ? 0.7 : 0.05) : active ? 0.38 : 0.1} strokeWidth={hover && on ? 2 : 1.4}
+            strokeDasharray={active ? undefined : '3 5'} className="transition-[stroke-opacity] duration-300" />;
         })}
 
-        {/* Células correndo pelas ligações: mais movimento na última hora = mais células */}
+        {/* Luz correndo pelas ligações: mais movimento na última hora = mais pontos */}
         {!still && EDGES.map(([a, b]) => {
-          const flow = data[b].hour > 0 ? Math.min(5, 1 + Math.ceil(Math.log2(1 + data[b].hour))) : data[a].value > 0 ? 1 : 0;
-          if (!flow) return null;
-          const dur = data[b].hour > 0 ? 2.6 : 5.5;
-          const color = GROUP[NODES.find((n) => n.key === b)!.group].color;
+          const n = data[b].hour > 0 ? Math.min(4, 1 + Math.ceil(Math.log2(1 + data[b].hour))) : data[a].value > 0 ? 1 : 0;
+          if (!n) return null;
+          const dur = data[b].hour > 0 ? 2.4 : 5;
           const dim = hover && a !== hover && b !== hover;
-          return Array.from({ length: flow }, (_, i) => (
-            <circle key={`c-${a}-${b}-${i}`} r={dim ? 2 : 3} fill={color} opacity={dim ? 0.15 : 0.9}>
-              <animateMotion dur={`${dur}s`} repeatCount="indefinite" begin={`${(i * dur) / flow}s`} calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1">
-                <mpath href={`#flow-e-${a}-${b}`} />
-              </animateMotion>
-              <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur={`${dur}s`} begin={`${(i * dur) / flow}s`} repeatCount="indefinite" />
-            </circle>
+          return Array.from({ length: n }, (_, i) => (
+            <g key={`c-${a}-${b}-${i}`} opacity={dim ? 0.1 : 1}>
+              <circle r={6} fill={color(b)} opacity={0.25} filter="url(#flow-glow)">
+                <animateMotion dur={`${dur}s`} repeatCount="indefinite" begin={`${(i * dur) / n}s`} calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1"><mpath href={`#flow-e-${a}-${b}`} /></animateMotion>
+              </circle>
+              <circle r={2.4} fill="#F7FDEE">
+                <animateMotion dur={`${dur}s`} repeatCount="indefinite" begin={`${(i * dur) / n}s`} calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.55 1"><mpath href={`#flow-e-${a}-${b}`} /></animateMotion>
+                <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.15;0.85;1" dur={`${dur}s`} begin={`${(i * dur) / n}s`} repeatCount="indefinite" />
+              </circle>
+            </g>
           ));
         })}
 
@@ -133,32 +207,39 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
         {NODES.map((nd, i) => {
           const d = data[nd.key];
           const p = pos[nd.key];
-          const r = radius(d.value);
-          const c = GROUP[nd.group].color;
+          const c = color(nd.key);
           const href = hrefs[nd.key];
           const ch = delta[nd.key];
           const empty = d.value === 0;
+          const spine = nd.row === 0;
           const sub = nd.key === 'conversations' && d.extra ? `${fmt(d.extra)} sem resposta`
             : nd.key === 'tasks' && d.extra ? `${fmt(d.extra)} atrasada${d.extra > 1 ? 's' : ''}`
             : d.cents ? brl(d.cents) : nd.when;
+          const share = d.value / max;
+          const x0 = -CW / 2, y0 = -CH / 2;
           return (
-            <g key={nd.key} transform={`translate(${p.x},${p.y})`} opacity={linked(nd.key) ? 1 : 0.25}
+            <g key={nd.key} transform={`translate(${p.x},${p.y})`} opacity={linked(nd.key) ? 1 : 0.28}
               className={`transition-opacity duration-300 ${href ? 'cursor-pointer' : ''}`}
               onMouseEnter={() => setHover(nd.key)} onMouseLeave={() => setHover(null)}
               onClick={href ? () => router.push(href) : undefined}
               role={href ? 'link' : undefined} tabIndex={href ? 0 : undefined} aria-label={`${nd.label}: ${d.value} (${nd.when})`}
               onKeyDown={href ? (e) => { if (e.key === 'Enter') router.push(href); } : undefined}
               onFocus={() => setHover(nd.key)} onBlur={() => setHover(null)}>
-              <g className={still ? '' : 'flow-float'} style={{ animationDelay: `${-i * 0.7}s` }}>
-                {!empty && <circle r={r + 6} fill={c} opacity={0.35} filter="url(#flow-glow)" />}
-                {ch && !still && <circle key={ch.n} r={r} fill="none" stroke={c} strokeWidth={2} className="flow-ping" />}
-                <circle r={r} fill={empty ? '#13241D' : c} fillOpacity={empty ? 1 : 0.16} stroke={c} strokeOpacity={empty ? 0.25 : 0.9} strokeWidth={1.5} />
-                <circle r={Math.max(3, r * 0.28)} fill={c} opacity={empty ? 0.25 : 0.95} />
-                <text y={-r - 10} textAnchor="middle" className="tabular-nums" fontSize={vertical ? 24 : 24} fontWeight={700} stroke="#0B1813" strokeWidth={5} paintOrder="stroke" fill={empty ? 'rgba(255,255,255,.45)' : '#fff'}>{fmt(d.value)}</text>
-                <text y={r + 21} textAnchor="middle" fontSize={vertical ? 16 : 16} fontWeight={600} stroke="#0B1813" strokeWidth={5} paintOrder="stroke" fill="rgba(255,255,255,.82)">{nd.label}</text>
-                <text y={r + 39} textAnchor="middle" fontSize={13.5} stroke="#0B1813" strokeWidth={4} paintOrder="stroke" fill="rgba(255,255,255,.42)">{sub}</text>
+              <g className={still ? '' : 'flow-float'} style={{ animationDelay: `${-i * 0.55}s` }}>
+                {!empty && <rect x={x0 + 8} y={y0 + 10} width={CW - 16} height={CH - 10} rx={16} fill={c} opacity={hover === nd.key ? 0.35 : 0.16} filter="url(#flow-glow)" />}
+                {ch && !still && <rect key={ch.n} x={x0} y={y0} width={CW} height={CH} rx={16} fill="none" stroke={c} strokeWidth={2} className="flow-ping" />}
+                <rect x={x0} y={y0} width={CW} height={CH} rx={16} fill="url(#flow-card)"
+                  stroke={c} strokeOpacity={empty ? 0.14 : hover === nd.key ? 0.95 : spine ? 0.55 : 0.35} strokeWidth={1.2} />
+                {/* marcador da etapa */}
+                <circle cx={x0 + 15} cy={y0 + 17} r={3.2} fill={c} opacity={empty ? 0.3 : 1} />
+                <text x={x0 + 25} y={y0 + 21} fontSize={12.5} fontWeight={600} fill="rgba(238,251,221,.78)">{nd.label}</text>
+                <text x={x0 + 13} y={y0 + 50} className="tabular-nums" fontSize={27} fontWeight={700} fill={empty ? 'rgba(255,255,255,.35)' : '#fff'}>{fmt(d.value)}</text>
+                <text x={x0 + 13} y={y0 + 68} fontSize={11.5} fill={d.cents ? c : 'rgba(255,255,255,.38)'} fontWeight={d.cents ? 600 : 400}>{sub}</text>
+                {/* barra de volume */}
+                <rect x={x0 + 13} y={y0 + CH - 11} width={CW - 26} height={3} rx={1.5} fill="rgba(255,255,255,.07)" />
+                {!empty && <rect x={x0 + 13} y={y0 + CH - 11} width={Math.max(4, (CW - 26) * share)} height={3} rx={1.5} fill={c} />}
                 {ch && (
-                  <text key={`d-${ch.n}`} x={r + 4} y={-r + 2} fontSize={16} fontWeight={700} fill={ch.d > 0 ? '#B8EC84' : '#FCA5A5'} className="flow-delta">
+                  <text key={`d-${ch.n}`} x={x0 + CW - 4} y={y0 - 6} textAnchor="end" fontSize={13} fontWeight={700} fill={ch.d > 0 ? '#CFF5A8' : '#FCA5A5'} className="flow-delta">
                     {ch.d > 0 ? `+${ch.d}` : ch.d}
                   </text>
                 )}
@@ -167,12 +248,6 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
           );
         })}
       </svg>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 border-t border-white/5 px-4 py-3 text-[11px] text-white/55">
-        {(Object.keys(GROUP) as Group[]).map((g) => (
-          <li key={g} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: GROUP[g].color }} />{GROUP[g].label}</li>
-        ))}
-        <li className="ml-auto hidden text-white/35 sm:block">Tamanho = quantidade · células correndo = movimento na última hora</li>
-      </ul>
     </div>
   );
 }

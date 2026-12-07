@@ -347,3 +347,4 @@ export const adAppInput = z.object({
   if (v.provider === 'google' && !/\.apps\.googleusercontent\.com$/.test(v.appId)) c.addIssue({ code: 'custom', path: ['appId'], message: 'o ID do cliente do Google termina em .apps.googleusercontent.com' });
 });
 export const adAppProviderInput = z.object({ provider: z.enum(['meta', 'google']) });
+export * from './funnel';

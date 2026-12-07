@@ -16,3 +16,4 @@ export * from './whatsapp';
 export * from './automations';
 export * from './invoices';
 export * from './ai';
+export * from './funnels';

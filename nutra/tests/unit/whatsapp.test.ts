@@ -66,3 +66,23 @@ describe('WhatsApp Cloud API · webhook', () => {
     expect(inbound[2]!.referral).toBeNull();
   });
 });
+
+describe('funis: mensagens interativas, mídia e resposta do botão', () => {
+  it('até 3 opções viram botões; 4 ou mais viram lista', () => {
+    const b = whatsapp.interactivePayload('Qual?', [{ id: 'q.a', title: 'Sim' }, { id: 'q.b', title: 'Não' }]);
+    expect(b).toEqual({ type: 'interactive', interactive: { type: 'button', body: { text: 'Qual?' }, action: { buttons: [
+      { type: 'reply', reply: { id: 'q.a', title: 'Sim' } }, { type: 'reply', reply: { id: 'q.b', title: 'Não' } }] } } });
+    const l = whatsapp.interactivePayload('Escolha', ['1', '2', '3', '4'].map((x) => ({ id: `q.${x}`, title: `Opção ${x}` })), 'Tratamentos');
+    expect(l).toMatchObject({ interactive: { type: 'list', action: { button: 'Tratamentos', sections: [{ title: 'Opções', rows: [{ id: 'q.1', title: 'Opção 1' }, {}, {}, {}] }] } } });
+  });
+  it('áudio de voz sem legenda; documento com nome', () => {
+    expect(whatsapp.mediaPayload('audio', 'M1', { voice: true, caption: 'x' })).toEqual({ type: 'audio', audio: { id: 'M1', voice: true } });
+    expect(whatsapp.mediaPayload('document', 'M2', { caption: 'Tabela', fileName: 'tabela.pdf' })).toEqual({ type: 'document', document: { id: 'M2', caption: 'Tabela', filename: 'tabela.pdf' } });
+  });
+  it('webhook traz o id do botão tocado', () => {
+    const { inbound } = whatsapp.parseWebhook({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
+      metadata: { phone_number_id: '111' }, messages: [{ from: '5591999990000', id: 'wamid.X', timestamp: '1700000000', type: 'interactive',
+        interactive: { type: 'button_reply', button_reply: { id: 'b.o1', title: 'Emagrecer' } } }] } }] }] });
+    expect(inbound[0]).toMatchObject({ body: 'Emagrecer', replyId: 'b.o1', kind: 'interactive' });
+  });
+});

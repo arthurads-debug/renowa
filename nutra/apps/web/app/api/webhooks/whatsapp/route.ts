@@ -1,12 +1,13 @@
 import { after } from 'next/server';
 import { getDb, withService } from '@nutra/database';
-import { attributeInbound, ingestInbound, ingestStatus, orgForPhoneNumber } from '@nutra/domain';
+import { attributeInbound, ingestInbound, ingestStatus, orgForPhoneNumber, recordReplyId } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { whatsappWebhookEnv } from '@/lib/env';
 import { drainEvents } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 
@@ -40,7 +41,10 @@ export async function POST(req: Request) {
         const org = await orgOf(m.phoneNumberId);
         if (!org) continue;
         // Mensagem nova → atribuição (anúncio Click-to-WhatsApp ou código #XXXXX no texto). Reentrega não reatribui.
-        if ((await ingestInbound(tx, org, m)) !== null) await attributeInbound(tx, org, m.waId, m.body, m.referral);
+        if ((await ingestInbound(tx, org, m)) !== null) {
+          if (m.replyId) await recordReplyId(tx, org, m.externalId, m.replyId);   // botão tocado numa pergunta do funil
+          await attributeInbound(tx, org, m.waId, m.body, m.referral);
+        }
       }
       for (const s of statuses) { const org = await orgOf(s.phoneNumberId); if (org) await ingestStatus(tx, org, s); }
     });

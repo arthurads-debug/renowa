@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  DomainError, aiStatus, conversationOrders, conversationSettings, getConversation, listCampaigns, listCustomers, markConversationRead, whatsappConnection,
+  DomainError, aiStatus, conversationFunnelRun, conversationOrders, conversationSettings, enabledFunnels, getConversation, listCampaigns, listCustomers, markConversationRead,
+  whatsappConnection,
 } from '@nutra/domain';
 import { ATTRIBUTION, CONVERSATION_STATUS, MESSAGE_KIND, MESSAGE_STATUS, formatBRL, formatDateTime, formatWa } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
@@ -13,6 +14,7 @@ import { aiSuggestAction, aiSummaryAction, assignAction, claimAction, createCust
 import { waConfig } from '@/lib/whatsapp';
 import { aiReady } from '@/lib/ai';
 import { setConversationCampaignAction } from '../../trafego/actions';
+import { startFunnelAction, stopFunnelAction } from '../../automacoes/actions';
 
 export const metadata = { title: 'Atendimento' };
 
@@ -27,15 +29,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     let conv;
     try { conv = await getConversation(tx, org, id); } catch (e) { if (e instanceof DomainError && e.code === 'not_found') return null; throw e; }
     if (conv.conversation.assigneeId === ctx.user.id && conv.conversation.unread > 0) await markConversationRead(tx, org, id);
-    const [orders, settings, customers, campaigns, wa, ai] = await Promise.all([
+    const [orders, settings, customers, campaigns, wa, ai, funnelRun, funnels] = await Promise.all([
       p.has('orders.read') ? conversationOrders(tx, org, id, conv.conversation.customerId) : Promise.resolve([]),
       p.has('conversations.assign') ? conversationSettings(tx, org) : Promise.resolve(null),
       !conv.conversation.customerId && p.has('customers.read') ? listCustomers(tx, org, { q: conv.conversation.waId.slice(-8), limit: 5 }) : Promise.resolve(null),
       listCampaigns(tx, org),
       whatsappConnection(tx, org),
       aiStatus(tx, org),
+      conversationFunnelRun(tx, org, id),
+      p.has('conversations.reply') ? enabledFunnels(tx, org) : Promise.resolve([]),
     ]);
-    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns, wa, ai };
+    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns, wa, ai, funnelRun, funnels };
   });
   if (!data) notFound();
   const c = data.conversation;
@@ -69,7 +73,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             ) : (
               <li key={m.id} className={`flex ${m.direction === 'out' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${m.direction === 'out' ? 'rounded-br-md bg-lime-200 text-forest-900' : 'rounded-bl-md bg-white text-forest-800'}`}>
-                  {m.kind !== 'text' && <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-400">{MESSAGE_KIND[m.kind] ?? m.kind}</p>}
+                  {m.kind !== 'text' && <p className="text-[11px] font-semibold uppercase tracking-wide text-forest-400">{m.direction === 'out' && m.kind === 'interactive' ? 'Pergunta com botões' : MESSAGE_KIND[m.kind] ?? m.kind}</p>}
                   {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
                   <p className="mt-1 text-right text-[10px] text-forest-400">
                     {formatDateTime(m.at)}{m.direction === 'out' && m.authorName && <> · {m.authorName}</>}
@@ -142,6 +146,36 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </div>
             )}
           </section>
+
+          {(data.funnelRun || (canAct && data.funnels.length > 0)) && (() => {
+            const fr = data.funnelRun;
+            const active = fr && ['running', 'waiting_reply', 'waiting_time'].includes(fr.status);
+            const label: Record<string, string> = { running: 'enviando mensagens', waiting_reply: 'esperando a resposta do cliente', waiting_time: 'numa espera',
+              handed_off: 'passou para a atendente', done: 'concluiu', stopped: 'parado', failed: 'falhou' };
+            return (
+              <section className="card space-y-3">
+                <h2 className="font-semibold text-forest-900">Funil automático</h2>
+                {fr && (
+                  <p className="text-sm text-forest-600">
+                    <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${active ? 'animate-pulse bg-leaf-500' : 'bg-forest-200'}`} />
+                    <b className="text-forest-900">{fr.funnelName}</b>: {label[fr.status] ?? fr.status}
+                    {fr.detail && !active && <span className="block text-xs text-forest-400">{fr.detail}</span>}
+                  </p>
+                )}
+                {active && canAct && (
+                  <ActionForm action={stopFunnelAction} submit="Parar funil e assumir" submitClass="btn-secondary"><input type="hidden" name="conversationId" value={c.id} /></ActionForm>
+                )}
+                {active && <p className="text-xs text-forest-400">Ao responder o cliente por aqui, o funil para sozinho.</p>}
+                {!active && canAct && data.funnels.length > 0 && (
+                  <ActionForm action={startFunnelAction} submit="Colocar no funil" submitClass="btn-secondary" inline className="flex gap-1.5">
+                    <input type="hidden" name="conversationId" value={c.id} />
+                    <select name="funnelId" className="input min-w-0 flex-1" aria-label="Funil" defaultValue="">
+                      <option value="" disabled>Escolha o funil</option>{data.funnels.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+                  </ActionForm>
+                )}
+              </section>
+            );
+          })()}
 
           <section className="card space-y-2">
             <h2 className="font-semibold text-forest-900">Origem</h2>

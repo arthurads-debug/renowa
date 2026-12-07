@@ -23,7 +23,7 @@ export function verifySignature(rawBody: string | Buffer, header: string | null,
 
 /** Anúncio Click-to-WhatsApp (messages[].referral): source_id é o ID do anúncio; ctwa_clid falta em posicionamentos de Status. */
 export interface WaReferral { sourceId: string | null; sourceType: string | null; sourceUrl: string | null; headline: string | null; ctwaClid: string | null }
-export interface WaInbound { phoneNumberId: string; waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null; referral: WaReferral | null }
+export interface WaInbound { phoneNumberId: string; waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null; referral: WaReferral | null; replyId?: string | null }
 export interface WaStatus { phoneNumberId: string; externalId: string; status: string; error: string | null }
 
 type Obj = Record<string, unknown>;
@@ -43,6 +43,13 @@ function bodyOf(m: Obj, type: string): string | null {
     case 'interactive': return str(obj(t.button_reply).title) ?? str(obj(t.list_reply).title);
     default: return null;
   }
+}
+
+/** id do botão/linha tocado (mensagens interativas que o próprio Nutra mandou). */
+function replyIdOf(m: Obj, type: string): string | null {
+  if (type !== 'interactive') return null;
+  const t = obj(m.interactive);
+  return (str(obj(t.button_reply).id) ?? str(obj(t.list_reply).id))?.slice(0, 256) ?? null;
 }
 
 function referralOf(r: unknown): WaReferral | null {
@@ -74,7 +81,7 @@ export function parseWebhook(payload: unknown): { inbound: WaInbound[]; statuses
         if (!from || !/^[0-9]{8,20}$/.test(from) || !id) continue;   // sem telefone (só BSUID) ainda não é suportado
         const ts = Number(str(mo.timestamp));
         inbound.push({ phoneNumberId, waId: from, name: names.get(from) ?? null, externalId: id, kind: type, body: bodyOf(mo, type)?.slice(0, 4096) ?? null,
-          at: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : null, referral: referralOf(mo.referral) });
+          at: Number.isFinite(ts) && ts > 0 ? new Date(ts * 1000) : null, referral: referralOf(mo.referral), replyId: replyIdOf(mo, type) });
       }
       for (const s of arr(v.statuses)) {
         const so = obj(s); const id = str(so.id); const status = str(so.status);
@@ -184,4 +191,77 @@ export async function waListTemplates(cfg: WaConfig, wabaId: string, f?: typeof 
     const params = new Set(body.match(/\{\{\s*\d+\s*\}\}/g) ?? []).size;
     return { name: String(t.name), language: String(t.language), status: String(t.status ?? ''), body, params };
   });
+}
+
+// =====================================================================
+// Funis (documentação oficial lida em 2026-12-07, ver INTEGRATIONS.md)
+// - Botões: type:'interactive', interactive:{type:'button', body:{text≤1024}, action:{buttons:[{type:'reply', reply:{id≤256, title≤20}}] (≤3)}}
+// - Lista: interactive:{type:'list', body:{text≤4096}, action:{button≤20, sections:[{title≤24, rows:[{id≤200, title≤24}]}]}} (≤10 linhas)
+// - Mídia: type:'image'|'video'|'document'|'audio', {id, caption≤1024 (não em áudio), filename (documento), voice:true (áudio .ogg OPUS)}
+// - Upload: POST /{phone-number-id}/media multipart (messaging_product=whatsapp, type, file) → {id} (vale 30 dias)
+// - Digitando: POST /{phone-number-id}/messages {messaging_product, status:'read', message_id:<recebida>, typing_indicator:{type:'text'}}
+//   some ao responder ou em 25 s; também marca a mensagem como lida
+// - Webhook: messages[].interactive.button_reply.id / list_reply.id
+// =====================================================================
+export interface WaChoice { id: string; title: string }
+
+const sentId = (r: Record<string, unknown>) => {
+  const id = str(obj(arr(r.messages)[0]).id);
+  if (!id) throw new WaApiError('O WhatsApp não confirmou o envio.', 200, 0, JSON.stringify(r).slice(0, 300));
+  return id;
+};
+const send = (cfg: WaConfig, phoneId: string, to: string, payload: Record<string, unknown>, f?: typeof fetch) =>
+  waFetch(cfg, `${phoneId}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, ...payload }) }, f).then(sentId);
+
+/** Pergunta com até 3 botões, ou lista (até 10 opções) quando há mais. */
+export function interactivePayload(body: string, choices: WaChoice[], listButton = 'Ver opções'): Record<string, unknown> {
+  if (choices.length <= 3) {
+    return { type: 'interactive', interactive: { type: 'button', body: { text: body.slice(0, 1024) },
+      action: { buttons: choices.map((c) => ({ type: 'reply', reply: { id: c.id.slice(0, 256), title: c.title.slice(0, 20) } })) } } };
+  }
+  return { type: 'interactive', interactive: { type: 'list', body: { text: body.slice(0, 4096) },
+    action: { button: (listButton || 'Ver opções').slice(0, 20), sections: [{ title: 'Opções', rows: choices.slice(0, 10).map((c) => ({ id: c.id.slice(0, 200), title: c.title.slice(0, 24) })) }] } } };
+}
+
+export const waSendInteractive = (cfg: WaConfig, phoneId: string, to: string, body: string, choices: WaChoice[], listButton?: string, f?: typeof fetch) =>
+  send(cfg, phoneId, to, interactivePayload(body, choices, listButton), f);
+
+export function mediaPayload(kind: 'image' | 'audio' | 'video' | 'document', mediaId: string, o: { caption?: string; fileName?: string; voice?: boolean } = {}): Record<string, unknown> {
+  const m: Record<string, unknown> = { id: mediaId };
+  if (kind === 'audio') { if (o.voice) m.voice = true; }
+  else if (o.caption) m.caption = o.caption.slice(0, 1024);
+  if (kind === 'document' && o.fileName) m.filename = o.fileName.slice(0, 200);
+  return { type: kind, [kind]: m };
+}
+
+export const waSendMedia = (cfg: WaConfig, phoneId: string, to: string, kind: 'image' | 'audio' | 'video' | 'document', mediaId: string,
+  o: { caption?: string; fileName?: string; voice?: boolean } = {}, f?: typeof fetch) => send(cfg, phoneId, to, mediaPayload(kind, mediaId, o), f);
+
+/** Sobe o arquivo para o WhatsApp e devolve o id da mídia. */
+export async function waUploadMedia(cfg: WaConfig, phoneId: string, data: Uint8Array, mime: string, fileName: string, f: typeof fetch = fetch): Promise<string> {
+  const form = new FormData();
+  form.append('messaging_product', 'whatsapp');
+  form.append('type', mime);
+  form.append('file', new Blob([new Uint8Array(data)], { type: mime }), fileName);
+  let res: Response;
+  try {
+    res = await f(`${G(cfg.version)}/${phoneId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${cfg.token}` }, body: form, signal: AbortSignal.timeout(60_000) });
+  } catch (e) {
+    throw new WaApiError('Não foi possível enviar o arquivo ao WhatsApp agora.', 0, 0, String((e as Error).message));
+  }
+  const t = await res.text();
+  let body: Record<string, unknown>;
+  try { body = JSON.parse(t) as Record<string, unknown>; } catch { body = { raw: t.slice(0, 300) }; }
+  const id = str(body.id);
+  if (!res.ok || !id) {
+    const e = obj(body.error); const code = Number(e.code ?? 0);
+    throw new WaApiError(code === 190 ? 'O token do WhatsApp expirou ou foi revogado.' : 'O WhatsApp recusou o arquivo (formato ou tamanho).', res.status, code,
+      `code ${code}: ${String(e.message ?? body.raw ?? '').slice(0, 300)}`);
+  }
+  return id;
+}
+
+/** Mostra "digitando…" ao cliente (e marca a última mensagem dele como lida). */
+export async function waTyping(cfg: WaConfig, phoneId: string, inboundMessageId: string, f?: typeof fetch): Promise<void> {
+  await waFetch(cfg, `${phoneId}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: inboundMessageId, typing_indicator: { type: 'text' } }) }, f);
 }

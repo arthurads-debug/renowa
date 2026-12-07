@@ -89,3 +89,4 @@ export function automationConsumer(deps: EngineDeps): InlineConsumer {
     },
   };
 }
+export * from './funnel';

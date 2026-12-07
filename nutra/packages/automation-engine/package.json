@@ -13,6 +13,7 @@
     "@nutra/domain": "*",
     "@nutra/events": "*",
     "@nutra/integrations": "*",
-    "@nutra/shared": "*"
+    "@nutra/shared": "*",
+    "@nutra/validation": "*"
   }
 }

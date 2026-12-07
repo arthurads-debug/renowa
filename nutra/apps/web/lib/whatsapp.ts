@@ -1,8 +1,8 @@
 import 'server-only';
 import { getDb, withService } from '@nutra/database';
-import { integrationFailed, sendBegin, sendFinish } from '@nutra/domain';
+import { integrationFailed, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
-import { automationConsumer } from '@nutra/automation-engine';
+import { automationConsumer, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
 import { whatsappEnv } from './env';
 import type { Runner } from './ads';
@@ -27,6 +27,8 @@ export async function sendReply(run: Runner, org: string, conversationId: string
   try {
     const id = await whatsapp.waSendText(cfg, ticket.phoneNumberId, ticket.waId, body.trim());
     await run((tx) => sendFinish(tx, org, ticket.messageId, id, null));
+    // a atendente assumiu a conversa: o robô para de mandar mensagens
+    await run((tx) => stopConversationFunnel(tx, org, conversationId, 'A atendente respondeu e assumiu a conversa')).catch(() => undefined);
     return { ok: true, message: 'Enviada.' };
   } catch (e) {
     console.error('[whatsapp send]', detail(e));
@@ -77,8 +79,8 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number } }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer];
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number } }> {
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, funnelConsumer()];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);
@@ -87,7 +89,9 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   }
   // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
   const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
-  return { published, failed, purchases };
+  // funis: mensagens do robô (fora das transações; esperas longas voltam no próximo minuto)
+  const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfig() }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
+  return { published, failed, purchases, funnels };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

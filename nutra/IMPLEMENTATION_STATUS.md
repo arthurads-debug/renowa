@@ -130,6 +130,18 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Central de Integrações e visual novo (05/12/2026): Integrações no topo do menu e atalho na barra do celular; cartões com a situação real de cada conexão (Meta, Google, WhatsApp, Paylog, IA, notas, rotinas) e página própria com o passo a passo; Início com atalhos e resumo das integrações (sai o roteiro de fases); visual limpo (sem desfoque/brilho/fundo animado), menu do celular em painel lateral | ✅ conferido no navegador (computador e celular) · 🟡 telas com filtros longos no celular continuam empilhadas | `pages-smoke.test.ts` |
 | Guia da Meta: o painel `developers.facebook.com/apps` mostra "Página não encontrada" para quem não está logado/registrado como desenvolvedor; o guia agora começa pelo registro (`/async/registration`) e cria o app em `/apps/creation/` (documentação oficial conferida em 03/12/2026) | ✅ | conferido no navegador |
 
+## Funis de automação no WhatsApp — ✅ código, testes e migration `20261207000100` aplicada em produção (07/12/2026, autorizado) · ⏳ envio real depende do WhatsApp Cloud API conectado
+| Item | Estado | Evidência |
+|---|---|---|
+| Automações › **Funis do WhatsApp** (nova aba; as regras antigas ficam em "Regras automáticas"): lista de funis com ligar/desligar e números de 30 dias (entraram, no funil agora, para a atendente), modelo pronto ("Boas-vindas e escolha do tratamento") e contatos recentes | ✅ código | `automacoes/page.tsx` |
+| Editor com abas **Lista** (passos em sequência; perguntas abrem um caminho por botão; "ir para" um passo existente) e **Quadro** (cartões arrastáveis ligados por setas, painel de edição, "Organizar") sobre o mesmo desenho | ✅ conferido no navegador em 07/12/2026 com o banco de produção (modelo pronto, Lista, Quadro, arrastar, painel lateral; funil de conferência apagado em seguida) | `components/funnels/*` |
+| Gatilhos escolhidos em abas: primeira mensagem, veio de anúncio (campanhas do Nutra e/ou criativos importados da Meta), palavra-chave, manual pela atendente (na tela da conversa) | ✅ código e testes | `funnels.test.ts` |
+| Passos: mensagem com "digitando…" (até 20 s), áudio/foto/vídeo/PDF (até 4 MB; `.ogg` OPUS vai como áudio de voz), esperar, pergunta com até 3 botões ou lista de até 10, caminho para "outra resposta" e "sem resposta em X", passar para a atendente (atribui, avisa e marca na conversa), encerrar | ✅ código e testes com `fetch` simulado · 🟡 nunca executado contra a Cloud API real | `funnels.test.ts`, `whatsapp.test.ts` |
+| Resposta entendida pelo botão tocado, pelo texto igual ao botão, pelo número da opção ou pela palavra na frase; se não entender, pergunta de novo uma vez e depois passa para a atendente | ✅ | idem |
+| A atendente que responde pela conversa (ou clica em "Parar funil e assumir") para o funil; desligar o funil para quem estava nele; um funil ativo por conversa | ✅ | idem |
+| Execução: logo após o webhook e a cada minuto (rotina existente); esperas longas voltam no horário (precisão de ~1 min); erro temporário do WhatsApp tenta de novo em 1 min; sem token/número registra "falhou" com o motivo (nada de envio fingido); passado 24 h sem o cliente escrever, o funil para (o WhatsApp não aceita mensagem livre) | ✅ código e testes | idem |
+| Não existe pré-visualização (simulação da conversa) no editor | ⏳ não feito | — |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

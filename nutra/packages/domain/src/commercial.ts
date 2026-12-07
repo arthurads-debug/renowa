@@ -99,9 +99,12 @@ export async function listProducts(tx: Tx, org: string, onlyActive = false) {
   await requirePermission(tx, org, 'products.read').catch(async (e) => { if (!(await has(tx, org, 'orders.read'))) throw e; });
   const { rows } = await tx.query(`select id, sku, name, description, price_cents, cost_cents, weight_grams, active, created_at,
       (select coalesce(sum(i.quantity), 0) from public.order_items i join public.orders o on o.id = i.order_id
-        where i.product_id = p.id and o.commercial_status = 'confirmed') as sold
+        where i.product_id = p.id and o.commercial_status = 'confirmed') as sold,
+      (select s.quantity from public.stock_items s where s.product_id = p.id) as stock
     from public.products p where organization_id = $1 and ($2 = false or active) order by active desc, name`, [org, onlyActive]);
-  return rows.map((r) => ({ id: r.id as string, sku: r.sku as string, name: r.name as string, description: r.description as string | null, priceCents: n(r.price_cents), costCents: n(r.cost_cents), weightGrams: r.weight_grams as number | null, active: r.active as boolean, sold: n(r.sold) }));
+  return rows.map((r) => ({ id: r.id as string, sku: r.sku as string, name: r.name as string, description: r.description as string | null, priceCents: n(r.price_cents), costCents: n(r.cost_cents), weightGrams: r.weight_grams as number | null, active: r.active as boolean, sold: n(r.sold),
+    /** saldo em estoque; null = produto ainda sem contagem (não controlado) */
+    stock: r.stock === null || r.stock === undefined ? null : n(r.stock) }));
 }
 
 export async function saveProduct(tx: Tx, org: string, id: string | null, raw: unknown): Promise<string> {

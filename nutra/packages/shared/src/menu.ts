@@ -34,6 +34,7 @@ export const MENU: MenuSection[] = [
   { key: 'logistica', label: 'Logística', items: [
     i('rastreamento', 'Rastreamento', '/rastreamento', 'logistics.read', 5, 'available'),
     i('produtos', 'Produtos e kits', '/produtos', 'products.read', 2, 'available'),
+    i('estoque', 'Estoque inteligente', '/estoque', 'products.read', 5, 'available'),
     i('ocorrencias', 'Ocorrências', '/ocorrencias', 'logistics.read', 5, 'available'),
     i('devolucoes', 'Devoluções', '/devolucoes', 'logistics.read', 5, 'available'),
   ] },

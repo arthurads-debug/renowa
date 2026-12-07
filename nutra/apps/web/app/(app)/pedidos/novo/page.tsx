@@ -6,6 +6,9 @@ import { OrderBuilder } from './builder';
 
 export const metadata = { title: 'Novo pedido' };
 
+/** Saldo ao lado do nome, para o vendedor saber o que tem antes de fechar (produto sem contagem não mostra). */
+const stockNote = (q: number | null) => (q === null ? '' : q <= 0 ? ' · sem estoque' : ` · ${q} em estoque`);
+
 export default async function Page({ searchParams }: { searchParams: Promise<{ cliente?: string; conversa?: string }> }) {
   const ctx = await requirePermission('orders.create');
   const { cliente, conversa } = await searchParams;
@@ -17,9 +20,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
     const sellers = ctx.permissions.has('orders.manage') ? await listActiveMembers(tx, org) : [];
     return { customers: customers.rows, products, kits, selected, sellers };
   });
+  const stockOf = new Map(data.products.map((p) => [p.id, p.stock]));
+  /** Quantos kits dá para montar com o estoque; null se algum produto do kit não tem contagem. */
+  const kitStock = (items: { productId: string; quantity: number }[]) => {
+    const qs = items.map((i) => { const s = stockOf.get(i.productId); return s === null || s === undefined ? null : Math.floor(s / i.quantity); });
+    return qs.some((q) => q === null) ? null : Math.min(...(qs as number[]));
+  };
   const catalog = [
-    ...data.products.map((p) => ({ key: `p:${p.id}`, label: p.name, priceCents: p.priceCents })),
-    ...data.kits.map((k) => ({ key: `k:${k.id}`, label: `Kit · ${k.name}`, priceCents: k.priceCents })),
+    ...data.products.map((p) => ({ key: `p:${p.id}`, label: `${p.name}${stockNote(p.stock)}`, priceCents: p.priceCents })),
+    ...data.kits.map((k) => ({ key: `k:${k.id}`, label: `Kit · ${k.name}${stockNote(kitStock(k.items))}`, priceCents: k.priceCents })),
   ];
   return (
     <div className="space-y-6">

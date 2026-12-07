@@ -18,3 +18,4 @@ export * from './invoices';
 export * from './ai';
 export * from './funnels';
 export * from './journey';
+export * from './inventory';

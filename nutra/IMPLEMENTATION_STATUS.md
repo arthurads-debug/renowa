@@ -161,6 +161,22 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Pedidos antigos das campanhas Meta ligados à conversa do anúncio (primeiro toque) para lucro e ROAS por criativo | ✅ | conferido em Tráfego → Criativos (30 dias) |
 | Horários relativos à criação: o "ao vivo" vale 24 h; para renovar, apagar e criar a demonstração de novo | ⚠️ limitação conhecida | — |
 
+## Estoque inteligente — ✅ código e testes · ⏳ migration `20261209000100_inventory` ainda não aplicada em produção (aguarda autorização)
+| Item | Estado | Evidência |
+|---|---|---|
+| Saldo por produto + livro de movimentos imutável (contagem, compra, perda, ajuste, venda, cancelamento, devolução); escrita só por funções do banco | ✅ | `inventory.test.ts` (ninguém altera as tabelas direto) |
+| Venda confirmada baixa o estoque na mesma transação; kit baixa cada produto da composição; rascunho não baixa (aparece como "em rascunho") | ✅ | `inventory.test.ts` |
+| Cancelamento devolve o que saiu; devolução encerrada com "voltou ao estoque" repõe uma vez só | ✅ | `inventory.test.ts` |
+| Produto só é controlado depois da primeira contagem (organização real não vê saldo negativo sem sentido) | ✅ | `inventory.test.ts` |
+| Compra com custo atualiza o custo médio do produto | ✅ | `inventory.test.ts` |
+| Inteligência: ritmo de venda (30 dias com peso na última semana), tendência, cobertura em dias, data prevista para acabar, ponto de reposição (prazo do fornecedor + 7 dias, ou mínimo informado), sugestão de compra (prazo + 30 dias, descontando rascunhos), situações acabou/crítico/repor/em dia/parado/excesso | ✅ | `tests/unit/inventory.test.ts` |
+| Aviso nas Notificações para quem edita produtos quando o saldo zera ou cruza o ponto de reposição | ✅ | `inventory.test.ts` |
+| Relatórios → "Estoque e giro" (vendas abertas por produto, receita com kit rateado, compras, perdas, ajustes, saldo, giro) + CSV | ✅ | teste do relatório + smoke das telas |
+| Saldo visível no novo pedido (produtos e quantos kits dá para montar) e na lista de produtos | ✅ | — |
+| Demonstração com estoque contado há 60 dias, compras, perda e vendas reais baixando; situações variadas | ✅ | teste da demonstração (saldo = soma dos movimentos) |
+| A baixa é feita por gatilho no banco (mesma transação da venda), não pelo outbox: o saldo não pode atrasar nem duplicar | decisão | — |
+| Vender sem estoque não é bloqueado (o saldo fica negativo e a tela mostra "acabou") | decisão · pode virar opção | — |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

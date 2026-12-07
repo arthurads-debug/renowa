@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { listKits, listProducts } from '@nutra/domain';
 import { formatBRL } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
@@ -26,7 +27,7 @@ export default async function Page() {
         <h2 className="px-5 pt-5 text-lg font-bold text-forest-900">Produtos ({products.length})</h2>
         {products.length === 0 ? <div className="p-5"><EmptyState title="Nenhum produto cadastrado" /></div> : (
           <table className="table mt-2">
-            <thead><tr><th>SKU</th><th>Produto</th><th className="text-right">Preço</th><th className="text-right">Custo</th><th className="text-right">Margem</th><th className="text-right">Vendidos</th><th>Situação</th>{canManage && <th />}</tr></thead>
+            <thead><tr><th>SKU</th><th>Produto</th><th className="text-right">Preço</th><th className="text-right">Custo</th><th className="text-right">Margem</th><th className="text-right">Vendidos</th><th className="text-right">Estoque</th><th>Situação</th>{canManage && <th />}</tr></thead>
             <tbody>{products.map((p) => (
               <tr key={p.id} className={p.active ? '' : 'opacity-60'}>
                 <td className="font-mono text-xs">{p.sku}</td>
@@ -35,6 +36,8 @@ export default async function Page() {
                 <td className="text-right tabular-nums text-forest-400">{formatBRL(p.costCents)}</td>
                 <td className="text-right tabular-nums">{p.priceCents > 0 ? `${Math.round(((p.priceCents - p.costCents) / p.priceCents) * 100)}%` : '—'}</td>
                 <td className="text-right tabular-nums">{p.sold}</td>
+                <td className="text-right tabular-nums">{p.stock === null ? <span className="text-xs text-forest-300">sem contagem</span>
+                  : <Link href={`/estoque?produto=${p.id}#p-${p.id}`} className={`font-semibold hover:underline ${p.stock <= 0 ? 'text-red-600' : 'text-forest-900'}`}>{p.stock}</Link>}</td>
                 <td>{p.active ? <Tone tone="ok">Ativo</Tone> : <Tone tone="muted">Inativo</Tone>}</td>
                 {canManage && <td><details><summary className="cursor-pointer text-xs font-semibold text-leaf-600">Editar</summary>
                   <div className="mt-3 min-w-[560px]"><ProductForm p={p} /></div></details></td>}

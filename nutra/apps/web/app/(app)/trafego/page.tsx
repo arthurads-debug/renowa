@@ -40,7 +40,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <TrafficDashboard data={dash} today={businessDate()} accounts={live.length}
         lastSync={synced ? formatDateTime(synced) : null}
         connectHref={ctx.permissions.has('marketing.manage') ? '/trafego/conexoes' : null} />
-      <h2 className="pt-2 text-lg font-bold text-forest-900">Detalhamento</h2>
+      <details open={!!sp.por} className="group space-y-4 pt-2">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-forest-600 hover:text-forest-900">
+          <span className="transition group-open:rotate-90">›</span> Detalhamento completo (período livre, por campanha, plataforma ou dia, com frustrado)
+        </summary>
       <PeriodForm from={from} to={to}>
         <label className="label">Agrupar<select name="por" defaultValue={group} className="input mt-1">
           {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((k) => <option key={k} value={k}>{GROUPS[k]}</option>)}</select></label>
@@ -82,6 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <p className="text-xs text-forest-400">Conversas contam pela data de entrada; pedidos pela confirmação; investimento pelo dia lançado. A origem é o primeiro toque: anúncio Click-to-WhatsApp, código #XXXXX na mensagem ou informada pela equipe.</p>
         </>
       )}
+      </details>
     </div>
   );
 }

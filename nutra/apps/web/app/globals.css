@@ -138,23 +138,20 @@
 .flow-delta { animation: flowDelta 6s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .flow-float, .flow-ping, .flow-delta { animation: none; } }
 
-/* Dashboard de tráfego (estilo painel de comando) */
-.td-shell { background: radial-gradient(1200px 500px at 10% -10%, rgba(184,236,132,.10), transparent 60%), radial-gradient(900px 500px at 110% 10%, rgba(103,232,249,.10), transparent 60%), #06110D; }
-.td-grid { background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: 32px 32px; mask-image: linear-gradient(to bottom, #000 0%, transparent 85%); }
-.td-card { background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
-.td-in { opacity: 0; transform: translateY(10px); animation: tdIn .7s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--i, 0) * 70ms); }
+/* Dashboard de tráfego: limpo, na paleta da marca; movimento só na entrada dos dados */
+.td-grid { background-image: linear-gradient(rgba(207,245,168,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(207,245,168,.06) 1px, transparent 1px); background-size: 28px 28px; mask-image: radial-gradient(ellipse at 15% 50%, #000 0%, transparent 70%); }
+.td-in { opacity: 0; transform: translateY(8px); animation: tdIn .6s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--i, 0) * 60ms); }
 @keyframes tdIn { to { opacity: 1; transform: none; } }
-.td-scan { position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(184,236,132,.08) 50%, transparent 70%); background-size: 250% 100%; animation: tdScan 6s linear infinite; pointer-events: none; }
-@keyframes tdScan { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.td-fade { opacity: 0; animation: tdIn 1.2s ease-out .4s forwards; }
 .td-draw { stroke-dasharray: var(--len, 2000); stroke-dashoffset: var(--len, 2000); animation: tdDraw 1.6s cubic-bezier(.3,.7,.2,1) forwards; animation-delay: var(--d, 0ms); }
 @keyframes tdDraw { to { stroke-dashoffset: 0; } }
-.td-grow { transform-origin: bottom; transform: scaleY(0); animation: tdGrow .9s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: var(--d, 0ms); }
+.td-ring { transition: stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1); animation: tdRing 1.4s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes tdRing { from { stroke-dashoffset: var(--len); } }
+.td-grow { transform-origin: bottom; transform: scaleY(0); animation: tdGrow .8s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: var(--d, 0ms); }
 @keyframes tdGrow { to { transform: scaleY(1); } }
 .td-growx { transform-origin: left; transform: scaleX(0); animation: tdGrowX 1s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: var(--d, 0ms); }
 @keyframes tdGrowX { to { transform: scaleX(1); } }
-.td-pulse { animation: tdPulse 2.4s ease-in-out infinite; }
-@keyframes tdPulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .td-in, .td-draw, .td-grow, .td-growx { animation: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
-  .td-scan, .td-pulse { animation: none; }
+  .td-in, .td-fade, .td-draw, .td-grow, .td-growx { animation: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
+  .td-ring { animation: none; }
 }

@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import {
   addWebhook, deliverySince, markNotificationsRead, ownWebhookUrl, removePushSubscription, removeWebhook, savePushSubscription, sendTestNotification,
-  setMemberWhatsapp, webhookResult,
+  setMemberWhatsapp, simulateNotification, webhookResult, type SimulationStep,
 } from '@nutra/domain';
 import { webhook } from '@nutra/integrations';
 import { act, fields, toState, type ActionState } from '@/lib/actions';
@@ -72,3 +72,19 @@ export async function testWebhookAction(_: ActionState, f: FormData): Promise<Ac
       : { ok: false, message: r.error ?? 'Falhou.' };
   } catch (e) { return toState(e); }
 }
+
+/**
+ * Simulação: um passo da jornada do pedido. Cria o aviso (marcado "Simulação") só para quem clicou,
+ * processa a fila na hora e devolve onde chegou. Não cria pedido nem cliente.
+ */
+export async function simulateStepAction(step: SimulationStep, number: number): Promise<{ ok: boolean; message: string; delivered: string[]; failed: string[] }> {
+  const since = new Date(Date.now() - 500);
+  try {
+    await asCurrentUser((tx, c) => simulateNotification(tx, c.org.organizationId, step, number, SIM_TOTAL, 'Ana'));
+  } catch (e) { const s = toState(e); return { ok: false, message: s?.message ?? 'Falhou.', delivered: [], failed: [] }; }
+  await drainEvents(1).catch((e) => console.error('[simulação]', (e as Error).message));
+  const got = await asCurrentUser((tx) => deliverySince(tx, since)).catch(() => []);
+  revalidatePath('/notificacoes'); revalidatePath('/');
+  return { ok: true, message: 'ok', delivered: got.filter((g) => g.ok).map((g) => g.name), failed: got.filter((g) => !g.ok).map((g) => `${g.name}: ${g.error ?? 'erro'}`) };
+}
+const SIM_TOTAL = 29700;

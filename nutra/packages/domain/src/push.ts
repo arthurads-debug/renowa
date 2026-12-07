@@ -111,3 +111,23 @@ export async function deliverySince(tx: Tx, since: Date): Promise<{ channel: 'pu
   const { rows } = await tx.query('select * from public.notification_delivery_since($1)', [since]);
   return rows.map((r) => ({ channel: r.channel, name: r.name, ok: r.ok === true, error: r.error }));
 }
+
+// ---------------------------------------------------------------------
+// Simulação da jornada de um pedido (só notificações para a própria pessoa)
+// ---------------------------------------------------------------------
+export const SIMULATION_STEPS = [
+  { key: 'order.confirmed', label: 'Venda fechada (pedido agendado)', received: 0, diff: 0 },
+  { key: 'order.posted', label: 'Pedido enviado', received: 0, diff: 0 },
+  { key: 'order.out_for_delivery', label: 'Saiu para entrega', received: 0, diff: 0 },
+  { key: 'order.delivered', label: 'Pedido entregue', received: 0, diff: 0 },
+  { key: 'order.received', label: 'Dinheiro recebido', received: 1, diff: 1 },
+] as const;
+export type SimulationStep = (typeof SIMULATION_STEPS)[number]['key'];
+
+export async function simulateNotification(tx: Tx, org: string, step: SimulationStep, number: number, totalCents: number, seller: string | null): Promise<void> {
+  const s = SIMULATION_STEPS.find((x) => x.key === step);
+  if (!s) throw new DomainError('invalid', 'Passo inválido.');
+  const received = s.received ? totalCents : 0;
+  await guard(tx.query('select public.notification_simulate($1,$2,$3,$4,$5,$6,$7,$8)',
+    [org, step, number, totalCents, received, s.diff ? totalCents : 0, 'Maria Souza (simulação)', seller]));
+}

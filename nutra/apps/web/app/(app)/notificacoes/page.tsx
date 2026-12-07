@@ -7,6 +7,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { vapidPublicKey } from '@/lib/push';
 import { addWebhookAction, markReadAction, removeWebhookAction, saveWhatsappAction, testPushAction, testWebhookAction } from './actions';
 import { PushSetup } from './push-setup';
+import { JourneySimulator } from './journey-simulator';
 
 const fmtPhone = (d: string | null) => { const m = d ? /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d) : null; return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d ?? ''; };
 
@@ -94,12 +95,17 @@ export default async function Page() {
         </details>
       </section>
 
-      <section className="card flex flex-wrap items-center justify-between gap-4 border-leaf-200 bg-gradient-to-r from-lime-50 to-white">
-        <div className="max-w-xl">
-          <h2 className="font-bold text-forest-900">Testar notificações</h2>
-          <p className="text-sm text-forest-500">Cria um aviso para você agora e mostra onde ele chegou: celulares ativados e webhooks.</p>
+      <section className="card grid gap-6 border-leaf-200 bg-gradient-to-br from-lime-50 via-white to-white md:grid-cols-[1fr_1.2fr]">
+        <div className="space-y-3">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-leaf-600">Testar</p>
+          <h2 className="text-lg font-bold text-forest-900">Simular um pedido do começo ao fim</h2>
+          <p className="text-sm text-forest-500">Você recebe, um a um, os avisos que gestores e vendedoras recebem num pedido de verdade — com o mesmo texto, marcados como &quot;Simulação&quot;. Nenhum pedido, cliente ou valor é lançado: só chegam as notificações, no sino, nos celulares ativados e nos webhooks.</p>
+          <div className="border-t border-forest-100 pt-3">
+            <p className="text-sm text-forest-600">Teste rápido, um aviso só:</p>
+            <ActionForm action={testPushAction} submit="Enviar notificação de teste" submitClass="btn-secondary" />
+          </div>
         </div>
-        <ActionForm action={testPushAction} submit="Enviar notificação de teste" />
+        <JourneySimulator />
       </section>
 
       {items.length === 0 ? <EmptyState title="Nada por aqui" text="Quando algo acontecer com você ou com seus pedidos, aparece nesta lista." /> : (

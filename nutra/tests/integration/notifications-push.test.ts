@@ -3,7 +3,7 @@ import type { Db } from '@nutra/database';
 import {
   addMember, connectWhatsapp, createCustomer, createOrder, createOrganization, listAutomationRuns, myPushDevices, myWhatsapp, pushResult, pushTargets,
   receiveOrder, saveAutomation, saveProduct, savePushSubscription, sendTestNotification, setMemberWhatsapp, teamWhatsapp, transitionOrder,
-  webPushKeys, webPushKeysInit, addWebhook, myWebhooks, ownWebhookUrl, removeWebhook, webhookResult, webhookTargets, deliverySince,
+  webPushKeys, webPushKeysInit, addWebhook, myWebhooks, simulateNotification, SIMULATION_STEPS, ownWebhookUrl, removeWebhook, webhookResult, webhookTargets, deliverySince,
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer } from '@nutra/automation-engine';
@@ -185,5 +185,38 @@ d('Notificações no celular e WhatsApp da atendente (Postgres real)', () => {
     await expect(asUser(db, owner.id, (tx) => webhookResult(tx, id, true, null))).rejects.toThrow();
     await asUser(db, manager.id, (tx) => removeWebhook(tx, id));
     expect(await asUser(db, manager.id, (tx) => myWebhooks(tx))).toHaveLength(0);
+  });
+
+  it('jornada do pedido: enviado, saiu para entrega e entregue avisam gestores e vendedora com o valor', async () => {
+    const id = await sale();
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '50,00', method: 'pix' }));
+    for (const to of ['posted', 'in_transit', 'out_for_delivery', 'delivered']) await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'logistics', to }));
+    const num = (await asService(db, (tx) => tx.query('select number from public.orders where id = $1', [id]))).rows[0]!.number;
+    const all = (await asService(db, (tx) => tx.query(`select user_id, kind, title, body from public.notifications where organization_id = $1 and title like '%#' || $2 || '%'`, [org, num]))).rows;
+    const of = (k: string) => all.filter((r) => r.kind === k);
+    expect(of('order.posted').map((r) => r.user_id).sort()).toEqual([manager.id, seller.id].sort());   // o dono fez a mudança
+    expect(of('order.posted')[0]!.title).toBe(`Pedido #${num} enviado · R$ 200,00`);
+    expect(of('order.out_for_delivery')[0]!.title).toBe(`Pedido #${num} saiu para entrega · R$ 200,00`);
+    expect(of('order.out_for_delivery')[0]!.body).toBe('Maria Cliente · falta receber R$ 150,00');
+    expect(of('order.delivered')[0]!.body).toBe('Maria Cliente recebeu o pedido · falta receber R$ 150,00: hora de cobrar');
+    expect(of('order.delivered').map((r) => r.user_id)).toContain(manager.id);
+    expect(all.some((r) => r.kind === 'order.in_transit')).toBe(false);
+  });
+
+  it('simulação: só a pessoa recebe, texto igual ao real marcado como simulação, sem criar pedido', async () => {
+    const before = (await asService(db, (tx) => tx.query('select count(*)::int as c from public.orders where organization_id = $1', [org]))).rows[0]!.c;
+    for (const s of SIMULATION_STEPS) await asUser(db, seller.id, (tx) => simulateNotification(tx, org, s.key, 9123, 29700, 'Ana'));
+    const rows = (await asService(db, (tx) => tx.query(`select user_id, kind, title, body, link from public.notifications where organization_id = $1 and kind like 'simulation.%' order by created_at`, [org]))).rows;
+    expect(rows.map((r) => r.kind)).toEqual(['simulation.confirmed', 'simulation.posted', 'simulation.out_for_delivery', 'simulation.delivered', 'simulation.received']);
+    expect(new Set(rows.map((r) => r.user_id))).toEqual(new Set([seller.id]));
+    expect(rows[0]!.title).toBe('Simulação · Venda fechada · #9123 · R$ 297,00');
+    expect(rows[0]!.body).toBe('Maria Souza (simulação) · vendedora Ana');
+    expect(rows[1]!.body).toContain('rastreio SIM9123BR (Correios)');
+    expect(rows[3]!.body).toContain('falta receber R$ 297,00: hora de cobrar');
+    expect(rows[4]!.title).toBe('Simulação · Dinheiro recebido · R$ 297,00 · pedido #9123');
+    expect(rows[4]!.body).toContain('pedido quitado');
+    expect(rows.every((r) => r.link === '/notificacoes')).toBe(true);
+    expect((await asService(db, (tx) => tx.query('select count(*)::int as c from public.orders where organization_id = $1', [org]))).rows[0]!.c).toBe(before);
+    await expect(asUser(db, seller.id, (tx) => tx.query(`select public.notification_simulate($1,'order.canceled',1,100,0,0,'x','y')`, [org]))).rejects.toThrow();
   });
 });

@@ -177,7 +177,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | A baixa é feita por gatilho no banco (mesma transação da venda), não pelo outbox: o saldo não pode atrasar nem duplicar | decisão | — |
 | Vender sem estoque não é bloqueado (o saldo fica negativo e a tela mostra "acabou") | decisão · pode virar opção | — |
 
-## Notificações no celular e WhatsApp da atendente — ✅ código e testes · ⏳ migration `20261210000100_push_and_seller_whatsapp` aguardando autorização para produção
+## Notificações no celular e WhatsApp da atendente — ✅ código, testes e migration `20261210000100_push_and_seller_whatsapp` aplicada em produção (07/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Venda fechada (pedido confirmado) avisa dono, administrador, gerente e a vendedora do pedido; quem fechou não é avisado | ✅ | `notifications-push.test.ts` |

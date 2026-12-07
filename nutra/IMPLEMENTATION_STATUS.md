@@ -142,6 +142,16 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Execução: logo após o webhook e a cada minuto (rotina existente); esperas longas voltam no horário (precisão de ~1 min); erro temporário do WhatsApp tenta de novo em 1 min; sem token/número registra "falhou" com o motivo (nada de envio fingido); passado 24 h sem o cliente escrever, o funil para (o WhatsApp não aceita mensagem livre) | ✅ código e testes | idem |
 | Não existe pré-visualização (simulação da conversa) no editor | ⏳ não feito | — |
 
+## Jornada do cliente ao vivo (anúncio → funil → atendente → venda → Meta) — ✅ código, testes e migrations `20261208000100`/`20261208000200` aplicadas em produção (08/12/2026, autorizado) · ⏳ dados reais dependem do WhatsApp Cloud API conectado
+
+| Item | Estado | Onde |
+|---|---|---|
+| Tempo real → "Jornada ao vivo": no funil agora, esperando a atendente (com o mais antigo), contatos e vendas de anúncio hoje, criativos do dia (contatos, vendas, R$) e feed das últimas 24 h (contato com criativo, entrou no funil, respondeu, passou para a atendente, atendente respondeu, venda com criativo, compra enviada à Meta) | ✅ teste de ponta a ponta · conferido no navegador com o banco de produção (estados vazios na conta real; organização de demonstração sem eventos nas últimas 24 h) | `public.journey_live`, `components/journey/live.tsx` |
+| Linha do tempo do cliente no atendimento e no pedido, com origem legível (nome do anúncio, conjunto, campanha) e aviso quando falta o identificador do clique | ✅ teste · conferido no navegador (atendimento e pedido da demonstração); mostra só os pedidos daquele atendimento | `public.customer_journey`, `components/journey/timeline.tsx` |
+| Funil: quantos chegaram em cada passo (% de quem entrou) e quantos escolheram cada botão, últimos 30 dias, na Lista e no Quadro | ✅ teste · 🟡 sem funil com contatos para conferir no navegador | `public.funnel_step_stats` |
+| Privacidade: quem vê o Tempo real sem acesso a atendimentos (ex.: analista) não vê nome de cliente | ✅ | `journey_live` |
+| Atribuição | primeiro toque: a conversa guarda o primeiro anúncio; pedido criado na conversa herda a origem | — |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

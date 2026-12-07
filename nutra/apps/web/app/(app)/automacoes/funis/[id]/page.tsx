@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { funnelAdChoices, getFunnel, listCampaigns, listFunnelMedia, listFunnelRuns } from '@nutra/domain';
+import { funnelAdChoices, funnelStepStats, getFunnel, listCampaigns, listFunnelMedia, listFunnelRuns } from '@nutra/domain';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { FunnelEditor } from '@/components/funnels/editor';
 
@@ -11,9 +11,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const ctx = await requirePermission('automations.read');
   const { id } = await params;
   const org = ctx.org.organizationId;
-  const [funnel, media, campaigns, ads, runs] = await asCurrentUser((tx) => Promise.all([
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const [funnel, media, campaigns, ads, runs, reach] = await asCurrentUser((tx) => Promise.all([
     getFunnel(tx, org, id), listFunnelMedia(tx, org), listCampaigns(tx, org).catch(() => []), funnelAdChoices(tx, org).catch(() => []),
     listFunnelRuns(tx, org, { funnelId: id, limit: 8 }),
+    funnelStepStats(tx, org, id, 30),
   ]));
   if (!funnel) notFound();
   return (
@@ -25,6 +27,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         media={media.map((m) => ({ id: m.id, kind: m.kind, fileName: m.fileName, voice: m.voice, sizeBytes: m.sizeBytes }))}
         campaigns={campaigns.filter((c) => c.status !== 'archived').map((c) => ({ id: c.id, name: c.name }))}
         ads={ads}
+        reach={reach}
         runs={runs.map((r) => ({ id: r.id, conversationId: r.conversationId, contact: r.contact, status: r.status, node: r.node, detail: r.detail, updatedAt: r.updatedAt.toISOString() }))}
       />
     </div>

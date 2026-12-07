@@ -7,7 +7,7 @@ import { deleteFunnelAction, saveFunnelAction, setFunnelEnabledAction } from '@/
 import { TRIGGER_LABEL } from '@/app/(app)/automacoes/funis/labels';
 import { BoardView } from './board-view';
 import { ListView } from './list-view';
-import { layout, needsLayout, problems as findProblems, warnings as findWarnings, type Flow, type MediaItem } from './model';
+import { layout, needsLayout, problems as findProblems, warnings as findWarnings, type Flow, type MediaItem, type Reach } from './model';
 
 type Trigger = keyof typeof TRIGGER_LABEL;
 interface FunnelData {
@@ -26,8 +26,8 @@ const RUN: Record<string, string> = {
   running: 'Enviando', waiting_reply: 'Esperando resposta', waiting_time: 'Em espera', handed_off: 'Com a atendente', done: 'Concluiu', stopped: 'Parado', failed: 'Falhou',
 };
 
-export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs, canManage }: {
-  funnel: FunnelData; media: MediaItem[]; campaigns: { id: string; name: string }[]; ads: { adId: string; name: string; campaign: string }[]; runs: RunData[]; canManage: boolean;
+export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs, canManage, reach }: {
+  funnel: FunnelData; media: MediaItem[]; campaigns: { id: string; name: string }[]; ads: { adId: string; name: string; campaign: string }[]; runs: RunData[]; canManage: boolean; reach?: Reach | null;
 }) {
   const router = useRouter();
   const [name, setName] = useState(funnel.name);
@@ -162,8 +162,8 @@ export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs
         </div>
         {warns.map((w) => <p key={w} className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{w}</p>)}
         {view === 'lista'
-          ? <div className="card"><ListView flow={flow} media={media} readOnly={readOnly} problems={badNodes} onFlow={setFlow} onMediaAdded={(m) => setMedia((x) => [m, ...x])} /></div>
-          : <BoardView flow={flow} media={media} readOnly={readOnly} problems={badNodes} onFlow={setFlow} onMediaAdded={(m) => setMedia((x) => [m, ...x])} />}
+          ? <div className="card"><ListView flow={flow} media={media} readOnly={readOnly} problems={badNodes} reach={reach} onFlow={setFlow} onMediaAdded={(m) => setMedia((x) => [m, ...x])} /></div>
+          : <BoardView flow={flow} media={media} readOnly={readOnly} problems={badNodes} reach={reach} onFlow={setFlow} onMediaAdded={(m) => setMedia((x) => [m, ...x])} />}
       </section>
 
       {/* Contatos e números */}

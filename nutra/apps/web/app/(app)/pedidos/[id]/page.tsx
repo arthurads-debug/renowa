@@ -1,6 +1,8 @@
 import Link from 'next/link';
+import { JourneyTimeline } from '@/components/journey/timeline';
+import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, listCampaigns, orderLogistics } from '@nutra/domain';
+import { DomainError, getOrder, listActiveMembers, listCampaigns, orderLogistics, customerJourney } from '@nutra/domain';
 import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
@@ -21,10 +23,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
-  const [logi, members, campaigns] = await asCurrentUser((tx) => Promise.all([
+  const [logi, members, campaigns, journey] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
+    customerJourney(tx, ctx.org.organizationId, { orderId: o.id }),
   ]));
   const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
@@ -85,6 +88,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {o.campaignId ? <p className="text-sm"><b className="text-forest-900">{o.campaignName}</b>
               <span className="block text-xs text-forest-400">{ATTRIBUTION[o.attribution ?? ''] ?? 'Atribuída'}</span></p>
               : <p className="text-sm text-forest-400">Não identificada</p>}
+            {journey?.origin?.adId && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-forest-400">Criativo <OriginChip origin={journey.origin} /></p>}
             {o.conversationId && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${o.conversationId}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver atendimento</Link>}
             {canOrigin && campaigns.length > 0 && (
               <ActionForm action={setOrderCampaignAction} submit="Salvar" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
@@ -94,6 +98,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               </ActionForm>
             )}
           </section>
+          {journey && <JourneyTimeline journey={journey} linkOrders />}
           <section className="card">
             <h2 className="mb-2 text-lg font-bold text-forest-900">Entrega</h2>
             {o.shippingAddress ? (

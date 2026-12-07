@@ -101,3 +101,10 @@ Fase 7 poderá materializar `commission_entries` a partir do razão financeiro. 
 - `funnels` (nome, gatilho `new_conversation|ad|keyword|manual`, palavras-chave, campanhas e criativos, desenho `flow` em jsonb validado no domínio, ligado). `funnel_media` (tipo, formato, nome, tamanho até 4 MB, voz) com os bytes em `private.funnel_media_data` e o id já enviado ao WhatsApp em `private.funnel_media_wa`.
 - `funnel_runs` (um contato no funil: passo atual, situação `running|waiting_reply|waiting_time|done|handed_off|stopped|failed`, próxima hora, resposta pendente, trava de 2 min; no máximo um ativo por conversa) e `funnel_run_steps` (histórico). `conversation_messages.reply_id` guarda o botão tocado.
 - Funções: `funnel_save`, `funnel_set_enabled` (desligar encerra quem está no funil), `funnel_delete`, `funnel_media_add`, `funnel_media_delete` (`automations.manage`); `funnel_start_manual`, `funnel_stop_conversation` (`conversations.reply`); só serviço: `funnel_on_inbound` (responde a pergunta ou escolhe o funil: anúncio → palavra-chave → primeira mensagem), `funnel_claim`, `funnel_run_update`, `funnel_step_log`, `funnel_run_active`, `funnel_send_begin`, `funnel_handoff`, `funnel_media_for_send`, `funnel_media_cache`, `conversation_message_reply`.
+
+## Jornada do cliente (migrations `20261208000100` e `20261208000200`)
+Só funções de leitura (security definer, checam permissão), sem tabelas novas:
+- `private.journey_origin(org, ad, headline, campaign, attribution)` — origem legível: anúncio importado (`ad_platform_ads`), conjunto, campanha da plataforma e campanha do Nutra.
+- `public.journey_live(org)` — `realtime.read`; nomes de clientes só com `conversations.read`. Contadores do momento, criativos do dia e feed de 24 h.
+- `public.customer_journey(org, conversation, order)` — `conversations.read` e/ou `orders.read`; cada parte aparece conforme a permissão. Pedidos: só os da conversa (ou o pedido aberto).
+- `public.funnel_step_stats(org, funnel, days)` — `automations.read`; alcance por passo e escolhas por botão.

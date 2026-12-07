@@ -1,10 +1,10 @@
 'use client';
 import { useState } from 'react';
 import { NodeForm, StepIcon } from './node-form';
-import { STEP, TYPES, delayText, getRef, insertAt, isTerminal, removeNode, setRef, summary, updateNode, type Flow, type MediaItem, type Node, type Ref } from './model';
+import { STEP, TYPES, delayText, getRef, insertAt, isTerminal, reachText, removeNode, setRef, summary, updateNode, type Flow, type MediaItem, type Node, type Reach, type Ref } from './model';
 
 interface Props {
-  flow: Flow; media: MediaItem[]; readOnly: boolean; problems: Set<string>;
+  flow: Flow; media: MediaItem[]; readOnly: boolean; problems: Set<string>; reach?: Reach | null;
   onFlow: (f: Flow) => void; onMediaAdded: (m: MediaItem) => void;
 }
 
@@ -47,7 +47,7 @@ function JumpTo({ flow, media, at, onFlow }: { flow: Flow; media: MediaItem[]; a
   );
 }
 
-export function ListView({ flow, media, readOnly, problems, onFlow, onMediaAdded }: Props) {
+export function ListView({ flow, media, readOnly, problems, reach, onFlow, onMediaAdded }: Props) {
   const [open, setOpen] = useState<string | null>(flow.start && flow.nodes.length === 1 ? flow.start : null);
   const byId = new Map(flow.nodes.map((n) => [n.id, n] as const));
   const seen = new Set<string>();
@@ -66,6 +66,7 @@ export function ListView({ flow, media, readOnly, problems, onFlow, onMediaAdded
               {num}. {STEP[n.type].label}
               {'typing' in n && n.typing > 0 && <span className="rounded-full bg-forest-50 px-1.5 py-px normal-case tracking-normal text-forest-500">digitando {n.typing}s</span>}
               {bad && <span className="rounded-full bg-red-50 px-1.5 py-px normal-case tracking-normal text-red-600">falta completar</span>}
+              {reachText(reach, n.id) && <span className="ml-auto rounded-full bg-lime-100 px-1.5 py-px normal-case tracking-normal text-forest-700" title={`Últimos ${reach!.days} dias, de ${reach!.started} que entraram no funil`}>{reachText(reach, n.id)}</span>}
             </span>
             <span className={`mt-0.5 block truncate text-sm ${n.type === 'text' || n.type === 'question' ? 'text-forest-900' : 'text-forest-600'}`}>{summary(n, media)}</span>
           </span>
@@ -129,6 +130,11 @@ export function ListView({ flow, media, readOnly, problems, onFlow, onMediaAdded
               <div key={l.key}>
                 <p className={`mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${l.key === 'other' || l.key === 'timeout' ? 'bg-forest-50 text-forest-600' : 'bg-lime-200 text-forest-900'}`}>
                   {l.key === 'timeout' ? '⏱' : l.key === 'other' ? '…' : '▸'} {l.key === 'other' || l.key === 'timeout' ? l.label : `Se tocar em “${l.label.replace(/^\d+\. /, '')}”`}
+                  {reach && reach.started > 0 && l.key !== 'other' && l.key !== 'timeout' && (() => {
+                    const label = n.options.find((o) => o.id === l.key)?.label ?? '';
+                    const c = reach.answers[n.id]?.[label] ?? 0;
+                    return <span className="font-normal text-forest-600">· {c} escolheram</span>;
+                  })()}
                 </p>
                 {chain(l.ref)}
               </div>

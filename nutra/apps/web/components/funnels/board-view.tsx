@@ -1,10 +1,10 @@
 'use client';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { NodeForm, StepIcon } from './node-form';
-import { STEP, TYPES, blank, delayText, layout, removeNode, summary, updateNode, type Flow, type MediaItem, type Node } from './model';
+import { STEP, TYPES, blank, delayText, layout, reachText, removeNode, summary, updateNode, type Flow, type MediaItem, type Node, type Reach } from './model';
 
 interface Props {
-  flow: Flow; media: MediaItem[]; readOnly: boolean; problems: Set<string>;
+  flow: Flow; media: MediaItem[]; readOnly: boolean; problems: Set<string>; reach?: Reach | null;
   onFlow: (f: Flow) => void; onMediaAdded: (m: MediaItem) => void;
 }
 
@@ -29,7 +29,7 @@ function edges(flow: Flow): Edge[] {
   return out;
 }
 
-export function BoardView({ flow, media, readOnly, problems, onFlow, onMediaAdded }: Props) {
+export function BoardView({ flow, media, readOnly, problems, reach, onFlow, onMediaAdded }: Props) {
   const [sel, setSel] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [heights, setHeights] = useState<Record<string, number>>({});
@@ -145,6 +145,7 @@ export function BoardView({ flow, media, readOnly, problems, onFlow, onMediaAdde
                   <div className="flex items-center gap-2">
                     <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${n.type === 'handoff' ? 'bg-forest-900 text-lime-300' : n.type === 'question' ? 'bg-lime-300 text-forest-900' : 'bg-forest-50 text-forest-700'}`}><StepIcon type={n.type} /></span>
                     <span className="text-[11px] font-semibold uppercase tracking-wide text-forest-400">{STEP[n.type].label}</span>
+                    {reachText(reach, n.id) && <span className="ml-auto rounded-full bg-lime-100 px-1.5 py-px text-[10px] font-semibold text-forest-700">{reachText(reach, n.id)}</span>}
                   </div>
                   <p className="mt-2 line-clamp-3 text-[13px] leading-snug text-forest-800">{summary(n, media)}</p>
                   {n.type === 'question' && (

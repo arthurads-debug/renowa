@@ -158,3 +158,11 @@ export function warnings(flow: Flow): string[] {
 }
 
 export const LIMITS = FUNNEL_LIMITS;
+
+/** Quantos contatos chegaram em cada passo e escolheram cada botão (últimos dias). */
+export interface Reach { days: number; started: number; reached: Record<string, number>; answers: Record<string, Record<string, number>> }
+export function reachText(r: Reach | null | undefined, nodeId: string): string | null {
+  if (!r || r.started === 0) return null;
+  const n = r.reached[nodeId] ?? 0;
+  return `${n} chegaram · ${Math.round((n / r.started) * 100)}%`;
+}

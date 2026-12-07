@@ -194,7 +194,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | "Simular um pedido do começo ao fim" em Notificações: 5 avisos em sequência (venda fechada → enviado → saiu para entrega → entregue → dinheiro recebido), mesmo texto dos reais com o prefixo "Simulação", só para quem clicou, mostrando em quais celulares/webhooks chegou; não cria pedido, cliente nem lançamento | ✅ em produção | `notifications-push.test.ts` |
 | Fora da janela de 24 h o WhatsApp só aceita modelo aprovado: a tela traz o texto sugerido (categoria Utilidade) e a ordem das variáveis | ⏳ o usuário cria o modelo no WhatsApp Manager | INTEGRATIONS.md |
 
-## Etapas do pedido devolvidas para a Meta (enviado, entregue, cancelado, devolvido) — ✅ código e testes · ⏸ migration `20261210000400_capi_order_events` ainda não aplicada em produção
+## Etapas do pedido devolvidas para a Meta (enviado, entregue, cancelado, devolvido) — ✅ código, testes e migration `20261210000400_capi_order_events` aplicada em produção (07/12/2026, autorizado) · ⏳ envio real depende do WhatsApp Cloud API conectado
 | Item | Estado | Evidência |
 |---|---|---|
 | Compra (Purchase) continua na venda fechada, com valor, sem mudança | ✅ | `marketing.test.ts` |

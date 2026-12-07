@@ -41,13 +41,15 @@ const ramp = (col: number) => RAMP[Math.floor(col)]!;
 const BG = '#0A1712';
 
 // Geometria (desenho deitado)
-const CW = 134, CH = 90;            // cartão
+const CW = 134;                     // largura de cada coluna (célula + nome)
 const STEP = 154, PADX = 20;        // distância entre colunas
-const ROWY = { [-1]: 142, 0: 266, 1: 390 } as const;
-const W = PADX * 2 + STEP * 7 + CW, H = 466;
+const ROWY = { [-1]: 156, 0: 306, 1: 456 } as const;
+const W = PADX * 2 + STEP * 7 + CW, H = 540;
 // Desenho em pé (celular)
-const VSTEP = 128, VCOLX = { [-1]: 78, 0: 220, 1: 362 } as const, VW = 440, VTOP = 24;
-const VH = VTOP + VSTEP * 8 + CH + 30;
+const VSTEP = 152, VCOLX = { [-1]: 84, 0: 240, 1: 396 } as const, VW = 480, VTOP = 70;
+const VH = VTOP + VSTEP * 8 + 90;
+/** Célula cresce com a quantidade (área proporcional). */
+const R_MIN = 15, R_ADD = 17;
 /** Em pé há espaço: o desvio entre negociação e pedido ganha uma linha própria. */
 const vrow = (col: number) => (col === 2.5 ? 3 : col > 2.5 ? col + 1 : col);
 
@@ -55,9 +57,9 @@ const brl = (c: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', c
 const fmt = (v: number) => new Intl.NumberFormat('pt-BR').format(v);
 
 /**
- * Fluxo do funil ao vivo: cada etapa é um cartão (a barra embaixo mostra o tamanho em relação à maior etapa),
+ * Fluxo do funil ao vivo: cada etapa é uma célula que cresce com a quantidade,
  * e pontos de luz correm pelas ligações quando houve movimento na última hora.
- * Quando um número muda entre uma atualização e outra, o cartão pulsa e mostra a diferença.
+ * Quando um número muda entre uma atualização e outra, a célula pulsa e mostra a diferença.
  */
 export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeData>; hrefs: Partial<Record<FlowNodeKey, string>> }) {
   const router = useRouter();
@@ -95,36 +97,20 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
 
   const max = Math.max(1, ...NODES.map((nd) => data[nd.key].value));
   const node = (k: FlowNodeKey) => NODES.find((n) => n.key === k)!;
-  // centro de cada cartão
+  // centro de cada célula
   const pos = useMemo(() => Object.fromEntries(NODES.map((nd) => [nd.key, vertical
-    ? { x: VCOLX[nd.row], y: VTOP + CH / 2 + vrow(nd.col) * VSTEP }
+    ? { x: VCOLX[nd.row], y: VTOP + vrow(nd.col) * VSTEP }
     : { x: PADX + CW / 2 + nd.col * STEP, y: ROWY[nd.row] }])) as Record<FlowNodeKey, { x: number; y: number }>, [vertical]);
   const linked = (k: FlowNodeKey) => !hover || k === hover || EDGES.some(([a, b]) => (a === hover && b === k) || (b === hover && a === k));
 
-  /** Ligação: sai da borda do cartão e entra na borda do próximo, em curva suave. */
+  /** Ligação: curva suave de centro a centro (as células ficam por cima). */
   const path = (a: FlowNodeKey, b: FlowNodeKey) => {
     const p = pos[a], q = pos[b];
-    const sameLine = vertical ? Math.abs(p.y - q.y) < 1 : Math.abs(p.x - q.x) < 1;
-    // cartões encavalados (desvio entre duas colunas): liga pela borda de cima/baixo (ou dos lados, em pé)
-    if (!sameLine && (vertical ? Math.abs(q.y - p.y) < CH : Math.abs(q.x - p.x) < CW)) {
-      if (vertical) {
-        const dir = q.x > p.x ? 1 : -1, s = q.y > p.y ? CH / 4 : -CH / 4;
-        const x1 = p.x + dir * CW / 2, x2 = q.x - dir * CW / 2, y1 = p.y + s, y2 = q.y - s, m = (x1 + x2) / 2;
-        return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`;
-      }
-      const dir = q.y > p.y ? 1 : -1, s = q.x > p.x ? CW / 4 : -CW / 4;
-      const y1 = p.y + dir * CH / 2, y2 = q.y - dir * CH / 2, x1 = p.x + s, x2 = q.x - s, m = (y1 + y2) / 2;
-      return `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`;
-    }
-    if (vertical) {
-      if (sameLine) { const dir = q.x > p.x ? 1 : -1; const x1 = p.x + dir * CW / 2, x2 = q.x - dir * CW / 2; return `M${x1},${p.y} L${x2},${q.y}`; }
-      const y1 = p.y + CH / 2, y2 = q.y - CH / 2, m = (y1 + y2) / 2;
-      return `M${p.x},${y1} C${p.x},${m} ${q.x},${m} ${q.x},${y2}`;
-    }
-    if (sameLine) { const dir = q.y > p.y ? 1 : -1; const y1 = p.y + dir * CH / 2, y2 = q.y - dir * CH / 2; return `M${p.x},${y1} L${q.x},${y2}`; }
-    const x1 = p.x + CW / 2, x2 = q.x - CW / 2, m = (x1 + x2) / 2;
-    return `M${x1},${p.y} C${m},${p.y} ${m},${q.y} ${x2},${q.y}`;
+    if (vertical) { const m = (p.y + q.y) / 2; return `M${p.x},${p.y} C${p.x},${m} ${q.x},${m} ${q.x},${q.y}`; }
+    const m = (p.x + q.x) / 2;
+    return `M${p.x},${p.y} C${m},${p.y} ${m},${q.y} ${q.x},${q.y}`;
   };
+  const radius = (v: number) => R_MIN + R_ADD * Math.sqrt(v / max);
 
   const vbW = vertical ? VW : W, vbH = vertical ? VH : H;
   const color = (k: FlowNodeKey) => ramp(node(k).col);
@@ -140,7 +126,7 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
           </span>
           Fluxo ao vivo
         </p>
-        <p className="hidden text-[11px] text-white/40 sm:block">Barra = tamanho em relação à maior etapa · luz correndo = movimento na última hora</p>
+        <p className="hidden text-[11px] text-white/40 sm:block">Tamanho da célula = quantidade · luz correndo = movimento na última hora</p>
       </div>
       <svg viewBox={`0 0 ${vbW} ${vbH}`} className="block h-auto w-full" role="img" aria-label="Fluxo do funil: quantidade em cada etapa">
         <defs>
@@ -151,10 +137,10 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
             <stop offset="0%" stopColor="#fff" stopOpacity="1" /><stop offset="100%" stopColor="#fff" stopOpacity="0" />
           </radialGradient>
           <mask id="flow-mask"><rect width={vbW} height={vbH} fill="url(#flow-fade)" /></mask>
-          <linearGradient id="flow-card" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#17352B" /><stop offset="100%" stopColor="#0E211B" />
-          </linearGradient>
-          <filter id="flow-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
+          <radialGradient id="flow-cell" cx="38%" cy="32%" r="75%">
+            <stop offset="0%" stopColor="#fff" stopOpacity=".22" /><stop offset="100%" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+          <filter id="flow-glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="9" /></filter>
           {EDGES.map(([a, b]) => <path key={`p-${a}-${b}`} id={`flow-e-${a}-${b}`} d={path(a, b)} />)}
         </defs>
         <rect width={vbW} height={vbH} fill="url(#flow-grid)" mask="url(#flow-mask)" />
@@ -172,8 +158,8 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
         })}
         {/* Espinha principal (linha de base atrás dos cartões) */}
         {!vertical
-          ? <line x1={PADX + CW / 2} x2={PADX + CW / 2 + 7 * STEP} y1={ROWY[0]} y2={ROWY[0]} stroke="rgba(207,245,168,.035)" strokeWidth={CH + 22} strokeLinecap="round" />
-          : <line y1={VTOP + CH / 2} y2={VTOP + CH / 2 + 8 * VSTEP} x1={VCOLX[0]} x2={VCOLX[0]} stroke="rgba(207,245,168,.035)" strokeWidth={CW + 8} strokeLinecap="round" />}
+          ? <line x1={PADX + CW / 2} x2={PADX + CW / 2 + 7 * STEP} y1={ROWY[0]} y2={ROWY[0]} stroke="rgba(207,245,168,.03)" strokeWidth={2 * (R_MIN + R_ADD) + 30} strokeLinecap="round" />
+          : <line y1={VTOP} y2={VTOP + 8 * VSTEP} x1={VCOLX[0]} x2={VCOLX[0]} stroke="rgba(207,245,168,.03)" strokeWidth={2 * (R_MIN + R_ADD) + 30} strokeLinecap="round" />}
 
         {/* Ligações */}
         {EDGES.map(([a, b]) => {
@@ -215,8 +201,8 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
           const sub = nd.key === 'conversations' && d.extra ? `${fmt(d.extra)} sem resposta`
             : nd.key === 'tasks' && d.extra ? `${fmt(d.extra)} atrasada${d.extra > 1 ? 's' : ''}`
             : d.cents ? brl(d.cents) : nd.when;
-          const share = d.value / max;
-          const x0 = -CW / 2, y0 = -CH / 2;
+          const r = radius(d.value);
+          const lit = hover === nd.key;
           return (
             <g key={nd.key} transform={`translate(${p.x},${p.y})`} opacity={linked(nd.key) ? 1 : 0.28}
               className={`transition-opacity duration-300 ${href ? 'cursor-pointer' : ''}`}
@@ -225,21 +211,21 @@ export function FlowGraph({ data, hrefs }: { data: Record<FlowNodeKey, FlowNodeD
               role={href ? 'link' : undefined} tabIndex={href ? 0 : undefined} aria-label={`${nd.label}: ${d.value} (${nd.when})`}
               onKeyDown={href ? (e) => { if (e.key === 'Enter') router.push(href); } : undefined}
               onFocus={() => setHover(nd.key)} onBlur={() => setHover(null)}>
-              <g className={still ? '' : 'flow-float'} style={{ animationDelay: `${-i * 0.55}s` }}>
-                {!empty && <rect x={x0 + 8} y={y0 + 10} width={CW - 16} height={CH - 10} rx={16} fill={c} opacity={hover === nd.key ? 0.35 : 0.16} filter="url(#flow-glow)" />}
-                {ch && !still && <rect key={ch.n} x={x0} y={y0} width={CW} height={CH} rx={16} fill="none" stroke={c} strokeWidth={2} className="flow-ping" />}
-                <rect x={x0} y={y0} width={CW} height={CH} rx={16} fill="url(#flow-card)"
-                  stroke={c} strokeOpacity={empty ? 0.14 : hover === nd.key ? 0.95 : spine ? 0.55 : 0.35} strokeWidth={1.2} />
-                {/* marcador da etapa */}
-                <circle cx={x0 + 15} cy={y0 + 17} r={3.2} fill={c} opacity={empty ? 0.3 : 1} />
-                <text x={x0 + 25} y={y0 + 21} fontSize={12.5} fontWeight={600} fill="rgba(238,251,221,.78)">{nd.label}</text>
-                <text x={x0 + 13} y={y0 + 50} className="tabular-nums" fontSize={27} fontWeight={700} fill={empty ? 'rgba(255,255,255,.35)' : '#fff'}>{fmt(d.value)}</text>
-                <text x={x0 + 13} y={y0 + 68} fontSize={11.5} fill={d.cents ? c : 'rgba(255,255,255,.38)'} fontWeight={d.cents ? 600 : 400}>{sub}</text>
-                {/* barra de volume */}
-                <rect x={x0 + 13} y={y0 + CH - 11} width={CW - 26} height={3} rx={1.5} fill="rgba(255,255,255,.07)" />
-                {!empty && <rect x={x0 + 13} y={y0 + CH - 11} width={Math.max(4, (CW - 26) * share)} height={3} rx={1.5} fill={c} />}
+              <g className={still ? '' : 'flow-float'} style={{ animationDelay: `${-i * 0.7}s` }}>
+                {!empty && <circle r={r + 6} fill={c} opacity={lit ? 0.55 : 0.32} filter="url(#flow-glow)" />}
+                {ch && !still && <circle key={ch.n} r={r} fill="none" stroke={c} strokeWidth={2} className="flow-ping" />}
+                <circle r={r} fill={empty ? '#13241D' : c} fillOpacity={empty ? 1 : 0.16} stroke={c} strokeOpacity={empty ? 0.25 : lit ? 1 : 0.85} strokeWidth={1.5} />
+                {!empty && <circle r={r} fill="url(#flow-cell)" />}
+                {spine && !empty && <circle r={r + 5} fill="none" stroke={c} strokeOpacity={0.18} strokeWidth={1} strokeDasharray="2 4" />}
+                <circle r={Math.max(3, r * 0.28)} fill={c} opacity={empty ? 0.25 : 0.95} />
+                <text y={-r - 11} textAnchor="middle" className="tabular-nums" fontSize={24} fontWeight={700} stroke={BG} strokeWidth={5} paintOrder="stroke"
+                  fill={empty ? 'rgba(255,255,255,.45)' : '#fff'}>{fmt(d.value)}</text>
+                <text y={r + 22} textAnchor="middle" fontSize={15} fontWeight={600} stroke={BG} strokeWidth={5} paintOrder="stroke" fill="rgba(238,251,221,.85)">{nd.label}</text>
+                <text y={r + 40} textAnchor="middle" fontSize={12.5} stroke={BG} strokeWidth={4} paintOrder="stroke"
+                  fill={d.cents ? c : 'rgba(255,255,255,.42)'} fontWeight={d.cents ? 600 : 400}>{sub}</text>
                 {ch && (
-                  <text key={`d-${ch.n}`} x={x0 + CW - 4} y={y0 - 6} textAnchor="end" fontSize={13} fontWeight={700} fill={ch.d > 0 ? '#CFF5A8' : '#FCA5A5'} className="flow-delta">
+                  <text key={`d-${ch.n}`} x={r + 5} y={-r + 2} fontSize={15} fontWeight={700} stroke={BG} strokeWidth={4} paintOrder="stroke"
+                    fill={ch.d > 0 ? '#CFF5A8' : '#FCA5A5'} className="flow-delta">
                     {ch.d > 0 ? `+${ch.d}` : ch.d}
                   </text>
                 )}

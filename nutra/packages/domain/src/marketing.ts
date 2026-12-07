@@ -207,3 +207,53 @@ export function campaignUtmLink(baseUrl: string, c: Pick<Campaign, 'code' | 'utm
   u.searchParams.set('utm_content', c.code);
   return u.toString();
 }
+
+// ---------------------------------------------------------------------
+// Dashboard de tráfego (estilo UTMify): tudo do banco, aqui só junta
+// ---------------------------------------------------------------------
+export interface TrafficTotals {
+  spendCents: number; impressions: number; clicks: number; conversations: number; orders: number; attributedOrders: number;
+  revenueCents: number; attributedRevenueCents: number; receivedCents: number; attributedReceivedCents: number;
+  frustratedCents: number; delivered: number; roas: number | null; roasBooked: number | null; cpaCents: number | null;
+}
+export interface TrafficDashboard {
+  from: string; to: string; prevFrom: string; prevTo: string;
+  totals: TrafficTotals; prev: TrafficTotals;
+  days: MarketingRow[]; campaigns: MarketingRow[]; platforms: MarketingRow[];
+  hours: { h: number; conversations: number; orders: number; revenueCents: number }[];
+  weekdays: { d: number; conversations: number; orders: number }[];
+}
+
+function totalsOf(r: MarketingReport): TrafficTotals {
+  const sum = (f: (x: MarketingRow) => number) => r.rows.reduce((a, x) => a + f(x), 0);
+  return {
+    spendCents: r.totals.spendCents, impressions: sum((x) => x.impressions), clicks: sum((x) => x.clicks),
+    conversations: r.totals.conversations, orders: r.totals.orders, attributedOrders: r.totals.attributedOrders,
+    revenueCents: r.totals.revenueCents, attributedRevenueCents: r.totals.attributedRevenueCents,
+    receivedCents: r.totals.receivedCents, attributedReceivedCents: r.totals.attributedReceivedCents,
+    frustratedCents: sum((x) => x.frustratedCents), delivered: sum((x) => x.delivered),
+    roas: r.totals.roas, roasBooked: r.totals.roasBooked, cpaCents: r.totals.cpaCents,
+  };
+}
+
+const shift = (d: string, days: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + days); return x.toISOString().slice(0, 10); };
+
+export async function trafficDashboard(tx: Tx, org: string, raw: unknown = {}): Promise<TrafficDashboard> {
+  const p = period(raw);
+  await requirePermission(tx, org, 'marketing.read');
+  const len = Math.round((Date.parse(`${p.to}T12:00:00Z`) - Date.parse(`${p.from}T12:00:00Z`)) / 86400000) + 1;
+  const prevTo = shift(p.from, -1); const prevFrom = shift(prevTo, -(len - 1));
+  // em sequência: a mesma transação não aceita consultas em paralelo
+  const byCampaign = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign' });
+  const byDay = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'day' });
+  const byPlatform = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'platform' });
+  const prev = await marketingReport(tx, org, { from: prevFrom, to: prevTo, group: 'platform' });
+  const h = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_hours($1,$2,$3) as r', [org, p.from, p.to]))).rows[0]!.r;
+  return {
+    from: p.from, to: p.to, prevFrom, prevTo,
+    totals: totalsOf(byCampaign), prev: totalsOf(prev),
+    days: byDay.rows, campaigns: byCampaign.rows, platforms: byPlatform.rows,
+    hours: ((h.hours as Record<string, unknown>[]) ?? []).map((x) => ({ h: n(x.h), conversations: n(x.conversations), orders: n(x.orders), revenueCents: n(x.revenue_cents) })),
+    weekdays: ((h.weekdays as Record<string, unknown>[]) ?? []).map((x) => ({ d: n(x.d), conversations: n(x.conversations), orders: n(x.orders) })),
+  };
+}

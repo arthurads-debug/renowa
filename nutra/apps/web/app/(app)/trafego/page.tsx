@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import { marketingReport } from '@nutra/domain';
-import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS, formatBRL } from '@nutra/shared';
+import { listAdAccounts, marketingReport, trafficDashboard } from '@nutra/domain';
+import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS, businessDate, formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, periodFrom } from '@/lib/period';
-import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
+import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { PeriodForm } from '@/components/ui/period-form';
 import { Tone } from '@/components/ui/status-badge';
-import { Bars } from '@/components/ui/bars';
+import { AutoRefresh } from '@/components/ui/auto-refresh';
+import { TrafficDashboard } from '@/components/traffic/dashboard';
 import { MarketingNav, roasText } from './nav';
 
-export const metadata = { title: 'Visão de tráfego' };
+export const metadata = { title: 'Dashboard de tráfego' };
 const GROUPS = { campaign: 'Por campanha', platform: 'Por plataforma', day: 'Por dia' } as const;
 type SP = { de?: string; ate?: string; por?: string };
 
@@ -18,20 +19,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams;
   const { from, to } = periodFrom(sp);
   const group = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).find((k) => k === sp.por) ?? 'campaign';
-  const [r, daily] = await asCurrentUser(async (tx) => [
+  const [r, dash, accounts] = await asCurrentUser(async (tx) => [
     await marketingReport(tx, ctx.org.organizationId, { from, to, group }),
-    await marketingReport(tx, ctx.org.organizationId, { from, to, group: 'day' }),
+    await trafficDashboard(tx, ctx.org.organizationId, { from, to }),
+    await listAdAccounts(tx, ctx.org.organizationId),
   ] as const);
   const t = r.totals;
-  const days = daily.rows;
+  const live = accounts.filter((a) => a.enabled && a.available);
+  const synced = live.map((a) => a.lastSyncedAt).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const label = (k: string | null, key: string) => key === 'none' ? 'Sem origem identificada'
     : group === 'platform' ? CAMPAIGN_PLATFORM[key] ?? key : group === 'day' ? brDate(key) : k ?? key;
   const empty = t.spendCents === 0 && t.orders === 0 && t.conversations === 0;
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Marketing" title="Visão de tráfego"
-        description="Investimento lançado pela equipe × conversas e pedidos atribuídos às campanhas. ROAS sobre o que já foi recebido desses pedidos (dinheiro no caixa), não sobre o vendido." />
+      <PageHeader eyebrow="Marketing" title="Dashboard de tráfego"
+        description="Investimento das contas de anúncio × conversas, pedidos e dinheiro recebido. Atualiza sozinho a cada minuto.">
+        <AutoRefresh seconds={60} />
+      </PageHeader>
       <MarketingNav current="/trafego" permissions={ctx.permissions} />
+      <TrafficDashboard data={dash} today={businessDate()} accounts={live.length}
+        lastSync={synced ? formatDateTime(synced) : null}
+        connectHref={ctx.permissions.has('marketing.manage') ? '/trafego/conexoes' : null} />
+      <h2 className="pt-2 text-lg font-bold text-forest-900">Detalhamento</h2>
       <PeriodForm from={from} to={to}>
         <label className="label">Agrupar<select name="por" defaultValue={group} className="input mt-1">
           {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((k) => <option key={k} value={k}>{GROUPS[k]}</option>)}</select></label>
@@ -43,23 +52,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </EmptyState>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Investimento" value={formatBRL(t.spendCents)} sub={`${brDate(from)} a ${brDate(to)}`} />
-            <Stat label="Pedidos atribuídos" value={t.attributedOrders} sub={`de ${t.orders} confirmados · ${formatBRL(t.attributedRevenueCents)} vendidos`} />
-            <Stat label="CPA" value={t.cpaCents === null ? '—' : formatBRL(t.cpaCents)} sub="investimento ÷ pedidos atribuídos" />
-            <Stat label="ROAS (recebido)" value={roasText(t.roas)} sub={`${formatBRL(t.attributedReceivedCents)} recebidos · vendido ${roasText(t.roasBooked)}`}
-              tone={t.roas !== null && t.roas < 1 ? 'warn' : 'default'} />
-          </section>
-
-          {days.length > 1 && (
-            <section className="grid gap-4 lg:grid-cols-2">
-              <div className="card"><h2 className="font-bold text-forest-900">Investimento por dia</h2>
-                <div className="mt-3"><Bars data={days.map((d) => d.spendCents)} format={(v) => formatBRL(v)} label={(i) => brDate(days[i]!.key).slice(0, 5)} /></div></div>
-              <div className="card"><h2 className="font-bold text-forest-900">Pedidos confirmados por dia</h2>
-                <div className="mt-3"><Bars data={days.map((d) => d.orders)} label={(i) => brDate(days[i]!.key).slice(0, 5)} /></div></div>
-            </section>
-          )}
-
           <section className="card overflow-x-auto p-0">
             <table className="w-full min-w-[860px] text-sm">
               <thead className="bg-forest-50/60 text-left text-xs uppercase tracking-wide text-forest-400">

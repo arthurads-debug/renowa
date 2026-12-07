@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addMember, attributeInbound, claimConversation, createCampaign, createCustomer, createDemoOrganization, createOrder, createOrganization,
-  getConversation, ingestInbound, linkAdToCampaign, listAdSpend, listCampaigns, marketingReport, receiveOrder, recordAdSpend, saveProduct,
+  getConversation, ingestInbound, linkAdToCampaign, listAdSpend, listCampaigns, marketingReport, trafficDashboard, receiveOrder, recordAdSpend, saveProduct,
   setConversationCampaign, setOrderCampaign, trackingSummary, transitionOrder, updateCampaign, campaignUtmLink, campaignWhatsAppLink,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
@@ -110,6 +110,18 @@ d('Fase 6 · Marketing (Postgres real)', () => {
     r = await asUser(db, mkt.id, (tx) => marketingReport(tx, org, { from: today(), to: today(), group: 'platform' }));
     expect(r.rows.find((x) => x.key === 'meta')!.orders).toBe(2);
     await expect(asUser(db, mkt.id, (tx) => setOrderCampaign(tx, org, { orderId: o2, campaignId: null }))).rejects.toThrow();
+
+    // Dashboard de tráfego: mesmos números do relatório, mais funil, horas, dias da semana e período anterior
+    const d = await asUser(db, mkt.id, (tx) => trafficDashboard(tx, org, { from: today(), to: today() }));
+    expect(d.totals.spendCents).toBe(8000); expect(d.totals.clicks).toBe(12);
+    expect(d.totals.orders).toBe(2); expect(d.totals.attributedOrders).toBe(2);
+    expect(d.hours).toHaveLength(24); expect(d.weekdays).toHaveLength(7);
+    expect(d.hours.reduce((a, h) => a + h.orders, 0)).toBe(2);
+    expect(d.weekdays.reduce((a, w) => a + w.orders, 0)).toBe(2);
+    expect(d.prevTo < d.from).toBe(true); expect(d.prev.orders).toBe(0);
+    expect(d.platforms.find((x) => x.key === 'meta')!.orders).toBe(2);
+    const outsider = await createUser(db, 'mk-fora');
+    await expect(asUser(db, outsider.id, (tx) => trafficDashboard(tx, org, {}))).rejects.toThrow();
 
     // Vendedor responsável informa a origem do atendimento (system message registrada)
     const g = (await asUser(db, mkt.id, (tx) => listCampaigns(tx, org))).find((c) => c.platform === 'google')!;

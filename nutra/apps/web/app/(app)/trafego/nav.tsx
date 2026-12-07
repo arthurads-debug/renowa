@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Permission } from '@nutra/shared';
 
 const ITEMS: { href: string; label: string; perm: Permission }[] = [
-  { href: '/trafego', label: 'Resultado', perm: 'marketing.read' },
+  { href: '/trafego', label: 'Dashboard', perm: 'marketing.read' },
   { href: '/trafego/campanhas', label: 'Campanhas', perm: 'marketing.read' },
   { href: '/trafego/investimento', label: 'Investimento', perm: 'marketing.read' },
   { href: '/trafego/conexoes', label: 'Conexões', perm: 'marketing.read' },

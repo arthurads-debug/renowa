@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { listAutomationRuns, listAutomations, whatsappConnection, type Automation } from '@nutra/domain';
 import { FINANCIAL_STATUS, LOGISTICS_STATUS, formatDateTime } from '@nutra/shared';
+import { SELLER_DELIVERED_MESSAGE } from '@nutra/automation-engine';
+import { AUTOMATION_VARS } from '@nutra/validation';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { listTemplates, waConfig } from '@/lib/whatsapp';
 import { PageHeader } from '@/components/ui/page-header';
@@ -16,8 +18,14 @@ const TRIGGER: Record<Automation['trigger'], string> = {
   'conversation.new': 'Cliente inicia uma conversa nova', 'order.confirmed': 'Pedido confirmado',
   'order.logistics': 'Pedido muda de situação na entrega', 'order.financial': 'Pedido muda de situação no financeiro',
 };
-const ACTION: Record<Automation['action'], string> = { whatsapp: 'Enviar mensagem no WhatsApp do cliente', task: 'Criar tarefa para o vendedor', notify: 'Avisar o vendedor no Nutra' };
-const VARS = ['nome', 'primeiro_nome', 'pedido', 'valor', 'rastreio', 'transportadora', 'vendedor'] as const;
+const ACTION: Record<Automation['action'], string> = {
+  whatsapp: 'Enviar mensagem no WhatsApp do cliente', whatsapp_seller: 'Enviar mensagem no WhatsApp da atendente do pedido',
+  task: 'Criar tarefa para o vendedor', notify: 'Avisar o vendedor no Nutra',
+};
+const VARS = AUTOMATION_VARS;
+// Variáveis do modelo sugerido para a atendente, na ordem {{1}}…{{8}}
+const SELLER_TEMPLATE_PARAMS = ['pedido', 'nome', 'telefone', 'endereco', 'itens', 'valor', 'a_receber', 'link_whatsapp'] as const;
+const SELLER_TEMPLATE_TEXT = 'Pedido {{1}} entregue. Cliente: {{2}} · WhatsApp: {{3}} · Endereço: {{4}} · Itens: {{5}} · Total: {{6}} · Falta receber: {{7}}. Abra a conversa para cobrar: {{8}}';
 const statusLabel = (a: Automation) => a.triggerStatus ? (a.trigger === 'order.logistics' ? LOGISTICS_STATUS : FINANCIAL_STATUS)[a.triggerStatus as never] ?? a.triggerStatus : null;
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ editar?: string }> }) {
@@ -42,6 +50,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <Link href="/admin/integracoes/whatsapp" className="font-semibold underline">Integrações</Link>. Até lá, automações de mensagem ficam registradas como &quot;não enviada&quot;.
         </div>
       )}
+
+      {canManage && !list.some((a) => a.action === 'whatsapp_seller') && (
+        <section className="card flex flex-wrap items-center justify-between gap-4 border-leaf-200 bg-gradient-to-r from-lime-50 to-white">
+          <div className="max-w-2xl">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-leaf-600">Pronta para usar</p>
+            <h2 className="font-bold text-forest-900">Pedido entregue → WhatsApp da atendente para cobrar</h2>
+            <p className="text-sm text-forest-500">Quando o pedido é entregue, a atendente recebe no WhatsApp dela os dados do cliente, do pedido, quanto falta receber e o link que abre direto a conversa com o cliente.</p>
+          </div>
+          <ActionForm action={saveAutomationAction} submit="Criar esta automação" goTo="/automacoes/regras?editar=:id#form">
+            <input type="hidden" name="name" value="Pedido entregue: atendente cobra" />
+            <input type="hidden" name="trigger" value="order.logistics" /><input type="hidden" name="triggerStatus" value="delivered" />
+            <input type="hidden" name="action" value="whatsapp_seller" /><input type="hidden" name="message" value={SELLER_DELIVERED_MESSAGE} />
+          </ActionForm>
+        </section>)}
 
       <section className="card overflow-x-auto">
         {list.length === 0 ? <p className="text-sm text-forest-500">Nenhuma automação ainda.{canManage && ' Crie a primeira abaixo — por exemplo, avisar o cliente com o código de rastreio quando o pedido for postado.'}</p> : (
@@ -96,7 +118,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                 placeholder="Olá {primeiro_nome}! Seu pedido {pedido} foi postado. Código de rastreio: {rastreio} ({transportadora})." />
               <span className="mt-1 block text-xs font-normal text-forest-400">Use {VARS.map((x) => `{${x}}`).join(' ')} para preencher com os dados do pedido.</span></label>
             <div className="space-y-3 rounded-xl border border-forest-100 p-3 md:col-span-2">
-              <p className="text-sm font-semibold text-forest-900">Modelo aprovado do WhatsApp (para clientes que não escreveram nas últimas 24 h)</p>
+              <p className="text-sm font-semibold text-forest-900">Modelo aprovado do WhatsApp (para quem não escreveu para a empresa nas últimas 24 h)</p>
               <p className="text-xs text-forest-500">O WhatsApp só deixa a empresa mandar texto livre até 24 h depois da última mensagem do cliente. Avisos de envio e entrega costumam cair fora dessa janela: escolha um modelo aprovado no WhatsApp Manager. Se a janela estiver aberta, o Nutra manda o texto acima.</p>
               {templates.length > 0 ? (
                 <label className="label">Modelo
@@ -106,7 +128,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
                   </select></label>
               ) : <p className="text-xs text-forest-400">{waOn ? 'Nenhum modelo aprovado na conta do WhatsApp ainda. Crie em business.facebook.com › WhatsApp Manager › Modelos de mensagem.' : 'Os modelos aparecem aqui quando o WhatsApp estiver conectado.'}
                 {e?.templateName && <input type="hidden" name="template" value={`${e.templateName}|${e.templateLang}`} />}</p>}
-              <div className="grid gap-2 sm:grid-cols-3">{[0, 1, 2].map((i) => (
+              <details className="rounded-lg bg-forest-50 p-3 text-xs text-forest-600">
+                <summary className="cursor-pointer font-semibold text-forest-800">Modelo sugerido para a mensagem à atendente (pedido entregue)</summary>
+                <p className="mt-2">No WhatsApp Manager, crie um modelo da categoria <b>Utilidade</b>, idioma Português (BR), com este texto:</p>
+                <p className="mt-2 rounded-md bg-white p-2 font-mono text-[11px] text-forest-800">{SELLER_TEMPLATE_TEXT}</p>
+                <p className="mt-2">Depois de aprovado, escolha-o acima e preencha as variáveis nesta ordem: {SELLER_TEMPLATE_PARAMS.map((v, i) => `{{${i + 1}}} ${v}`).join(' · ')}.
+                  Sem modelo, a mensagem só chega se a atendente tiver escrito para o número da empresa nas últimas 24 h.</p>
+              </details>
+              <div className="grid gap-2 sm:grid-cols-4">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                 <label key={i} className="label">{`Variável {{${i + 1}}} do modelo`}
                   <select name="params" defaultValue={e?.templateParams[i] ?? ''} className="input mt-1">
                     <option value="">—</option>{VARS.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>))}

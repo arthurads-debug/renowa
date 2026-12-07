@@ -40,3 +40,15 @@ test('Privacidade e Exclusão de dados são públicas (exigidas pela Meta), sem 
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   }
 });
+
+test('app para o celular: service worker, manifesto e ícones são públicos (o navegador os busca sem sessão)', async ({ request }) => {
+  const sw = await request.get('/nutra/sw.js', { maxRedirects: 0 });
+  expect(sw.status()).toBe(200);
+  expect(await sw.text()).toContain("addEventListener('push'");
+  const mf = await request.get('/nutra/manifest.webmanifest', { maxRedirects: 0 });
+  expect(mf.status()).toBe(200);
+  expect(await mf.json()).toMatchObject({ display: 'standalone', scope: '/nutra/', start_url: '/nutra/visao-geral' });
+  const icon = await request.get('/nutra/pwa-icon/192', { maxRedirects: 0 });
+  expect(icon.status()).toBe(200);
+  expect(icon.headers()['content-type']).toContain('image/png');
+});

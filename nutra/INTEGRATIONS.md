@@ -69,6 +69,19 @@ Fontes: cloud-api/messages/interactive-reply-buttons-messages, interactive-list-
 - **Sem telefone (BSUID):** a página avisa que alguns usuários chegam só com `from_user_id`; o Nutra ainda ignora essas mensagens (já registrado na Cloud API acima).
 - **Estado:** código e testes com `fetch` simulado; **nunca executado contra a API real** (depende do `WHATSAPP_ACCESS_TOKEN` e do número conectado).
 
+## Web Push (notificações no celular) — documentação lida em 2026-12-07
+- Biblioteca `web-push` 4.0.0 (github.com/web-push-libs/web-push, README): `sendNotification(subscription, payload, options)` com `vapidDetails {subject, publicKey, privateKey}`, `TTL` (s), `urgency` (`very-low|low|normal|high`), `timeout`; `generateVAPIDKeys()` devolve `publicKey`/`privateKey` em Base64 URL-safe, a gerar uma vez e guardar. O `subject` deve ser `https:` ou `mailto:` real — a Apple recusa localhost com `403 BadJwtToken`.
+- Assinatura expirada: web.dev "Sending messages with web push libraries" — respostas `404` e `410` significam que a inscrição não vale mais e deve ser apagada.
+- MDN `PushManager.subscribe()`: `applicationServerKey` é a chave pública VAPID (P-256); `userVisibleOnly: true` é obrigatório no Chrome/Edge; pedir dentro de um gesto do usuário (toque no botão).
+- iPhone/iPad (webkit.org/blog/13878): Web Push só em app da Tela de Início, iOS/iPadOS 16.4+, manifesto com `display` `standalone`/`fullscreen`, permissão pedida a partir de toque do usuário. Não exige conta de desenvolvedor Apple.
+- No Nutra: chaves VAPID em `private.web_push_keys` (geradas pelo servidor), inscrições em `public.push_subscriptions`, envio pelo consumidor `web-push` do outbox (`notification.created`), service worker em `/nutra/sw.js`.
+
+## WhatsApp Cloud API — mensagem para a atendente (documentação lida em 2026-12-07)
+- Fora da janela de atendimento de 24 h só modelos podem ser enviados (Templates; erro `131047` "More than 24 hours have passed since the recipient last replied…" → "Send the recipient a template message instead"). A atendente raramente escreve para o número da empresa, então a automação usa modelo aprovado.
+- Categoria **Utilidade**: não promocional e ligado a uma ação/pedido do usuário (Template categorization). Corpo até 1024 caracteres; variáveis `{{1}}…` na ordem; quantidade de valores diferente do modelo dá `132000`; variável não pode abrir nem fechar o texto (`2388299`).
+- Não encontrei na documentação regra sobre quebra de linha/tab/espaços repetidos dentro do valor da variável; por cautela o Nutra envia cada valor em uma linha (`templateParam`).
+- Texto sugerido (exibido em Automações): "Pedido {{1}} entregue. Cliente: {{2}} · WhatsApp: {{3}} · Endereço: {{4}} · Itens: {{5}} · Total: {{6}} · Falta receber: {{7}}. Abra a conversa para cobrar: {{8}}" → variáveis pedido, nome, telefone, endereco, itens, valor, a_receber, link_whatsapp. O link `https://wa.me/<DDI+número>` abre a conversa com o cliente.
+
 ## Google Ads (Fase 6) — documentação oficial lida em 2026-12-03
 Fontes: google-ads/api/docs/sunset-dates, release-notes, rest/overview, rest/common/search, rest/auth, rest/examples, get-started/dev-token, api-policy/access-levels, account-management/get-account-hierarchy, fields/v26/customer, fields/v26/metrics, identity/protocols/oauth2/web-server.
 - **Versão:** v26 (14/10/2026), desligamento previsto nov/2027; v27 prevista para jan/2027. O Nutra usa **v26** (troca por `GOOGLE_ADS_API_VERSION`).

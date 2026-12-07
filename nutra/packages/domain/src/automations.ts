@@ -5,7 +5,7 @@ import { DomainError, guard } from './errors';
 import { FINANCIAL_STATUS, LOGISTICS_STATUS } from '@nutra/shared';
 
 export type AutomationTrigger = 'conversation.new' | 'order.confirmed' | 'order.logistics' | 'order.financial';
-export type AutomationAction = 'whatsapp' | 'task' | 'notify';
+export type AutomationAction = 'whatsapp' | 'whatsapp_seller' | 'task' | 'notify';
 export interface Automation {
   id: string; name: string; trigger: AutomationTrigger; triggerStatus: string | null; action: AutomationAction; message: string | null;
   templateName: string | null; templateLang: string | null; templateParams: string[]; taskDueHours: number | null; enabled: boolean;
@@ -44,12 +44,13 @@ export async function saveAutomation(tx: Tx, org: string, raw: unknown): Promise
   await requirePermission(tx, org, 'automations.manage');
   const [tpl, lang] = a.template ? a.template.split('|') : [null, null];
   const needsStatus = a.trigger === 'order.logistics' || a.trigger === 'order.financial';
+  const wa = a.action === 'whatsapp' || a.action === 'whatsapp_seller';
   if (needsStatus && !(a.triggerStatus! in (a.trigger === 'order.logistics' ? LOGISTICS_STATUS : FINANCIAL_STATUS))) {
     throw new DomainError('invalid', a.trigger === 'order.logistics' ? 'Escolha uma situação de entrega.' : 'Escolha uma situação do financeiro.');
   }
   const { rows } = await guard(tx.query<{ id: string }>('select public.automation_save($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) as id',
     [org, a.automationId ?? null, a.name, a.trigger, needsStatus ? a.triggerStatus : null, a.action, a.message ?? null,
-     a.action === 'whatsapp' ? tpl : null, a.action === 'whatsapp' ? lang : null, a.action === 'whatsapp' && tpl ? a.params : [], a.action === 'task' ? a.dueHours ?? null : null]));
+     wa ? tpl : null, wa ? lang : null, wa && tpl ? a.params : [], a.action === 'task' ? a.dueHours ?? null : null]));
   return rows[0]!.id;
 }
 
@@ -71,6 +72,8 @@ export async function deleteAutomation(tx: Tx, org: string, raw: unknown): Promi
 export interface AutomationCtx {
   order_id?: string; number?: number; total_cents?: number; tracking_code?: string | null; carrier?: string | null;
   seller_id?: string | null; seller_name?: string | null; customer_id?: string | null; customer_name?: string | null; conversation_id?: string | null; wa_id?: string | null;
+  received_cents?: number; seller_whatsapp?: string | null; customer_phone?: string | null; items?: string | null; phone_number_id?: string | null;
+  shipping_address?: { street?: string; number?: string; complement?: string | null; district?: string; city?: string; state?: string; zip?: string } | null;
 }
 
 export async function automationTargets(tx: Tx, org: string, trigger: AutomationTrigger, status: string | null, at: string): Promise<Automation[]> {

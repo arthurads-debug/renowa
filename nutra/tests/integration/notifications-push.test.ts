@@ -1,0 +1,156 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@nutra/database';
+import {
+  addMember, connectWhatsapp, createCustomer, createOrder, createOrganization, listAutomationRuns, myPushDevices, myWhatsapp, pushResult, pushTargets,
+  receiveOrder, saveAutomation, saveProduct, savePushSubscription, sendTestNotification, setMemberWhatsapp, teamWhatsapp, transitionOrder,
+  webPushKeys, webPushKeysInit,
+} from '@nutra/domain';
+import { drainOnce } from '@nutra/events/outbox';
+import { automationConsumer } from '@nutra/automation-engine';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+
+const d = hasDb() ? describe : describe.skip;
+let seq = 0;
+const CFG = { token: 'test-token-xyz', version: 'v27.0', appId: null, appSecret: null };
+const sub = (n: number) => ({ endpoint: `https://push.example.test/send/${Date.now()}-${n}-${++seq}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }, device: 'iPhone · Safari' });
+
+d('Notificações no celular e WhatsApp da atendente (Postgres real)', () => {
+  let db: Db;
+  let owner: { id: string }; let manager: { id: string; email: string }; let seller: { id: string; email: string }; let fin: { id: string; email: string };
+  let org: string; let productId: string; let customerId: string;
+
+  const notifs = async (orderId: string, kind: string) => (await asService(db, (tx) => tx.query(
+    `select user_id, title, body from public.notifications where organization_id = $1 and kind = $2 and link = '/pedidos/' || $3`, [org, kind, orderId]))).rows;
+  const sale = async (who = seller.id) => {
+    const id = await asUser(db, who, (tx) => createOrder(tx, org, { customerId, items: [{ productId, quantity: 2 }], discountCents: '0', shippingCents: '0', sellerId: seller.id }));
+    await asUser(db, who, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'commercial', to: 'confirmed' }));
+    return id;
+  };
+
+  beforeAll(async () => {
+    db = testDb();
+    owner = await createUser(db, 'np-dono'); manager = await createUser(db, 'np-ger'); seller = await createUser(db, 'np-vend'); fin = await createUser(db, 'np-fin');
+    org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Push', slug: uniqueSlug('np') }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: manager.email, role: 'manager' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: fin.email, role: 'finance' }));
+    productId = await asUser(db, owner.id, (tx) => saveProduct(tx, org, null, { sku: `NP-${Date.now()}`, name: 'Colágeno', priceCents: '100,00', costCents: '10,00', active: 'on' }));
+    customerId = await asUser(db, owner.id, (tx) => createCustomer(tx, org, { name: 'Maria Cliente', phone: '91988887777', tags: '' }));
+  });
+  afterAll(() => db.end());
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('venda fechada avisa gestores e a vendedora (menos quem fechou); financeiro não recebe', async () => {
+    const id = await sale();
+    const rows = await notifs(id, 'order.confirmed');
+    const who = rows.map((r) => r.user_id);
+    expect(who).toEqual(expect.arrayContaining([owner.id, manager.id]));
+    expect(who).not.toContain(seller.id);   // ela mesma fechou
+    expect(who).not.toContain(fin.id);
+    expect(rows[0]!.title).toMatch(/^Venda fechada · #\d+ · R\$ 200,00$/);
+    expect(rows[0]!.body).toContain('Maria Cliente');
+
+    // fechada pelo gestor: a vendedora do pedido também é avisada
+    const id2 = await sale(owner.id);
+    expect((await notifs(id2, 'order.confirmed')).map((r) => r.user_id)).toEqual(expect.arrayContaining([manager.id, seller.id]));
+  });
+
+  it('dinheiro recebido (parcial e quitação) avisa gestores e vendedora; o evento leva o id da notificação', async () => {
+    const id = await sale();
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '50,00', method: 'pix' }));
+    let rows = await notifs(id, 'order.received');
+    expect(rows.map((r) => r.user_id).sort()).toEqual([owner.id, manager.id, seller.id].sort());
+    expect(rows[0]!.title).toMatch(/Dinheiro recebido · R\$ 50,00 · pedido #\d+/);
+    expect(rows[0]!.body).toContain('falta receber R$ 150,00');
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '150,00', method: 'pix' }));
+    rows = await notifs(id, 'order.received');
+    expect(rows.filter((r) => /quitado/.test(r.body)).length).toBe(3);
+
+    const ev = await asService(db, (tx) => tx.query(`select payload from public.outbox_events where organization_id = $1 and event_type = 'notification.created' order by occurred_at desc limit 1`, [org]));
+    expect(ev.rows[0]!.payload.notification_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('aparelho inscrito: cada um vê só os seus; serviço lista destinos; aparelho que saiu é apagado', async () => {
+    const s1 = sub(1);
+    await asUser(db, seller.id, (tx) => savePushSubscription(tx, s1));
+    await asUser(db, seller.id, (tx) => savePushSubscription(tx, s1));            // repetir não duplica
+    await expect(asUser(db, seller.id, (tx) => savePushSubscription(tx, { ...sub(2), endpoint: 'http://inseguro.test/x' }))).rejects.toThrow();
+    expect(await asUser(db, seller.id, (tx) => myPushDevices(tx))).toHaveLength(1);
+    expect(await asUser(db, owner.id, (tx) => myPushDevices(tx))).toHaveLength(0);
+    await expect(asUser(db, owner.id, (tx) => tx.query('insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ($1,$2,$3,$4)', [owner.id, 'https://x.test/1', 'B'.repeat(87), 'a'.repeat(22)]))).rejects.toThrow();
+    await expect(asUser(db, seller.id, (tx) => tx.query('select * from public.push_targets($1)', ['00000000-0000-0000-0000-000000000000']))).rejects.toThrow();
+
+    await asUser(db, seller.id, (tx) => sendTestNotification(tx, org));
+    const n = (await asService(db, (tx) => tx.query(`select id from public.notifications where user_id = $1 and kind = 'push.test'`, [seller.id]))).rows[0]!.id as string;
+    const targets = await asService(db, (tx) => pushTargets(tx, n));
+    expect(targets).toHaveLength(1);
+    expect(targets[0]).toMatchObject({ endpoint: s1.endpoint, title: 'Notificações ativadas ✓', link: '/notificacoes' });
+
+    await asService(db, (tx) => pushResult(tx, s1.endpoint, false, true));
+    expect(await asUser(db, seller.id, (tx) => myPushDevices(tx))).toHaveLength(0);
+  });
+
+  it('chaves VAPID: gravadas uma vez só, invisíveis para usuários', async () => {
+    const a = await asService(db, (tx) => webPushKeysInit(tx, { publicKey: 'PUB-A', privateKey: 'PRIV-A' }));
+    const b = await asService(db, (tx) => webPushKeysInit(tx, { publicKey: 'PUB-B', privateKey: 'PRIV-B' }));
+    expect(b).toEqual(a);
+    expect(await asService(db, (tx) => webPushKeys(tx))).toEqual(a);
+    await expect(asUser(db, owner.id, (tx) => webPushKeys(tx))).rejects.toThrow();
+  });
+
+  it('WhatsApp da equipe: a própria pessoa ou quem gerencia; DDD vira +55', async () => {
+    await asUser(db, seller.id, (tx) => setMemberWhatsapp(tx, org, { whatsapp: '(91) 99999-1111' }));
+    expect(await asUser(db, seller.id, (tx) => myWhatsapp(tx, org))).toBe('5591999991111');
+    await expect(asUser(db, seller.id, (tx) => setMemberWhatsapp(tx, org, { userId: fin.id, whatsapp: '91999992222' }))).rejects.toThrow();
+    await expect(asUser(db, seller.id, (tx) => teamWhatsapp(tx, org))).rejects.toThrow();
+    await asUser(db, manager.id, (tx) => setMemberWhatsapp(tx, org, { userId: fin.id, whatsapp: '91999992222' }));
+    expect((await asUser(db, owner.id, (tx) => teamWhatsapp(tx, org))).get(fin.id)).toBe('5591999992222');
+    await expect(asUser(db, seller.id, (tx) => setMemberWhatsapp(tx, org, { whatsapp: '123' }))).rejects.toThrow();
+  });
+
+  it('pedido entregue → WhatsApp da atendente com cliente, pedido, quanto falta e link para a conversa', async () => {
+    const phoneId = String(200000000000 + Math.floor(Math.random() * 1e9));
+    await asUser(db, owner.id, (tx) => connectWhatsapp(tx, org, { phoneNumberId: phoneId, wabaId: '123456789', display: '+55 91 0000-0000' }));
+    await asUser(db, owner.id, (tx) => saveAutomation(tx, org, {
+      name: 'Entregue: cobrar', trigger: 'order.logistics', triggerStatus: 'delivered', action: 'whatsapp_seller',
+      message: 'Pedido {pedido} entregue', template: 'pedido_entregue_cobrar|pt_BR',
+      params: ['pedido', 'nome', 'telefone', 'endereco', 'itens', 'valor', 'a_receber', 'link_whatsapp'],
+    }));
+    const calls: { url: string; body: Record<string, unknown> }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? '{}')) });
+      return new Response(JSON.stringify({ messaging_product: 'whatsapp', messages: [{ id: `wamid.S${++seq}` }] }), { status: 200 });
+    }));
+    const deliver = async (id: string) => {
+      for (const to of ['posted', 'in_transit', 'delivered']) await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'logistics', to }));
+      for (let i = 0; i < 6; i++) { const r = await drainOnce(db, [automationConsumer({ whatsapp: CFG })], 200); if (!r.published && !r.failed) break; }
+    };
+
+    const id = await sale();
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '20,00', method: 'pix' }));
+    await deliver(id);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toContain(`${phoneId}/messages`);
+    const body = calls[0]!.body as { to: string; template: { name: string; components: { parameters: { text: string }[] }[] } };
+    expect(body.to).toBe('5591999991111');
+    expect(body.template.name).toBe('pedido_entregue_cobrar');
+    const p = body.template.components[0]!.parameters.map((x) => x.text);
+    expect(p[1]).toBe('Maria Cliente');
+    expect(p[2]).toBe('+55 (91) 98888-7777');
+    expect(p[3]).toBe('-');                         // pedido sem endereço
+    expect(p[4]).toBe('2× Colágeno');
+    expect(p[5]).toBe('R$ 200,00');
+    expect(p[6]).toBe('R$ 180,00');
+    expect(p[7]).toBe('https://wa.me/5591988887777');
+    expect(p.every((x) => !/\n/.test(x))).toBe(true);
+
+    // atendente sem WhatsApp cadastrado: não envia e explica
+    await asUser(db, seller.id, (tx) => setMemberWhatsapp(tx, org, {}));
+    const id2 = await sale();
+    await deliver(id2);
+    expect(calls).toHaveLength(1);
+    const run = (await asUser(db, owner.id, (tx) => listAutomationRuns(tx, org))).find((r) => r.orderId === id2)!;
+    expect(run.status).toBe('skipped');
+    expect(run.detail).toMatch(/não cadastrou o WhatsApp/);
+  });
+});

@@ -25,13 +25,52 @@ export function triggerOf(e: DomainEvent): { trigger: AutomationTrigger; status:
   return null;
 }
 
+/** Telefone do cliente com DDI (só dígitos): número brasileiro sem 55 ganha o 55. */
+export function phoneDigits(raw: string | null | undefined): string | null {
+  const d = (raw ?? '').replace(/\D/g, '');
+  if (d.length === 10 || d.length === 11) return `55${d}`;
+  return d.length >= 12 && d.length <= 15 ? d : null;
+}
+/** +55 (11) 98765-4321 */
+export function formatPhone(d: string | null): string {
+  if (!d) return '';
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d);
+  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : `+${d}`;
+}
+function oneLineAddress(a: AutomationCtx['shipping_address']): string {
+  if (!a?.street) return '';
+  const zip = a.zip && /^\d{8}$/.test(a.zip) ? `${a.zip.slice(0, 5)}-${a.zip.slice(5)}` : a.zip;
+  return [`${a.street}, ${a.number ?? 's/n'}${a.complement ? ` (${a.complement})` : ''}`, a.district, a.city && a.state ? `${a.city}/${a.state}` : a.city, zip ? `CEP ${zip}` : null]
+    .filter(Boolean).join(' · ');
+}
+
 export function variables(c: AutomationCtx | null): Record<string, string> {
   const nome = (c?.customer_name ?? '').trim();
+  const phone = phoneDigits(c?.wa_id ?? c?.customer_phone);
+  const total = c?.total_cents != null ? Number(c.total_cents) : null;
+  const got = c?.received_cents != null ? Number(c.received_cents) : null;
   return {
-    nome, primeiro_nome: nome.split(/\s+/)[0] ?? '', pedido: c?.number ? `#${c.number}` : '', valor: c?.total_cents != null ? formatBRL(Number(c.total_cents)) : '',
+    nome, primeiro_nome: nome.split(/\s+/)[0] ?? '', pedido: c?.number ? `#${c.number}` : '', valor: total != null ? formatBRL(total) : '',
     rastreio: c?.tracking_code ?? '', transportadora: c?.carrier ?? '', vendedor: (c?.seller_name ?? '').trim(),
+    telefone: formatPhone(phone), link_whatsapp: phone ? `https://wa.me/${phone}` : '', endereco: oneLineAddress(c?.shipping_address),
+    itens: c?.items ?? '', recebido: got != null ? formatBRL(got) : '', a_receber: total != null ? formatBRL(Math.max(0, total - (got ?? 0))) : '',
   };
 }
+
+/**
+ * Valor de variável de modelo do WhatsApp em uma linha só. Medida de cautela: a documentação lida não lista essa regra
+ * (ver INTEGRATIONS.md), mas quebras de linha e espaços em sequência dentro de variáveis são recusados na prática.
+ */
+export function templateParam(v: string): string {
+  return v.replace(/[\r\n\t]+/g, ' · ').replace(/ {2,}/g, ' ').trim() || '-';
+}
+
+/** Mensagem padrão para a atendente quando o pedido é entregue. */
+export const SELLER_DELIVERED_MESSAGE = [
+  '📦 Pedido {pedido} entregue!', '', 'Cliente: {nome}', 'WhatsApp: {telefone}', 'Endereço: {endereco}', '',
+  'Itens: {itens}', 'Total: {valor} · já recebido: {recebido}', 'Falta receber: {a_receber}', '',
+  'Toque para abrir a conversa e cobrar: {link_whatsapp}',
+].join('\n');
 
 /** Troca {nome}, {pedido}… pelos dados do pedido/atendimento. */
 export function render(text: string, vars: Record<string, string>): string {
@@ -45,6 +84,7 @@ async function runOne(tx: Tx, deps: EngineDeps, e: DomainEvent, a: Automation, t
   const log = (status: 'done' | 'skipped' | 'failed', detail: string | null, text = a.name, conv = t.conversationId ?? ctx?.conversation_id ?? null) =>
     automationRun(tx, org, { automationId: a.id, eventId: e.id, orderId: t.orderId, conversationId: conv, status, detail, text });
 
+  if (a.action === 'whatsapp_seller') { await toSeller(deps, a, ctx, vars, log); return; }
   if (a.action !== 'whatsapp') { await log('done', null, render(a.message ?? a.name, vars) || a.name); return; }
 
   if (!deps.whatsapp) { await log('skipped', 'WhatsApp não conectado (falta o token no servidor).'); return; }
@@ -73,6 +113,33 @@ async function runOne(tx: Tx, deps: EngineDeps, e: DomainEvent, a: Automation, t
     await sendFinish(tx, org, ticket.messageId, null, err.message);
     if (err.code === 190) await integrationFailed(tx, org, 'whatsapp_cloud', err.message);
     await log('failed', err.message, a.name, convId);
+  }
+}
+
+type Log = (status: 'done' | 'skipped' | 'failed', detail: string | null, text?: string) => Promise<unknown>;
+
+/** Mensagem no WhatsApp da atendente do pedido (direto para o número dela, sem abrir conversa no atendimento). */
+async function toSeller(deps: EngineDeps, a: Automation, ctx: AutomationCtx | null, vars: Record<string, string>, log: Log): Promise<void> {
+  if (!deps.whatsapp) { await log('skipped', 'WhatsApp não conectado (falta o token no servidor).'); return; }
+  if (!ctx?.phone_number_id) { await log('skipped', 'Número de WhatsApp da empresa não conectado.'); return; }
+  const who = (ctx.seller_name ?? '').trim() || 'A vendedora';
+  if (!ctx.seller_id) { await log('skipped', 'Pedido sem vendedora.'); return; }
+  if (!ctx.seller_whatsapp) { await log('skipped', `${who} ainda não cadastrou o WhatsApp (Notificações › Receber no celular).`); return; }
+  const text = a.message ? render(a.message, vars) : '';
+  try {
+    if (a.templateName) {
+      const params = a.templateParams.map((k) => templateParam(vars[k] ?? ''));
+      await whatsapp.waSendTemplate(deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, a.templateName, a.templateLang ?? 'pt_BR', params);
+    } else {
+      await whatsapp.waSendText(deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, text);
+    }
+    await log('done', null, `${a.name} → ${who}`);
+  } catch (err) {
+    if (!(err instanceof whatsapp.WaApiError) || !err.permanent) throw err;   // falha passageira: a fila tenta de novo
+    const msg = err.code === 131047
+      ? `${who} não escreveu para o número da empresa nas últimas 24 h, então o WhatsApp só aceita modelo aprovado: escolha um modelo nesta automação.`
+      : err.message;
+    await log('failed', msg);
   }
 }
 

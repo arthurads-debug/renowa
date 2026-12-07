@@ -303,8 +303,8 @@ export const waAccountInput = z.object({ wabaId: z.preprocess(digits, z.string()
 
 // Automações
 export const AUTOMATION_TRIGGERS = ['conversation.new', 'order.confirmed', 'order.logistics', 'order.financial'] as const;
-export const AUTOMATION_ACTIONS = ['whatsapp', 'task', 'notify'] as const;
-export const AUTOMATION_VARS = ['nome', 'primeiro_nome', 'pedido', 'valor', 'rastreio', 'transportadora', 'vendedor'] as const;
+export const AUTOMATION_ACTIONS = ['whatsapp', 'whatsapp_seller', 'task', 'notify'] as const;
+export const AUTOMATION_VARS = ['nome', 'primeiro_nome', 'pedido', 'valor', 'rastreio', 'transportadora', 'vendedor', 'telefone', 'link_whatsapp', 'endereco', 'itens', 'recebido', 'a_receber'] as const;
 const list = (v: unknown) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]);
 export const automationInput = z.object({
   automationId: opt(uuid),
@@ -317,9 +317,21 @@ export const automationInput = z.object({
   params: z.preprocess((v) => list(v).filter((x) => x !== ''), z.array(z.enum(AUTOMATION_VARS)).max(10)),
   dueHours: opt(z.coerce.number().int().min(0).max(720)),
 }).superRefine((a, ctx) => {
-  if (a.action === 'whatsapp' && !a.message && !a.template) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva a mensagem ou escolha um modelo aprovado' });
-  if (a.action !== 'whatsapp' && (!a.message || a.message.length < 2)) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva o texto' });
+  const wa = a.action === 'whatsapp' || a.action === 'whatsapp_seller';
+  if (wa && !a.message && !a.template) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva a mensagem ou escolha um modelo aprovado' });
+  if (!wa && (!a.message || a.message.length < 2)) ctx.addIssue({ code: 'custom', path: ['message'], message: 'escreva o texto' });
   if ((a.trigger === 'order.logistics' || a.trigger === 'order.financial') && !a.triggerStatus) ctx.addIssue({ code: 'custom', path: ['triggerStatus'], message: 'escolha o estado do pedido' });
+});
+// Notificações no celular e WhatsApp da equipe
+export const memberWhatsappInput = z.object({
+  userId: opt(uuid),
+  whatsapp: z.preprocess((v) => (typeof v === 'string' ? (v.replace(/\D/g, '') || undefined) : v),
+    z.string().regex(/^(\d{10,11}|\d{12,15})$/, 'WhatsApp com DDD + número').optional()),
+});
+export const pushSubscriptionInput = z.object({
+  endpoint: z.string().url().startsWith('https://').max(1000),
+  keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+  device: opt(z.string().trim().max(120)),
 });
 export const automationToggleInput = z.object({ automationId: uuid, enabled: z.enum(['true', 'false']).transform((v) => v === 'true') });
 export const automationIdInput = z.object({ automationId: uuid });

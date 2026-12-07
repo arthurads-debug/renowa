@@ -177,6 +177,19 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | A baixa é feita por gatilho no banco (mesma transação da venda), não pelo outbox: o saldo não pode atrasar nem duplicar | decisão | — |
 | Vender sem estoque não é bloqueado (o saldo fica negativo e a tela mostra "acabou") | decisão · pode virar opção | — |
 
+## Notificações no celular e WhatsApp da atendente — ✅ código e testes · ⏳ migration `20261210000100_push_and_seller_whatsapp` aguardando autorização para produção
+| Item | Estado | Evidência |
+|---|---|---|
+| Venda fechada (pedido confirmado) avisa dono, administrador, gerente e a vendedora do pedido; quem fechou não é avisado | ✅ | `notifications-push.test.ts` |
+| Dinheiro recebido (cada pagamento, parcial ou quitação) avisa os mesmos, com valor recebido e quanto falta | ✅ | `notifications-push.test.ts` |
+| Toda notificação do sino também vai ao celular (Web Push, padrão W3C): botão "Ativar notificações neste aparelho" em Notificações, aviso de teste, aparelho que sai (404/410) é apagado | ✅ código · 🟡 entrega real num celular não testada pelo agente | `notifications-push.test.ts` (inscrições, destinos, chaves) · `foundation.spec.ts` (service worker, manifesto e ícones públicos) |
+| iPhone/iPad: só no Nutra adicionado à Tela de Início (iOS 16.4+); a tela explica o passo | ✅ | manifesto `display: standalone` |
+| Chaves VAPID geradas pelo próprio servidor na primeira vez e guardadas no esquema privado (ninguém copia chave) | ✅ | `notifications-push.test.ts` |
+| A notificação chega ao celular quando a fila roda (a cada minuto); o aviso de teste é enviado na hora | decisão | — |
+| WhatsApp de cada pessoa: a própria pessoa em Notificações; gestores em Equipe › Colaboradores | ✅ | `notifications-push.test.ts` |
+| Automação nova "WhatsApp da atendente do pedido" + atalho pronto "Pedido entregue → atendente cobra": cliente, telefone, endereço, itens, total, quanto falta e link `wa.me` que abre a conversa | ✅ código · ⏳ envio real depende do WhatsApp conectado e de um modelo aprovado | `notifications-push.test.ts` (corpo da chamada ao WhatsApp) · `tests/unit/whatsapp.test.ts` |
+| Fora da janela de 24 h o WhatsApp só aceita modelo aprovado: a tela traz o texto sugerido (categoria Utilidade) e a ordem das variáveis | ⏳ o usuário cria o modelo no WhatsApp Manager | INTEGRATIONS.md |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

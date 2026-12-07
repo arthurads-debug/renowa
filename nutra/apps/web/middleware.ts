@@ -39,4 +39,5 @@ export async function middleware(req: NextRequest) {
   return res;
 }
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg).*)'] };
+// sw.js, manifesto e ícones do app ficam fora do login (o navegador os busca sem sessão)
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|sw.js|manifest.webmanifest|pwa-icon/).*)'] };

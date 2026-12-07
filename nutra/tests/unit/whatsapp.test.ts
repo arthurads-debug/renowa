@@ -86,3 +86,26 @@ describe('funis: mensagens interativas, mídia e resposta do botão', () => {
     expect(inbound[0]).toMatchObject({ body: 'Emagrecer', replyId: 'b.o1', kind: 'interactive' });
   });
 });
+
+describe('variáveis para a atendente (pedido entregue)', async () => {
+  const { variables, templateParam, phoneDigits, render, SELLER_DELIVERED_MESSAGE } = await import('@nutra/automation-engine');
+  it('telefone com DDI, link do WhatsApp, endereço em uma linha e quanto falta', () => {
+    expect(phoneDigits('(91) 98888-7777')).toBe('5591988887777');
+    expect(phoneDigits('+5591988887777')).toBe('5591988887777');
+    expect(phoneDigits('123')).toBeNull();
+    const v = variables({
+      customer_name: 'Ana Maria', number: 7, total_cents: 25000, received_cents: 5000, customer_phone: '+5591988887777', items: '2× Colágeno, 1× Kit',
+      shipping_address: { street: 'Rua A', number: '10', complement: 'ap 2', district: 'Centro', city: 'Belém', state: 'PA', zip: '66000000' },
+    });
+    expect(v).toMatchObject({ telefone: '+55 (91) 98888-7777', link_whatsapp: 'https://wa.me/5591988887777', a_receber: 'R$ 200,00', recebido: 'R$ 50,00',
+      endereco: 'Rua A, 10 (ap 2) · Centro · Belém/PA · CEP 66000-000', itens: '2× Colágeno, 1× Kit' });
+    const msg = render(SELLER_DELIVERED_MESSAGE, v);
+    expect(msg).toContain('Pedido #7 entregue');
+    expect(msg).toContain('https://wa.me/5591988887777');
+    expect(msg).not.toMatch(/\{[a-z_]+\}/);
+  });
+  it('variável de modelo fica em uma linha, sem espaços repetidos e nunca vazia', () => {
+    expect(templateParam('a\nb\t c   d')).toBe('a · b · c d');
+    expect(templateParam('')).toBe('-');
+  });
+});

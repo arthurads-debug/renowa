@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   title: { default: 'Renowa Nutra', template: '%s · Renowa Nutra' },
   description: 'Gestão operacional Pay After',
   robots: { index: false, follow: false },
+  appleWebApp: { capable: true, title: 'Nutra', statusBarStyle: 'black-translucent' },
+  icons: { apple: '/nutra/pwa-icon/180' },
 };
 export const viewport: Viewport = { themeColor: '#132B24' };
 

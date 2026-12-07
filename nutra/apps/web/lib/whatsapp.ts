@@ -7,6 +7,7 @@ import { whatsapp } from '@nutra/integrations';
 import { whatsappEnv } from './env';
 import type { Runner } from './ads';
 import { capiConsumer, sendPendingPurchases } from './capi';
+import { pushConsumer } from './push';
 
 export function waConfig(): whatsapp.WaConfig | null {
   const e = whatsappEnv();
@@ -80,7 +81,7 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
 export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number } }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, funnelConsumer()];
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);

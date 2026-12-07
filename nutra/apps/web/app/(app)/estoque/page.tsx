@@ -17,7 +17,8 @@ const BAR: Record<StockStatus, string> = {
 const fmt = (v: number) => new Intl.NumberFormat('pt-BR').format(v);
 const perDay = (v: number) => (v === 0 ? '—' : v < 1 ? `${fmt(Math.round(v * 7 * 10) / 10)}/sem` : `${fmt(Math.round(v * 10) / 10)}/dia`);
 const shortDate = (d: Date) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', day: '2-digit', month: '2-digit' }).format(d);
-const coverText = (r: StockRow) => r.status === 'out' ? 'acabou' : r.daysCover === null ? 'sem vendas' : r.daysCover < 1 ? 'acaba hoje' : `${Math.floor(r.daysCover)} dias`;
+const days = (d: number) => `${Math.floor(d)} dia${Math.floor(d) === 1 ? '' : 's'}`;
+const coverText = (r: StockRow) => r.status === 'out' ? 'acabou' : r.daysCover === null ? 'sem vendas' : r.daysCover < 1 ? 'acaba hoje' : days(r.daysCover);
 
 function Trend({ t }: { t: number | null }) {
   if (t === null || Math.abs(t) < 0.15) return null;
@@ -105,7 +106,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                     </div>
                     <div className="text-right">
                       <p className="text-sm font-semibold text-forest-900">
-                        {r.status === 'out' ? 'Acabou' : r.daysCover === null ? 'Sem vendas recentes' : r.daysCover < 1 ? 'Acaba hoje' : `Acaba em ${Math.floor(r.daysCover)} dias`}
+                        {r.status === 'out' ? 'Acabou' : r.daysCover === null ? 'Sem vendas recentes' : r.daysCover < 1 ? 'Acaba hoje' : `Acaba em ${days(r.daysCover)}`}
                       </p>
                       <p className="text-xs text-forest-400">vende {perDay(r.avgDaily)}<Trend t={r.trend} /> · prazo {r.leadDays} d</p>
                     </div>

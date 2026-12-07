@@ -161,7 +161,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Pedidos antigos das campanhas Meta ligados à conversa do anúncio (primeiro toque) para lucro e ROAS por criativo | ✅ | conferido em Tráfego → Criativos (30 dias) |
 | Horários relativos à criação: o "ao vivo" vale 24 h; para renovar, apagar e criar a demonstração de novo | ⚠️ limitação conhecida | — |
 
-## Estoque inteligente — ✅ código e testes · ⏳ migration `20261209000100_inventory` ainda não aplicada em produção (aguarda autorização)
+## Estoque inteligente — ✅ código, testes e migration `20261209000100_inventory` aplicada em produção (07/12/2026, autorizado; organização real só passa a controlar após a primeira contagem)
 | Item | Estado | Evidência |
 |---|---|---|
 | Saldo por produto + livro de movimentos imutável (contagem, compra, perda, ajuste, venda, cancelamento, devolução); escrita só por funções do banco | ✅ | `inventory.test.ts` (ninguém altera as tabelas direto) |

@@ -89,7 +89,7 @@ function StockReport({ rows, canStock }: { rows: StockReportRow[]; canStock: boo
                 <td className="font-semibold text-forest-900">{r.name}<div className="font-mono text-xs font-normal text-forest-400">{r.sku}</div></td>
                 <td><Progress value={r.sold} max={max} /></td>
                 <td className="text-right font-semibold tabular-nums">{r.sold}</td>
-                <td className="text-right tabular-nums">{formatBRL(r.revenueCents)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{formatBRL(r.revenueCents)}</td>
                 <td className="text-right tabular-nums text-forest-500">{r.canceled || '—'}</td>
                 <td className="text-right tabular-nums text-forest-500">{r.returned || '—'}</td>
                 <td className="text-right tabular-nums text-forest-500">{r.purchased ? `+${r.purchased}` : '—'}</td>

@@ -31,18 +31,20 @@ describe('Meta Ads (respostas simuladas)', () => {
     const calls: string[] = [];
     const f = (async (url: string) => {
       calls.push(url);
-      if (!url.includes('after=')) return reply({ data: [{ campaign_id: '11', campaign_name: 'A', spend: '10.5', impressions: '100', clicks: '5', account_currency: 'BRL', date_start: '2026-12-01' }], paging: { cursors: { after: 'C2' }, next: 'https://next' } });
+      if (!url.includes('after=')) return reply({ data: [{ campaign_id: '11', campaign_name: 'A', adset_id: '21', adset_name: 'Público', ad_id: '31', ad_name: 'Vídeo', spend: '10.5', impressions: '100', clicks: '5', account_currency: 'BRL', date_start: '2026-12-01' }], paging: { cursors: { after: 'C2' }, next: 'https://next' } });
       return reply({ data: [{ campaign_id: '12', campaign_name: 'B', spend: '0.99', impressions: '7', clicks: '0', account_currency: 'BRL', date_start: '2026-12-02' }], paging: {} });
     }) as unknown as typeof fetch;
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-12-01', '2026-12-02', f);
     expect(r.currency).toBe('BRL');
     expect(r.rows).toEqual([
-      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5 },
-      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0 },
+      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5, adId: '31', adName: 'Vídeo', adsetId: '21', adsetName: 'Público' },
+      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0, adId: null, adName: null, adsetId: null, adsetName: null },
     ]);
     expect(calls[0]).toContain('/act_123/insights');
     expect(calls[0]).toContain('appsecret_proof=');
     expect(calls[0]).toContain('time_increment=1');
+    expect(new URL(calls[0]!).searchParams.get('level')).toBe('ad');
+    expect(new URL(calls[0]!).searchParams.get('fields')).toContain('ad_id,ad_name');
   });
   it('token expirado vira mensagem clara', async () => {
     const f = (async () => reply({ error: { code: 190, message: 'expired' } }, 400)) as unknown as typeof fetch;

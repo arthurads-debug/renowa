@@ -4,7 +4,8 @@
  * - Código → token: GET graph.facebook.com/{v}/oauth/access_token (client_id, redirect_uri, client_secret, code)
  * - Token de longa duração (~60 dias): grant_type=fb_exchange_token
  * - appsecret_proof = HMAC-SHA256(app secret, access token) em hex
- * - Insights: GET /act_{id}/insights level=campaign, time_increment=1, time_range {since, until} (inclusivo);
+ * - Insights: GET /act_{id}/insights level=ad (enum ad|adset|campaign|account), time_increment=1, time_range {since, until} (inclusivo);
+ *   campos ad_id, ad_name, adset_id, adset_name, campaign_id, campaign_name (reference/ad-account/insights, lida em 2026-12-06);
  *   spend é texto decimal na moeda da conta (account_currency).
  */
 import { createHmac } from 'node:crypto';
@@ -86,8 +87,8 @@ export async function metaListAccounts(app: MetaApp, token: string, f: typeof fe
 export async function metaDaily(app: MetaApp, token: string, accountId: string, from: string, to: string, f: typeof fetch = fetch): Promise<AdDailyResult> {
   const id = accountId.startsWith('act_') ? accountId : `act_${accountId}`;
   const rows = await metaList(app, token, `${id}/insights`, {
-    level: 'campaign', time_increment: '1', time_range: JSON.stringify({ since: from, until: to }),
-    fields: 'campaign_id,campaign_name,spend,impressions,clicks,account_currency,date_start', limit: '500',
+    level: 'ad', time_increment: '1', time_range: JSON.stringify({ since: from, until: to }),
+    fields: 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,account_currency,date_start', limit: '500',
   }, f);
   const first = rows.find((r) => typeof r.account_currency === 'string');
   return {
@@ -95,6 +96,8 @@ export async function metaDaily(app: MetaApp, token: string, accountId: string, 
     rows: rows.filter((r) => r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date_start))).map((r) => ({
       day: String(r.date_start), campaignId: String(r.campaign_id), campaignName: String(r.campaign_name ?? r.campaign_id),
       spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks),
+      adId: r.ad_id ? String(r.ad_id) : null, adName: r.ad_name ? String(r.ad_name) : null,
+      adsetId: r.adset_id ? String(r.adset_id) : null, adsetName: r.adset_name ? String(r.adset_name) : null,
     })),
   };
 }

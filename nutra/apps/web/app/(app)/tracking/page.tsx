@@ -1,5 +1,5 @@
-import { campaignUtmLink, campaignWhatsAppLink, listCampaigns, trackingSummary } from '@nutra/domain';
-import { ATTRIBUTION, CAMPAIGN_PLATFORM } from '@nutra/shared';
+import { campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary } from '@nutra/domain';
+import { ATTRIBUTION, CAMPAIGN_PLATFORM, formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, periodFrom } from '@/lib/period';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
@@ -36,9 +36,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams;
   const { from, to } = periodFrom(sp);
   const canManage = ctx.permissions.has('marketing.manage');
-  const [s, campaigns] = await asCurrentUser(async (tx) => [
+  const [s, campaigns, capi] = await asCurrentUser(async (tx) => [
     await trackingSummary(tx, ctx.org.organizationId, { from, to }),
     await listCampaigns(tx, ctx.org.organizationId),
+    ctx.permissions.has('marketing.read') ? await capiSummary(tx, ctx.org.organizationId) : null,
   ] as const);
   const sel = campaigns.find((c) => c.id === sp.campanha) ?? campaigns.find((c) => c.status === 'active');
   const phone = (sp.fone ?? '').replace(/\D/g, '');
@@ -57,6 +58,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <Stat label="Pedidos sem origem" value={s.ordersBy.none ?? 0} tone={(s.ordersBy.none ?? 0) > s.orders / 2 ? 'warn' : 'default'}
           sub={s.orders ? `${Math.round(((s.ordersBy.none ?? 0) / s.orders) * 100)}% do total` : '—'} />
       </section>
+      {capi && (
+        <section className="card flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="font-bold text-forest-900">Vendas devolvidas para a Meta</h2>
+            <p className="mt-1 max-w-2xl text-sm text-forest-500">
+              Cada venda confirmada de uma conversa que veio de anúncio é enviada uma vez para a Meta, com o valor do pedido.
+              Assim a Meta aprende quem compra e otimiza as campanhas para vendas, não só para conversas.
+            </p>
+            {capi.lastReason && (capi.waiting > 0 || capi.failed > 0) && <p className="mt-2 text-xs text-amber-700">{capi.lastReason}</p>}
+          </div>
+          <dl className="flex gap-6 text-sm">
+            <div><dt className="text-xs text-forest-400">Enviadas (30 dias)</dt><dd className="text-lg font-bold tabular-nums text-forest-900">{capi.sent}</dd>
+              <dd className="text-xs text-forest-400">{capi.sent ? formatBRL(capi.sentValueCents) : '—'}</dd></div>
+            <div><dt className="text-xs text-forest-400">Aguardando</dt><dd className="text-lg font-bold tabular-nums text-forest-900">{capi.waiting}</dd></div>
+            <div><dt className="text-xs text-forest-400">Com falha</dt><dd className={`text-lg font-bold tabular-nums ${capi.failed ? 'text-amber-700' : 'text-forest-900'}`}>{capi.failed}</dd>
+              {capi.lastSentAt && <dd className="text-xs text-forest-400">último envio {formatDateTime(capi.lastSentAt)}</dd>}</div>
+          </dl>
+        </section>
+      )}
       <section className="grid gap-4 lg:grid-cols-2">
         <Breakdown title="Conversas por forma de atribuição" total={s.conversations} by={s.conversationsBy} />
         <Breakdown title="Pedidos por forma de atribuição" total={s.orders} by={s.ordersBy} />

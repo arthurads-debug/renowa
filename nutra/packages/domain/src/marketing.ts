@@ -215,18 +215,47 @@ export interface TrafficTotals {
   spendCents: number; impressions: number; clicks: number; conversations: number; orders: number; attributedOrders: number;
   revenueCents: number; attributedRevenueCents: number; receivedCents: number; attributedReceivedCents: number;
   frustratedCents: number; delivered: number; roas: number | null; roasBooked: number | null; cpaCents: number | null;
+  /** custo dos produtos (congelado no item) dos pedidos atribuídos a campanhas */
+  attributedCostCents: number;
+  /** lucro dos anúncios = vendido atribuído − custo dos produtos − investido */
+  profitCents: number;
 }
 export interface TrafficDashboard {
   from: string; to: string; prevFrom: string; prevTo: string;
   totals: TrafficTotals; prev: TrafficTotals;
-  days: MarketingRow[]; campaigns: MarketingRow[]; platforms: MarketingRow[];
+  days: MarketingRow[]; campaigns: (MarketingRow & { costCents: number; profitCents: number })[]; platforms: MarketingRow[];
+  ads: TrafficAd[];
   hours: { h: number; conversations: number; orders: number; revenueCents: number }[];
   weekdays: { d: number; conversations: number; orders: number }[];
 }
 
-function totalsOf(r: MarketingReport): TrafficTotals {
+/** Criativo (anúncio) no período: investimento importado + conversas e vendas que chegaram por ele. */
+export interface TrafficAd {
+  adId: string; name: string | null; adset: string | null; campaign: string | null;
+  spendCents: number; impressions: number; clicks: number; conversations: number; orders: number;
+  revenueCents: number; receivedCents: number; costCents: number; profitCents: number; roas: number | null;
+}
+
+interface AdsReport { costs: Map<string, number>; ads: TrafficAd[] }
+
+async function adsReport(tx: Tx, org: string, from: string, to: string): Promise<AdsReport> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_ads($1,$2,$3) as r', [org, from, to]))).rows[0]!.r;
+  const costs = new Map(((r.costs as Record<string, unknown>[]) ?? []).map((c) => [String(c.key), n(c.cost_cents)]));
+  const ads = ((r.ads as Record<string, unknown>[]) ?? []).map((a) => ({
+    adId: String(a.ad_id), name: (a.name as string | null) ?? null, adset: (a.adset as string | null) ?? null, campaign: (a.campaign as string | null) ?? null,
+    spendCents: n(a.spend_cents), impressions: n(a.impressions), clicks: n(a.clicks), conversations: n(a.conversations), orders: n(a.orders),
+    revenueCents: n(a.revenue_cents), receivedCents: n(a.received_cents), costCents: n(a.cost_cents), profitCents: n(a.profit_cents),
+    roas: a.roas === null || a.roas === undefined ? null : Number(a.roas),
+  }));
+  return { costs, ads };
+}
+
+const attributedCost = (costs: Map<string, number>) => [...costs].reduce((a, [k, v]) => (k === 'none' ? a : a + v), 0);
+
+function totalsOf(r: MarketingReport, cost: number): TrafficTotals {
   const sum = (f: (x: MarketingRow) => number) => r.rows.reduce((a, x) => a + f(x), 0);
   return {
+    attributedCostCents: cost, profitCents: r.totals.attributedRevenueCents - cost - r.totals.spendCents,
     spendCents: r.totals.spendCents, impressions: sum((x) => x.impressions), clicks: sum((x) => x.clicks),
     conversations: r.totals.conversations, orders: r.totals.orders, attributedOrders: r.totals.attributedOrders,
     revenueCents: r.totals.revenueCents, attributedRevenueCents: r.totals.attributedRevenueCents,
@@ -249,11 +278,53 @@ export async function trafficDashboard(tx: Tx, org: string, raw: unknown = {}): 
   const byPlatform = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'platform' });
   const prev = await marketingReport(tx, org, { from: prevFrom, to: prevTo, group: 'platform' });
   const h = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_hours($1,$2,$3) as r', [org, p.from, p.to]))).rows[0]!.r;
+  const ads = await adsReport(tx, org, p.from, p.to);
+  const prevAds = await adsReport(tx, org, prevFrom, prevTo);
   return {
     from: p.from, to: p.to, prevFrom, prevTo,
-    totals: totalsOf(byCampaign), prev: totalsOf(prev),
-    days: byDay.rows, campaigns: byCampaign.rows, platforms: byPlatform.rows,
+    totals: totalsOf(byCampaign, attributedCost(ads.costs)), prev: totalsOf(prev, attributedCost(prevAds.costs)),
+    days: byDay.rows, platforms: byPlatform.rows, ads: ads.ads,
+    campaigns: byCampaign.rows.map((c) => {
+      const cost = ads.costs.get(c.key) ?? 0;
+      return { ...c, costCents: cost, profitCents: c.key === 'none' ? 0 : c.revenueCents - cost - c.spendCents };
+    }),
     hours: ((h.hours as Record<string, unknown>[]) ?? []).map((x) => ({ h: n(x.h), conversations: n(x.conversations), orders: n(x.orders), revenueCents: n(x.revenue_cents) })),
     weekdays: ((h.weekdays as Record<string, unknown>[]) ?? []).map((x) => ({ d: n(x.d), conversations: n(x.conversations), orders: n(x.orders) })),
   };
+}
+
+// ---------------------------------------------------------------------
+// Compras devolvidas para a Meta (API de Conversões para mensagens)
+// ---------------------------------------------------------------------
+export interface CapiPrepared { skip?: string; orderId?: string; valueCents?: number; eventTime?: number; ctwaClid?: string; wabaId?: string | null; datasetId?: string | null; attempts?: number }
+export type CapiStatus = 'sent' | 'waiting' | 'failed' | 'skipped';
+export interface CapiSummary { sent: number; sentValueCents: number; waiting: number; failed: number; lastReason: string | null; lastSentAt: Date | null }
+
+/** Somente serviço: registra a venda na fila de envio e devolve o que o envio precisa. */
+export async function capiPrepare(tx: Tx, org: string, orderId: string): Promise<CapiPrepared> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_purchase_prepare($1,$2) as r', [org, orderId]))).rows[0]!.r;
+  if (typeof r.skip === 'string') return { skip: r.skip };
+  return {
+    orderId: String(r.order_id), valueCents: n(r.value_cents), eventTime: n(r.event_time), ctwaClid: String(r.ctwa_clid),
+    wabaId: (r.waba_id as string | null) ?? null, datasetId: (r.dataset_id as string | null) ?? null, attempts: n(r.attempts),
+  };
+}
+
+export async function capiResult(tx: Tx, org: string, orderId: string, status: CapiStatus, reason: string | null): Promise<void> {
+  await guard(tx.query('select public.capi_purchase_result($1,$2,$3,$4)', [org, orderId, status, reason]));
+}
+
+export async function capiDatasetSave(tx: Tx, org: string, datasetId: string): Promise<void> {
+  await guard(tx.query('select public.capi_dataset_save($1,$2)', [org, datasetId]));
+}
+
+export async function capiRetryTargets(tx: Tx, limit = 50): Promise<{ org: string; orderId: string }[]> {
+  const { rows } = await guard(tx.query<{ organization_id: string; order_id: string }>('select * from public.capi_retry_targets($1)', [limit]));
+  return rows.map((r) => ({ org: r.organization_id, orderId: r.order_id }));
+}
+
+export async function capiSummary(tx: Tx, org: string): Promise<CapiSummary> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_summary($1) as r', [org]))).rows[0]!.r;
+  return { sent: n(r.sent), sentValueCents: n(r.sent_value_cents), waiting: n(r.waiting), failed: n(r.failed),
+    lastReason: (r.last_reason as string | null) ?? null, lastSentAt: r.last_sent_at ? new Date(String(r.last_sent_at)) : null };
 }

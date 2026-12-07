@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { MarketingRow, TrafficDashboard as Data, TrafficTotals } from '@nutra/domain';
+import type { TrafficAd, TrafficDashboard as Data, TrafficTotals } from '@nutra/domain';
 
 // ---------------------------------------------------------------------
 // Formatação (centavos inteiros vindos do banco)
@@ -225,34 +225,62 @@ function Funnel({ t }: { t: TrafficTotals }) {
   );
 }
 
-function Campaigns({ rows }: { rows: MarketingRow[] }) {
-  const list = rows.filter((r) => r.key !== 'none' && (r.spendCents > 0 || r.orders > 0)).slice(0, 5);
-  const max = Math.max(1, ...list.map((r) => r.spendCents));
-  if (list.length === 0) return <p className="py-6 text-center text-sm text-forest-400">Nenhuma campanha com movimento no período.</p>;
+type Row = { key: string; name: string; sub: string | null; spendCents: number; orders: number; profitCents: number; roas: number | null };
+
+function Ranking({ rows, empty }: { rows: Row[]; empty: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.spendCents));
+  if (rows.length === 0) return <p className="py-6 text-center text-sm text-forest-400">{empty}</p>;
   return (
     <div className="-mx-1">
-      <div className="grid grid-cols-[1fr_88px_56px_56px] gap-3 px-1 pb-2 text-[11px] font-medium text-forest-300">
-        <span>Campanha</span><span className="text-right">Investido</span><span className="text-right">Pedidos</span><span className="text-right">ROAS</span>
+      <div className="grid grid-cols-[1fr_84px_52px_84px_52px] gap-3 px-1 pb-2 text-[11px] font-medium text-forest-300">
+        <span /><span className="text-right">Investido</span><span className="text-right">Vendas</span><span className="text-right">Lucro</span><span className="text-right">ROAS</span>
       </div>
       <ul className="divide-y divide-forest-50">
-        {list.map((r, i) => (
-          <li key={r.key} className="grid grid-cols-[1fr_88px_56px_56px] items-center gap-3 px-1 py-2.5">
+        {rows.map((r, i) => (
+          <li key={r.key} className="grid grid-cols-[1fr_84px_52px_84px_52px] items-center gap-3 px-1 py-2.5">
             <div className="min-w-0">
-              <p className="truncate text-sm text-forest-900" title={r.label ?? ''}>{r.label ?? 'Sem nome'}</p>
+              <p className="truncate text-sm text-forest-900" title={r.name}>{r.name}</p>
               <div className="mt-1.5 flex items-center gap-2">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-forest-50">
                   <div className="td-growx h-full rounded-full bg-lime-400" style={css({ width: `${(r.spendCents / max) * 100}%`, '--d': `${300 + i * 90}ms` })} />
                 </div>
-                <span className="shrink-0 text-[10.5px] text-forest-300">{PLATFORM[r.platform ?? 'other'] ?? r.platform}</span>
+                {r.sub && <span className="max-w-[45%] shrink-0 truncate text-[10.5px] text-forest-300" title={r.sub}>{r.sub}</span>}
               </div>
             </div>
             <span className="text-right text-sm tabular-nums text-forest-800">{brlShort(r.spendCents)}</span>
             <span className="text-right text-sm tabular-nums text-forest-800">{r.orders}</span>
-            <span className={`text-right text-sm font-semibold tabular-nums ${r.roas === null ? 'text-forest-300' : r.roas < 1 ? 'text-amber-700' : 'text-leaf-600'}`}>{roasFmt(r.roas)}</span>
+            <span className={`text-right text-sm font-semibold tabular-nums ${r.orders === 0 && r.profitCents <= 0 ? 'text-forest-300' : r.profitCents < 0 ? 'text-amber-700' : 'text-leaf-600'}`}>{brlShort(r.profitCents)}</span>
+            <span className={`text-right text-sm tabular-nums ${r.roas === null ? 'text-forest-300' : r.roas < 1 ? 'text-amber-700' : 'text-forest-800'}`}>{roasFmt(r.roas)}</span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Campanhas ou criativos (anúncios), os 6 que mais investiram, com lucro já descontado o custo dos produtos. */
+function Performance({ campaigns, ads }: { campaigns: Data['campaigns']; ads: TrafficAd[] }) {
+  const [view, setView] = useState<'c' | 'a'>('c');
+  const cRows: Row[] = campaigns.filter((r) => r.key !== 'none' && (r.spendCents > 0 || r.orders > 0)).slice(0, 6).map((r) => ({
+    key: r.key, name: r.label ?? 'Sem nome', sub: PLATFORM[r.platform ?? 'other'] ?? r.platform, spendCents: r.spendCents, orders: r.orders, profitCents: r.profitCents, roas: r.roas,
+  }));
+  const aRows: Row[] = ads.slice(0, 6).map((a) => ({
+    key: a.adId, name: a.name ?? `Anúncio ${a.adId}`, sub: [a.adset, a.campaign].filter(Boolean).join(' · ') || null,
+    spendCents: a.spendCents, orders: a.orders, profitCents: a.profitCents, roas: a.roas,
+  }));
+  return (
+    <section className="card td-in" style={css({ '--i': 8 })}>
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <div className="tabs !p-0.5" role="tablist" aria-label="Ver por">
+          <button type="button" role="tab" className="tab !py-1 text-[13px]" aria-current={view === 'c' ? 'page' : undefined} aria-selected={view === 'c'} onClick={() => setView('c')}>Campanhas</button>
+          <button type="button" role="tab" className="tab !py-1 text-[13px]" aria-current={view === 'a' ? 'page' : undefined} aria-selected={view === 'a'} onClick={() => setView('a')}>Criativos</button>
+        </div>
+        <span className="text-xs text-forest-400">os que mais investiram</span>
+      </header>
+      {view === 'c'
+        ? <Ranking rows={cRows} empty="Nenhuma campanha com movimento no período." />
+        : <Ranking rows={aRows} empty="Os criativos aparecem após a próxima importação da Meta ou quando chegar conversa de anúncio." />}
+    </section>
   );
 }
 
@@ -306,7 +334,6 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
       return { day, spend: r?.spendCents ?? 0, revenue: r?.revenueCents ?? 0, orders: r?.orders ?? 0, conversations: r?.conversations ?? 0 };
     });
   }, [data]);
-  const net = t.attributedReceivedCents - t.spendCents; const prevNet = p.attributedReceivedCents - p.spendCents;
   const cpl = div(t.spendCents, t.conversations);
   const preset = (n: number) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - (n - 1)); return `?de=${d.toISOString().slice(0, 10)}&ate=${today}`; };
 
@@ -344,13 +371,13 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
             <HeroStat label="Investido" value={<Count value={t.spendCents} format={brlShort} />}>
               <Delta dark invert now={t.spendCents} prev={p.spendCents} />
             </HeroStat>
-            <HeroStat label="Saldo no caixa" value={<span className={net < 0 ? 'text-amber-200' : 'text-lime-300'}><Count value={net} format={brlShort} /></span>}>
-              <Delta dark now={net} prev={prevNet === 0 ? null : prevNet} />
+            <HeroStat label="Lucro dos anúncios" value={<span className={t.profitCents < 0 ? 'text-amber-200' : 'text-lime-300'}><Count value={t.profitCents} format={brlShort} /></span>}>
+              <Delta dark now={t.profitCents} prev={p.profitCents === 0 ? null : p.profitCents} />
             </HeroStat>
           </div>
         </div>
         <p className="relative mt-5 border-t border-white/10 pt-3 text-xs text-white/40">
-          ROAS e saldo sobre o dinheiro recebido · comparado com {ddmm(data.prevFrom)} – {ddmm(data.prevTo)}
+          ROAS sobre o recebido · lucro = vendido − custo dos produtos − investido (antes de frete e comissões) · comparado com {ddmm(data.prevFrom)} – {ddmm(data.prevTo)}
         </p>
       </section>
 
@@ -376,7 +403,7 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
 
       {/* Campanhas + ritmo */}
       <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
-        <Panel i={8} title="Campanhas" aside="as 5 que mais investiram"><Campaigns rows={data.campaigns} /></Panel>
+        <Performance campaigns={data.campaigns} ads={data.ads} />
         <Panel i={9} title="Quando chamam e compram" aside="fuso do negócio"><Rhythm hours={data.hours} weekdays={data.weekdays} /></Panel>
       </div>
     </div>

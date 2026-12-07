@@ -6,6 +6,7 @@ import { automationConsumer } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
 import { whatsappEnv } from './env';
 import type { Runner } from './ads';
+import { capiConsumer, sendPendingPurchases } from './capi';
 
 export function waConfig(): whatsapp.WaConfig | null {
   const e = whatsappEnv();
@@ -76,15 +77,17 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() })];
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number } }> {
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);
     published += r.published; failed += r.failed;
     if (r.published + r.failed === 0) break;
   }
-  return { published, failed };
+  // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
+  const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
+  return { published, failed, purchases };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

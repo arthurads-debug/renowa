@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   adAccountsDiscovered, adAppCredentials, adAppStatus, amPlatformAdmin, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
-  createOrganization, finishAdOAuth, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
+  attributeInbound, createOrganization, finishAdOAuth, ingestInbound, trafficDashboard, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
   listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
@@ -57,10 +57,18 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     const stories = await asUser(db, owner.id, (tx) => createCampaign(tx, org, { name: 'Stories', platform: 'meta' }));
     await asUser(db, owner.id, (tx) => recordAdSpend(tx, org, { campaignId: stories, day: ago(1), spendCents: '300,00' }));
     const rows = [
-      { day: ago(2), campaignId: '501', campaignName: 'Reels', spendCents: 10000, impressions: 1000, clicks: 30 },
-      { day: ago(1), campaignId: '501', campaignName: 'Reels', spendCents: 5000, impressions: 500, clicks: 10 },
+      { day: ago(2), campaignId: '501', campaignName: 'Reels', spendCents: 10000, impressions: 1000, clicks: 30, adId: '9001', adName: 'Vídeo depoimento', adsetId: '801', adsetName: 'Mulheres 30+' },
+      { day: ago(1), campaignId: '501', campaignName: 'Reels', spendCents: 3000, impressions: 300, clicks: 6, adId: '9001', adName: 'Vídeo depoimento', adsetId: '801', adsetName: 'Mulheres 30+' },
+      { day: ago(1), campaignId: '501', campaignName: 'Reels', spendCents: 2000, impressions: 200, clicks: 4, adId: '9002', adName: 'Carrossel', adsetId: '801', adsetName: 'Mulheres 30+' },
       { day: ago(1), campaignId: '502', campaignName: 'STORIES', spendCents: 2000, impressions: 100, clicks: 2 },
     ];
+    // conversa chega de um anúncio que ainda não foi importado: fica sem campanha até a importação
+    await asService(db, async (tx) => {
+      await ingestInbound(tx, org, { waId: '5591971000001', name: 'Contato Teste', externalId: `wamid.ADS${Date.now()}`, kind: 'text', body: 'Oi', at: null });
+      await attributeInbound(tx, org, '5591971000001', 'Oi', { sourceId: '9001', sourceType: 'ad', ctwaClid: 'clid-ads', headline: 'Depoimento' });
+    });
+    const conv = async () => (await asService(db, (tx) => tx.query('select campaign_id, attribution from public.conversations where organization_id = $1 and contact_wa_id = $2', [org, '5591971000001']))).rows[0]!;
+    expect((await conv()).campaign_id).toBeNull();
     expect(await asService(db, (tx) => storeAdSync(tx, org, brl.id, ago(89), today(), rows, 'BRL'))).toBe(3);
     await asService(db, (tx) => storeAdSync(tx, org, usd.id, ago(89), today(), [{ day: ago(1), campaignId: '777', campaignName: 'Fora', spendCents: 99999, impressions: 1, clicks: 1 }], 'USD'));
 
@@ -71,6 +79,15 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     const platform = await asUser(db, owner.id, (tx) => listPlatformCampaigns(tx, org, 30));
     expect(platform.find((p) => p.externalId === '502')?.campaignId).toBe(stories);
     expect(platform.find((p) => p.externalId === '501')?.campaignId).toBe(reels.id);
+
+    // anúncio importado liga a conversa à campanha sem cadastrar o ID na mão; criativos com investimento por anúncio
+    expect(await conv()).toMatchObject({ campaign_id: reels.id, attribution: 'ad_referral' });
+    const dash = await asUser(db, owner.id, (tx) => trafficDashboard(tx, org, { from: ago(10), to: today() }));
+    const ad = dash.ads.find((a) => a.adId === '9001')!;
+    expect(ad).toMatchObject({ name: 'Vídeo depoimento', adset: 'Mulheres 30+', campaign: 'Reels', spendCents: 13000, clicks: 36, conversations: 1, orders: 0 });
+    expect(ad.profitCents).toBe(-13000);
+    expect(dash.ads.find((a) => a.adId === '9002')!.spendCents).toBe(2000);
+    await expect(asUser(db, seller.id, (tx) => tx.query('select public.traffic_ads($1,$2,$3)', [org, ago(10), today()]))).rejects.toThrow();
 
     // relatório: importado entra; manual do mesmo dia/campanha é substituído; conta USD não soma
     let rep = await asUser(db, owner.id, (tx) => marketingReport(tx, org, { from: ago(10), to: today() }));

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addMember, attributeInbound, claimConversation, createCampaign, createCustomer, createDemoOrganization, createOrder, createOrganization,
+  addMember, attributeInbound, capiPrepare, capiResult, capiSummary, claimConversation, createCampaign, createCustomer, createDemoOrganization, createOrder, createOrganization,
   getConversation, ingestInbound, linkAdToCampaign, listAdSpend, listCampaigns, marketingReport, trafficDashboard, receiveOrder, recordAdSpend, saveProduct,
   setConversationCampaign, setOrderCampaign, trackingSummary, transitionOrder, updateCampaign, campaignUtmLink, campaignWhatsAppLink,
 } from '@nutra/domain';
@@ -120,6 +120,24 @@ d('Fase 6 · Marketing (Postgres real)', () => {
     expect(d.weekdays.reduce((a, w) => a + w.orders, 0)).toBe(2);
     expect(d.prevTo < d.from).toBe(true); expect(d.prev.orders).toBe(0);
     expect(d.platforms.find((x) => x.key === 'meta')!.orders).toBe(2);
+    // lucro = vendido atribuído − custo congelado dos itens − investido
+    const cost = Number((await asService(db, (tx) => tx.query('select sum(quantity * unit_cost_cents)::bigint c from public.order_items where order_id = any($1)', [[o1, o2]]))).rows[0]!.c);
+    expect(d.totals.attributedCostCents).toBe(cost);
+    expect(d.totals.profitCents).toBe(30000 - cost - 8000);
+    expect(d.campaigns.find((x) => x.key === meta!.id)!.profitCents).toBe(30000 - cost - 8000);
+
+    // compra devolvida para a Meta: só a venda que veio do clique no anúncio; uma vez por pedido
+    await expect(asUser(db, owner.id, (tx) => capiPrepare(tx, org, o1))).rejects.toThrow();
+    const prep = await asService(db, (tx) => capiPrepare(tx, org, o1));
+    expect(prep).toMatchObject({ orderId: o1, valueCents: 20000, ctwaClid: 'clid', wabaId: null });
+    expect((await asService(db, (tx) => capiPrepare(tx, org, o2))).skip).toMatch(/sem clique/);
+    await asService(db, (tx) => capiResult(tx, org, o1, 'waiting', 'Aguardando o token'));
+    expect(await asUser(db, mkt.id, (tx) => capiSummary(tx, org))).toMatchObject({ sent: 0, waiting: 1, failed: 0, lastReason: 'Aguardando o token' });
+    await asService(db, (tx) => capiResult(tx, org, o1, 'sent', null));
+    expect((await asService(db, (tx) => capiPrepare(tx, org, o1))).skip).toBe('já enviado');
+    await asService(db, (tx) => capiResult(tx, org, o1, 'failed', 'não deve sobrescrever'));
+    expect(await asUser(db, mkt.id, (tx) => capiSummary(tx, org))).toMatchObject({ sent: 1, sentValueCents: 20000, waiting: 0, failed: 0 });
+
     const outsider = await createUser(db, 'mk-fora');
     await expect(asUser(db, outsider.id, (tx) => trafficDashboard(tx, org, {}))).rejects.toThrow();
 

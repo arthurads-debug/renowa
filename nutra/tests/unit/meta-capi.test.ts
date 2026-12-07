@@ -32,4 +32,15 @@ describe('API de Conversões para mensagens (respostas simuladas)', () => {
     const limited = (async () => reply({ error: { code: 4, message: 'limit' } }, 400)) as unknown as typeof fetch;
     await expect(metaCapi.capiSendPurchase(cfg, '1', purchase, limited)).rejects.toMatchObject({ retry: true });
   });
+  it('etapa do pedido: mesmo formato, sem valor, uma por requisição', async () => {
+    const ev = { eventName: 'OrderDelivered' as const, wabaId: '1234567', ctwaClid: 'ARAkLk-clid', eventTime: 1796600000 };
+    expect(metaCapi.orderEventPayload(ev)).toEqual({ data: [{
+      event_name: 'OrderDelivered', event_time: 1796600000, action_source: 'business_messaging', messaging_channel: 'whatsapp',
+      user_data: { whatsapp_business_account_id: '1234567', ctwa_clid: 'ARAkLk-clid' },
+    }] });
+    const bodies: string[] = [];
+    const f = (async (_u: string, init?: RequestInit) => { bodies.push(String(init?.body)); return reply({ events_received: 1 }); }) as unknown as typeof fetch;
+    await metaCapi.capiSendOrderEvent(cfg, '998877', ev, f);
+    expect(JSON.parse(bodies[0]!).data).toHaveLength(1);
+  });
 });

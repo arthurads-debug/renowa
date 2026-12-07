@@ -298,7 +298,13 @@ export async function trafficDashboard(tx: Tx, org: string, raw: unknown = {}): 
 // ---------------------------------------------------------------------
 export interface CapiPrepared { skip?: string; orderId?: string; valueCents?: number; eventTime?: number; ctwaClid?: string; wabaId?: string | null; datasetId?: string | null; attempts?: number }
 export type CapiStatus = 'sent' | 'waiting' | 'failed' | 'skipped';
-export interface CapiSummary { sent: number; sentValueCents: number; waiting: number; failed: number; lastReason: string | null; lastSentAt: Date | null }
+export type CapiOrderEvent = 'OrderShipped' | 'OrderDelivered' | 'OrderCanceled' | 'OrderReturned';
+export const CAPI_ORDER_EVENTS: readonly CapiOrderEvent[] = ['OrderShipped', 'OrderDelivered', 'OrderCanceled', 'OrderReturned'];
+export interface CapiSummary {
+  sent: number; sentValueCents: number; waiting: number; failed: number; lastReason: string | null; lastSentAt: Date | null;
+  orderEvents: Record<CapiOrderEvent, number>; orderEventsWaiting: number; orderEventsFailed: number;
+}
+export interface CapiOrderPrepared { skip?: string; hold?: string; eventName?: CapiOrderEvent; eventTime?: number; ctwaClid?: string; wabaId?: string | null; datasetId?: string | null }
 
 /** Somente serviço: registra a venda na fila de envio e devolve o que o envio precisa. */
 export async function capiPrepare(tx: Tx, org: string, orderId: string): Promise<CapiPrepared> {
@@ -325,6 +331,33 @@ export async function capiRetryTargets(tx: Tx, limit = 50): Promise<{ org: strin
 
 export async function capiSummary(tx: Tx, org: string): Promise<CapiSummary> {
   const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_summary($1) as r', [org]))).rows[0]!.r;
+  const oe = (r.order_events ?? {}) as Record<string, unknown>;
   return { sent: n(r.sent), sentValueCents: n(r.sent_value_cents), waiting: n(r.waiting), failed: n(r.failed),
-    lastReason: (r.last_reason as string | null) ?? null, lastSentAt: r.last_sent_at ? new Date(String(r.last_sent_at)) : null };
+    lastReason: (r.last_reason as string | null) ?? null, lastSentAt: r.last_sent_at ? new Date(String(r.last_sent_at)) : null,
+    orderEvents: Object.fromEntries(CAPI_ORDER_EVENTS.map((k) => [k, n(oe[k])])) as Record<CapiOrderEvent, number>,
+    orderEventsWaiting: n(r.order_events_waiting), orderEventsFailed: n(r.order_events_failed) };
+}
+
+// Etapas do pedido para a Meta (enviado, entregue, cancelado, devolvido) — somente serviço
+/** Mudança de situação do pedido → fila da etapa correspondente (idempotente). */
+export async function capiOrderEventEnqueue(tx: Tx, org: string, orderId: string, axis: string, to: string): Promise<{ eventName?: CapiOrderEvent; skip?: string }> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_order_event_enqueue($1,$2,$3,$4) as r', [org, orderId, axis, to]))).rows[0]!.r;
+  return typeof r.skip === 'string' ? { skip: r.skip } : { eventName: r.event_name as CapiOrderEvent };
+}
+
+export async function capiOrderEventTargets(tx: Tx, limit = 50): Promise<{ org: string; orderId: string; eventName: CapiOrderEvent }[]> {
+  const { rows } = await guard(tx.query<{ organization_id: string; order_id: string; event_name: CapiOrderEvent }>('select * from public.capi_order_event_targets($1)', [limit]));
+  return rows.map((r) => ({ org: r.organization_id, orderId: r.order_id, eventName: r.event_name }));
+}
+
+export async function capiOrderEventPrepare(tx: Tx, org: string, orderId: string, eventName: CapiOrderEvent): Promise<CapiOrderPrepared> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_order_event_prepare($1,$2,$3) as r', [org, orderId, eventName]))).rows[0]!.r;
+  if (typeof r.skip === 'string') return { skip: r.skip };
+  if (typeof r.hold === 'string') return { hold: r.hold };
+  return { eventName: r.event_name as CapiOrderEvent, eventTime: n(r.event_time), ctwaClid: String(r.ctwa_clid),
+    wabaId: (r.waba_id as string | null) ?? null, datasetId: (r.dataset_id as string | null) ?? null };
+}
+
+export async function capiOrderEventResult(tx: Tx, org: string, orderId: string, eventName: CapiOrderEvent, status: CapiStatus, reason: string | null): Promise<void> {
+  await guard(tx.query('select public.capi_order_event_result($1,$2,$3,$4,$5)', [org, orderId, eventName, status, reason]));
 }

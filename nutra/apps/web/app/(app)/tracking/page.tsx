@@ -1,4 +1,8 @@
-import { campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary } from '@nutra/domain';
+import { campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary, type CapiOrderEvent } from '@nutra/domain';
+
+const ORDER_EVENTS: [CapiOrderEvent, string][] = [
+  ['OrderShipped', 'Enviados'], ['OrderDelivered', 'Entregues'], ['OrderCanceled', 'Cancelados ou frustrados'], ['OrderReturned', 'Devolvidos'],
+];
 import { ATTRIBUTION, CAMPAIGN_PLATFORM, formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, periodFrom } from '@/lib/period';
@@ -75,6 +79,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             <div><dt className="text-xs text-forest-400">Com falha</dt><dd className={`text-lg font-bold tabular-nums ${capi.failed ? 'text-amber-700' : 'text-forest-900'}`}>{capi.failed}</dd>
               {capi.lastSentAt && <dd className="text-xs text-forest-400">último envio {formatDateTime(capi.lastSentAt)}</dd>}</div>
           </dl>
+          <div className="w-full border-t border-forest-100 pt-3">
+            <p className="text-xs text-forest-500">
+              Depois da compra, a Meta também fica sabendo o que aconteceu com o pedido (sem repetir o valor), para separar quem compra e recebe de quem cancela ou devolve.
+            </p>
+            <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+              {ORDER_EVENTS.map(([k, label]) => (
+                <li key={k} className="rounded-full border border-forest-100 bg-forest-50 px-3 py-1 text-forest-700">
+                  {label} <b className="tabular-nums text-forest-900">{capi.orderEvents[k]}</b>
+                </li>
+              ))}
+              {capi.orderEventsWaiting > 0 && <li className="rounded-full px-3 py-1 text-forest-500">aguardando {capi.orderEventsWaiting}</li>}
+              {capi.orderEventsFailed > 0 && <li className="rounded-full px-3 py-1 text-amber-700">com falha {capi.orderEventsFailed}</li>}
+            </ul>
+          </div>
         </section>
       )}
       <section className="grid gap-4 lg:grid-cols-2">

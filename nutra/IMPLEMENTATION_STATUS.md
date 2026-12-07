@@ -194,6 +194,15 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | "Simular um pedido do começo ao fim" em Notificações: 5 avisos em sequência (venda fechada → enviado → saiu para entrega → entregue → dinheiro recebido), mesmo texto dos reais com o prefixo "Simulação", só para quem clicou, mostrando em quais celulares/webhooks chegou; não cria pedido, cliente nem lançamento | ✅ em produção | `notifications-push.test.ts` |
 | Fora da janela de 24 h o WhatsApp só aceita modelo aprovado: a tela traz o texto sugerido (categoria Utilidade) e a ordem das variáveis | ⏳ o usuário cria o modelo no WhatsApp Manager | INTEGRATIONS.md |
 
+## Etapas do pedido devolvidas para a Meta (enviado, entregue, cancelado, devolvido) — ✅ código e testes · ⏸ migration `20261210000400_capi_order_events` ainda não aplicada em produção
+| Item | Estado | Evidência |
+|---|---|---|
+| Compra (Purchase) continua na venda fechada, com valor, sem mudança | ✅ | `marketing.test.ts` |
+| Pedido enviado → OrderShipped; entregue → OrderDelivered; cancelado ou frustrado → OrderCanceled; devolvido ou estornado → OrderReturned; um de cada tipo por pedido, sem valor | ✅ código · ⏳ envio real depende do WhatsApp Cloud API conectado | `marketing.test.ts` · `tests/unit/meta-capi.test.ts` |
+| Só pedidos de conversa com clique de anúncio (ctwa_clid), fora da demonstração, cuja compra entrou na fila; a etapa espera a compra sair primeiro; um evento por requisição (lote com evento de mais de 7 dias é recusado inteiro) | ✅ | `marketing.test.ts` |
+| Tracking mostra quantas etapas foram enviadas por tipo, aguardando e com falha | ✅ | `npm run check` (build) |
+| Se a Meta usa as etapas para otimizar ou só para relatório não está escrito na documentação | 🟡 | INTEGRATIONS.md |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

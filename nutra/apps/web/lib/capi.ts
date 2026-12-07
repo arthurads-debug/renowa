@@ -1,6 +1,6 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
-import { capiDatasetSave, capiPrepare, capiResult, capiRetryTargets } from '@nutra/domain';
+import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets } from '@nutra/domain';
 import type { InlineConsumer } from '@nutra/events/outbox';
 import { metaCapi, whatsapp } from '@nutra/integrations';
 import { whatsappEnv } from './env';
@@ -18,6 +18,24 @@ export const capiConsumer: InlineConsumer = {
     const p = (e.payload ?? {}) as Record<string, unknown>;
     if (!e.organizationId || p.to !== 'confirmed' || typeof p.order_id !== 'string') return;
     await capiPrepare(tx, e.organizationId, p.order_id);
+  },
+};
+
+const AXIS: Record<string, string> = {
+  'order.logistics_status_changed': 'logistics', 'order.commercial_status_changed': 'commercial', 'order.financial_status_changed': 'financial',
+};
+
+/**
+ * Etapas do pedido para a Meta: enviado (OrderShipped), entregue (OrderDelivered), cancelado/frustrado (OrderCanceled),
+ * devolvido/estornado (OrderReturned). Só grava na fila; o banco decide se o pedido se qualifica.
+ */
+export const capiOrderEventsConsumer: InlineConsumer = {
+  name: 'meta-order-events',
+  handles: (type) => type in AXIS,
+  handler: async (tx, e) => {
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    if (!e.organizationId || typeof p.order_id !== 'string' || typeof p.to !== 'string') return;
+    await capiOrderEventEnqueue(tx, e.organizationId, p.order_id, AXIS[e.type]!, p.to);
   },
 };
 
@@ -44,6 +62,33 @@ export async function sendPendingPurchases(limit = 30): Promise<{ sent: number; 
         await run((tx) => capiDatasetSave(tx, t.org, d));
       }
       await metaCapi.capiSendPurchase(cfg, dataset, { wabaId: p.wabaId, ctwaClid: p.ctwaClid!, valueCents: p.valueCents ?? 0, currency: 'BRL', eventTime: p.eventTime! });
+      await set('sent', null); out.sent++;
+    } catch (err) {
+      const msg = err instanceof metaCapi.CapiError ? `${err.message} (${err.detail})` : String((err as Error)?.message ?? err);
+      await set('failed', msg); out.failed++;
+    }
+  }
+  return out;
+}
+
+/** Envia as etapas do pedido pendentes, uma por requisição, depois da compra do mesmo pedido. */
+export async function sendPendingOrderEvents(limit = 30): Promise<{ sent: number; waiting: number; failed: number }> {
+  const db = getDb(); const run = <T,>(fn: (tx: Tx) => Promise<T>) => withService(db, fn);
+  const out = { sent: 0, waiting: 0, failed: 0 };
+  const targets = await run((tx) => capiOrderEventTargets(tx, limit));
+  if (targets.length === 0) return out;
+  const env = whatsappEnv();
+  const cfg = env ? { token: env.token, version: whatsapp.WA_VERSION(env.version) } : null;
+  for (const t of targets) {
+    const p = await run((tx) => capiOrderEventPrepare(tx, t.org, t.orderId, t.eventName));
+    const set = (status: 'sent' | 'waiting' | 'failed' | 'skipped', reason: string | null) => run((tx) => capiOrderEventResult(tx, t.org, t.orderId, t.eventName, status, reason));
+    if (p.skip) { if (p.skip !== 'já enviado') await set('skipped', p.skip); continue; }
+    if (p.hold) { await set('waiting', p.hold); out.waiting++; continue; }
+    if (!cfg) { await set('waiting', 'Aguardando o token do WhatsApp no servidor (WHATSAPP_ACCESS_TOKEN).'); out.waiting++; continue; }
+    if (!p.wabaId || !p.datasetId) { await set('waiting', 'Conecte o número do WhatsApp em Integrações.'); out.waiting++; continue; }
+    if (Date.now() / 1000 - (p.eventTime ?? 0) > MAX_AGE_S) { await set('skipped', 'Etapa aconteceu há mais de 7 dias.'); continue; }
+    try {
+      await metaCapi.capiSendOrderEvent(cfg, p.datasetId, { eventName: p.eventName!, wabaId: p.wabaId, ctwaClid: p.ctwaClid!, eventTime: p.eventTime! });
       await set('sent', null); out.sent++;
     } catch (err) {
       const msg = err instanceof metaCapi.CapiError ? `${err.message} (${err.detail})` : String((err as Error)?.message ?? err);

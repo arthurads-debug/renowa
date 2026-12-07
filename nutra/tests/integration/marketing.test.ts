@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addMember, attributeInbound, capiPrepare, capiResult, capiSummary, claimConversation, createCampaign, createCustomer, createDemoOrganization, createOrder, createOrganization,
+  addMember, attributeInbound, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiSummary, claimConversation, createCampaign, createCustomer, createDemoOrganization, createOrder, createOrganization,
   getConversation, ingestInbound, linkAdToCampaign, listAdSpend, listCampaigns, marketingReport, trafficDashboard, receiveOrder, recordAdSpend, saveProduct,
   setConversationCampaign, setOrderCampaign, trackingSummary, transitionOrder, updateCampaign, campaignUtmLink, campaignWhatsAppLink,
 } from '@nutra/domain';
@@ -137,6 +137,31 @@ d('Fase 6 · Marketing (Postgres real)', () => {
     expect((await asService(db, (tx) => capiPrepare(tx, org, o1))).skip).toBe('já enviado');
     await asService(db, (tx) => capiResult(tx, org, o1, 'failed', 'não deve sobrescrever'));
     expect(await asUser(db, mkt.id, (tx) => capiSummary(tx, org))).toMatchObject({ sent: 1, sentValueCents: 20000, waiting: 0, failed: 0 });
+
+    // etapas do pedido para a Meta: só depois da compra do mesmo pedido, uma de cada tipo, sem valor
+    await expect(asUser(db, owner.id, (tx) => capiOrderEventEnqueue(tx, org, o1, 'logistics', 'posted'))).rejects.toThrow();
+    expect((await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o2, 'logistics', 'posted'))).skip).toMatch(/sem clique/);
+    expect((await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o1, 'logistics', 'in_transit'))).skip).toBe('etapa sem evento');
+    expect(await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o1, 'logistics', 'posted'))).toEqual({ eventName: 'OrderShipped' });
+    expect(await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o1, 'logistics', 'posted'))).toEqual({ eventName: 'OrderShipped' });
+    expect(await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o1, 'financial', 'frustrated'))).toEqual({ eventName: 'OrderCanceled' });
+    expect(await asService(db, (tx) => capiOrderEventEnqueue(tx, org, o1, 'commercial', 'canceled'))).toEqual({ eventName: 'OrderCanceled' });
+    const rows = (await asService(db, (tx) => tx.query<{ event_name: string }>('select event_name from public.ad_order_events where order_id = $1 order by event_name', [o1]))).rows;
+    expect(rows.map((x) => x.event_name)).toEqual(['OrderCanceled', 'OrderShipped']);
+    const targets = await asService(db, (tx) => capiOrderEventTargets(tx, 200));
+    expect(targets.filter((t) => t.orderId === o1).map((t) => t.eventName).sort()).toEqual(['OrderCanceled', 'OrderShipped']);
+    await expect(asUser(db, owner.id, (tx) => capiOrderEventTargets(tx, 10))).rejects.toThrow();
+    expect(await asService(db, (tx) => capiOrderEventPrepare(tx, org, o1, 'OrderShipped'))).toMatchObject({ eventName: 'OrderShipped', ctwaClid: 'clid', wabaId: null });
+    await asService(db, (tx) => capiOrderEventResult(tx, org, o1, 'OrderShipped', 'sent', null));
+    expect((await asService(db, (tx) => capiOrderEventPrepare(tx, org, o1, 'OrderShipped'))).skip).toBe('já enviado');
+    // compra ainda não enviada → a etapa espera
+    await asService(db, (tx) => tx.query(`update public.ad_conversion_events set status = 'waiting' where order_id = $1`, [o1]));
+    expect((await asService(db, (tx) => capiOrderEventPrepare(tx, org, o1, 'OrderCanceled'))).hold).toMatch(/compra/);
+    await asService(db, (tx) => tx.query(`update public.ad_conversion_events set status = 'sent' where order_id = $1`, [o1]));
+    await asService(db, (tx) => capiOrderEventResult(tx, org, o1, 'OrderCanceled', 'failed', 'recusado'));
+    expect(await asUser(db, mkt.id, (tx) => capiSummary(tx, org))).toMatchObject({
+      sent: 1, sentValueCents: 20000, orderEvents: { OrderShipped: 1, OrderDelivered: 0, OrderCanceled: 0, OrderReturned: 0 }, orderEventsWaiting: 0, orderEventsFailed: 1,
+    });
 
     const outsider = await createUser(db, 'mk-fora');
     await expect(asUser(db, outsider.id, (tx) => trafficDashboard(tx, org, {}))).rejects.toThrow();

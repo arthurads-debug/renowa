@@ -6,7 +6,7 @@ import { automationConsumer, funnelConsumer, runFunnels } from '@nutra/automatio
 import { whatsapp } from '@nutra/integrations';
 import { whatsappEnv } from './env';
 import type { Runner } from './ads';
-import { capiConsumer, sendPendingPurchases } from './capi';
+import { capiConsumer, capiOrderEventsConsumer, sendPendingOrderEvents, sendPendingPurchases } from './capi';
 import { pushConsumer } from './push';
 
 export function waConfig(): whatsapp.WaConfig | null {
@@ -81,7 +81,7 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
 export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number } }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, funnelConsumer(), pushConsumer];
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);
@@ -90,6 +90,8 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   }
   // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
   const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
+  // etapas do pedido (enviado, entregue, cancelado, devolvido): depois das compras, para a compra sair primeiro
+  await sendPendingOrderEvents().catch((e) => { console.error('[capi-order]', (e as Error).message); });
   // funis: mensagens do robô (fora das transações; esperas longas voltam no próximo minuto)
   const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfig() }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
   return { published, failed, purchases, funnels };

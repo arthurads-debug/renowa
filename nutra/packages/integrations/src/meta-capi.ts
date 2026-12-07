@@ -10,6 +10,9 @@
  *              user_data: { whatsapp_business_account_id, ctwa_clid }, custom_data: { currency, value } }] }
  * - Permissões do token: whatsapp_business_management e whatsapp_business_manage_events (acesso avançado).
  * - A Meta não deduplica eventos de mensagens: quem envia garante um evento por venda.
+ * - Etapas do pedido (lidas em 2026-12-07): OrderShipped, OrderDelivered, OrderCanceled e OrderReturned são eventos
+ *   aceitos para business_messaging; currency/value só são exigidos no Purchase. Se qualquer event_time do lote tiver
+ *   mais de 7 dias, a requisição inteira é recusada → enviamos um evento por requisição.
  */
 export interface CapiConfig { token: string; version: string }
 export interface CapiPurchase { wabaId: string; ctwaClid: string; valueCents: number; currency: string; eventTime: number }
@@ -53,6 +56,22 @@ export function purchasePayload(p: CapiPurchase): Record<string, unknown> {
   };
 }
 
+export type CapiOrderEventName = 'OrderShipped' | 'OrderDelivered' | 'OrderCanceled' | 'OrderReturned';
+export interface CapiOrderEvent { eventName: CapiOrderEventName; wabaId: string; ctwaClid: string; eventTime: number }
+
+/** Corpo de uma etapa do pedido (sem valor: não é compra, para não somar receita duas vezes na Meta). */
+export function orderEventPayload(p: CapiOrderEvent): Record<string, unknown> {
+  return {
+    data: [{
+      event_name: p.eventName,
+      event_time: Math.floor(p.eventTime),
+      action_source: 'business_messaging',
+      messaging_channel: 'whatsapp',
+      user_data: { whatsapp_business_account_id: p.wabaId, ctwa_clid: p.ctwaClid },
+    }],
+  };
+}
+
 export async function capiDataset(cfg: CapiConfig, wabaId: string, f: typeof fetch = fetch): Promise<string> {
   const res = await f(`${GRAPH(cfg.version)}/${encodeURIComponent(wabaId)}/dataset?${new URLSearchParams({ access_token: cfg.token })}`,
     { method: 'POST', signal: AbortSignal.timeout(20_000) });
@@ -62,8 +81,16 @@ export async function capiDataset(cfg: CapiConfig, wabaId: string, f: typeof fet
 }
 
 export async function capiSendPurchase(cfg: CapiConfig, datasetId: string, p: CapiPurchase, f: typeof fetch = fetch): Promise<void> {
+  await postEvents(cfg, datasetId, purchasePayload(p), f);
+}
+
+export async function capiSendOrderEvent(cfg: CapiConfig, datasetId: string, p: CapiOrderEvent, f: typeof fetch = fetch): Promise<void> {
+  await postEvents(cfg, datasetId, orderEventPayload(p), f);
+}
+
+async function postEvents(cfg: CapiConfig, datasetId: string, payload: Record<string, unknown>, f: typeof fetch): Promise<void> {
   const res = await f(`${GRAPH(cfg.version)}/${encodeURIComponent(datasetId)}/events?${new URLSearchParams({ access_token: cfg.token })}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(purchasePayload(p)), signal: AbortSignal.timeout(20_000),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(20_000),
   });
   const b = await body(res);
   if (!res.ok || b.error) fail(res.status, b);

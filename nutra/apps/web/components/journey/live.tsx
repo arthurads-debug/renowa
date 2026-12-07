@@ -78,7 +78,8 @@ export function JourneyLivePanel({ data, canConversations, canOrders }: { data: 
                   <div className="flex items-start justify-between gap-3 text-sm">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-forest-900">{originLabel(c.origin)}</p>
-                      <p className="truncate text-xs text-forest-400">{[c.origin?.adset, c.origin?.platformCampaign ?? c.origin?.campaign].filter(Boolean).join(' · ') || 'campanha do Nutra'}</p>
+                      <p className="truncate text-xs text-forest-400">{[c.origin?.adset, c.origin?.platformCampaign ?? c.origin?.campaign].filter((x) => x && x !== originLabel(c.origin)).join(' · ')
+                        || (c.origin?.adId ? 'anúncio ainda sem nome importado da Meta' : 'campanha do Nutra (código ou escolhida no atendimento)')}</p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="font-semibold tabular-nums text-forest-900">{formatBRL(c.cents)}</p>

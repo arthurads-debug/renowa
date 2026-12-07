@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addMember, addTrackingEvent, advanceReturn, createCustomer, createDemoOrganization, createOrder, createOrganization, dashboardSummary, deleteDemoOrganization,
+  addMember, addTrackingEvent, advanceReturn, createCustomer, createDemoOrganization, createOrder, createOrganization, customerJourney, dashboardSummary, deleteDemoOrganization,
+  funnelStepStats, journeyLive, trafficDashboard,
   getOrder, listIncidents, listReturns, listShipments, logisticsSummary, myMemberships, openIncident, openReturn, orderLogistics, realtimeSnapshot,
   saveProduct, setTracking, transitionOrder, updateIncident,
 } from '@nutra/domain';
@@ -124,6 +125,53 @@ d('Organização de demonstração (Postgres real)', () => {
     // nada fictício na organização real
     const { rows: realOrders } = await asService(db, (tx) => tx.query('select count(*)::int as n from public.orders where organization_id = $1', [realOrg]));
     expect(realOrders[0]!.n).toBe(0);
+  });
+
+  it('a demonstração mostra a jornada: criativos, funis, contatos de hoje, vendas e compras enviadas à Meta', async () => {
+    const demo = await asUser(db, user.id, (tx) => createDemoOrganization(tx));
+    const live = await asUser(db, user.id, (tx) => journeyLive(tx, demo));
+    // logo depois da meia-noite parte dos contatos fica em "ontem"; o resto do teste não depende do horário
+    const sinceMidnight = (() => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Belem', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number); return h! * 60 + m!; })();
+    if (sinceMidnight > 45) {
+      expect(live.contactsToday).toBeGreaterThanOrEqual(17);
+      expect(live.contactsTodayAd).toBeGreaterThanOrEqual(15);
+    }
+    expect(live).toMatchObject({ inFunnel: 3, waitingAttendant: 3 });
+    expect(live.salesTodayAd).toBeGreaterThanOrEqual(6);
+    expect(live.creatives.length).toBeGreaterThanOrEqual(5);
+    expect(live.creatives.some((c) => c.origin?.adName === 'Vídeo depoimento Carla · antes e depois' && c.orders > 0)).toBe(true);
+    const kinds = new Set(live.feed.map((e) => e.kind));
+    for (const k of ['contact', 'funnel', 'answer', 'handoff', 'attendant', 'sale', 'meta']) expect(kinds.has(k as never)).toBe(true);
+    expect(live.feed.filter((e) => new Date(e.at).getTime() > Date.now() + 1000)).toEqual([]);
+
+    // linha do tempo de uma venda de hoje, do anúncio à Meta
+    const sale = live.feed.find((e) => e.kind === 'sale' && e.origin?.adId)!;
+    const j = (await asUser(db, user.id, (tx) => customerJourney(tx, demo, { orderId: sale.orderId })))!;
+    expect(j.ctwa).toBe(true);
+    expect(j.events.map((e) => e.kind)).toEqual(['contact', 'funnel', 'answer', 'handoff', 'attendant', 'order_created', 'sale', 'meta_sent']);
+
+    // funis com números de cada passo e criativos com investimento
+    const { rows: funnels } = await asService(db, (tx) => tx.query<{ id: string; name: string }>('select id, name from public.funnels where organization_id = $1 and enabled', [demo]));
+    expect(funnels).toHaveLength(3);
+    const col = funnels.find((f) => f.name === 'Anúncio · Colágeno')!;
+    const stats = await asUser(db, user.id, (tx) => funnelStepStats(tx, demo, col.id));
+    expect(stats.started).toBeGreaterThan(3);
+    expect(Object.keys(stats.answers.q1 ?? {})).toEqual(expect.arrayContaining(['Pele e cabelo']));
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
+    const from = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date(Date.now() - 29 * 86400_000));
+    const ads = await asUser(db, user.id, (tx) => trafficDashboard(tx, demo, { from, to: today }));
+    const carla = ads.ads.find((a) => a.name === 'Vídeo depoimento Carla · antes e depois')!;
+    expect(carla.spendCents).toBeGreaterThan(0);
+    expect(carla.orders).toBeGreaterThan(0);
+    // investimento importado não soma em dobro com o lançado à mão
+    const { rows: dup } = await asService(db, (tx) => tx.query(`select count(*)::int as n from public.ad_spend s where s.organization_id = $1 and s.source = 'meta_api'`, [demo]));
+    expect(dup[0]!.n).toBeGreaterThan(0);
+    // nada pendente para envio real
+    const { rows: pend } = await asService(db, (tx) => tx.query(`select
+      (select count(*) from public.outbox_events where organization_id = $1 and published_at is null)::int as outbox,
+      (select count(*) from public.ad_conversion_events where organization_id = $1 and status <> 'sent')::int as capi,
+      (select count(*) from public.ad_sync_targets() where organization_id = $1)::int as sync`, [demo]));
+    expect(pend[0]).toEqual({ outbox: 0, capi: 0, sync: 0 });
   });
 
   it('o tipo da organização não muda; organização real não pode ser apagada; só o proprietário apaga', async () => {

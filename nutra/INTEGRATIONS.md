@@ -82,6 +82,13 @@ Fontes: cloud-api/messages/interactive-reply-buttons-messages, interactive-list-
 - Não encontrei na documentação regra sobre quebra de linha/tab/espaços repetidos dentro do valor da variável; por cautela o Nutra envia cada valor em uma linha (`templateParam`).
 - Texto sugerido (exibido em Automações): "Pedido {{1}} entregue. Cliente: {{2}} · WhatsApp: {{3}} · Endereço: {{4}} · Itens: {{5}} · Total: {{6}} · Falta receber: {{7}}. Abra a conversa para cobrar: {{8}}" → variáveis pedido, nome, telefone, endereco, itens, valor, a_receber, link_whatsapp. O link `https://wa.me/<DDI+número>` abre a conversa com o cliente.
 
+## Pushcut e webhooks de notificação — documentação lida em 2026-12-07
+- Fonte: https://www.pushcut.io/support/notifications (seção Webhook). As páginas "Web API" não abriram (404 / sem conteúdo); limites de uso não verificados.
+- Endereço: `https://api.pushcut.io/<segredo>/notifications/<nome-da-notificação>` (POST ou GET). "Anyone with this secret can push notifications to your devices": o Nutra guarda a URL só no servidor e mostra mascarada.
+- Corpo JSON opcional (`Content-Type: application/json`): `title`, `text`, `defaultAction` (Action: `name`, `url`…), `actions`, `sound`, `image`, `input`, `devices`, `isTimeSensitive`, `threadId`, `delay`, `id`. Título/texto dinâmicos exigem o plano Pro.
+- Respostas: 200 = enviado; 404 "Invalid secret." / "Invalid notification name."; 400 JSON inválido ou aparelho desconhecido; 500 erro do Pushcut.
+- No Nutra: cada pessoa cadastra até 5 endereços em Notificações; só `https`, porta 443, sem IP/rede interna e sem seguir redirecionamento. Pushcut recebe `{title, text, defaultAction: {name: "Abrir no Nutra", url}, threadId, isTimeSensitive}`; outros aplicativos recebem `{source: "nutra", event: "notification", kind, title, body, url, created_at}`. Botão "Testar" mostra a resposta do aplicativo.
+
 ## Google Ads (Fase 6) — documentação oficial lida em 2026-12-03
 Fontes: google-ads/api/docs/sunset-dates, release-notes, rest/overview, rest/common/search, rest/auth, rest/examples, get-started/dev-token, api-policy/access-levels, account-management/get-account-hierarchy, fields/v26/customer, fields/v26/metrics, identity/protocols/oauth2/web-server.
 - **Versão:** v26 (14/10/2026), desligamento previsto nov/2027; v27 prevista para jan/2027. O Nutra usa **v26** (troca por `GOOGLE_ADS_API_VERSION`).

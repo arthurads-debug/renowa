@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
-import { memberWhatsappInput, pushSubscriptionInput, uuid } from '@nutra/validation';
-import { guard } from './errors';
+import { checkWebhookUrl, memberWhatsappInput, pushSubscriptionInput, uuid, webhookInput } from '@nutra/validation';
+import { DomainError, guard } from './errors';
 
 // =====================================================================
 // Notificações no celular (Web Push) e WhatsApp da equipe
@@ -65,4 +65,49 @@ export async function pushTargets(tx: Tx, notificationId: string): Promise<PushT
 }
 export async function pushResult(tx: Tx, endpoint: string, ok: boolean, gone: boolean): Promise<void> {
   await tx.query('select public.push_result($1,$2,$3)', [endpoint, ok, gone]);
+}
+
+// ---------------------------------------------------------------------
+// Webhooks de notificação (Pushcut ou outro aplicativo), por pessoa
+// ---------------------------------------------------------------------
+export interface MyWebhook { id: string; kind: 'pushcut' | 'generic'; label: string | null; urlMasked: string; createdAt: Date; lastOkAt: Date | null; lastError: string | null; lastErrorAt: Date | null; failures: number }
+
+export async function myWebhooks(tx: Tx): Promise<MyWebhook[]> {
+  const { rows } = await tx.query('select * from public.my_webhooks()');
+  return rows.map((r) => ({ id: r.id, kind: r.kind, label: r.label, urlMasked: r.url_masked, createdAt: r.created_at, lastOkAt: r.last_ok_at, lastError: r.last_error, lastErrorAt: r.last_error_at, failures: Number(r.failures) }));
+}
+
+export async function addWebhook(tx: Tx, raw: unknown): Promise<string> {
+  const w = webhookInput.parse(raw);
+  const c = checkWebhookUrl(w.url);
+  if (!c.ok) throw new DomainError('invalid', c.error);
+  const { rows } = await guard(tx.query<{ id: string }>('select public.webhook_add($1,$2,$3) as id', [c.kind, c.url, w.label ?? null]));
+  return rows[0]!.id;
+}
+
+export async function removeWebhook(tx: Tx, id: unknown): Promise<void> {
+  await guard(tx.query('select public.webhook_remove($1)', [uuid.parse(id)]));
+}
+
+/** Endereço completo de um webhook da própria pessoa (só para o servidor testar). */
+export async function ownWebhookUrl(tx: Tx, id: unknown): Promise<{ kind: 'pushcut' | 'generic'; url: string } | null> {
+  const { rows } = await tx.query('select kind, url from public.webhook_own_url($1)', [uuid.parse(id)]);
+  return rows[0] ? { kind: rows[0].kind, url: rows[0].url } : null;
+}
+
+export async function webhookResult(tx: Tx, id: string, ok: boolean, error: string | null): Promise<void> {
+  await tx.query('select public.webhook_result($1,$2,$3)', [id, ok, error]);
+}
+
+export interface WebhookTarget { webhookId: string; webhookKind: 'pushcut' | 'generic'; url: string; title: string; body: string | null; link: string | null; kind: string; createdAt: Date }
+export async function webhookTargets(tx: Tx, notificationId: string): Promise<WebhookTarget[]> {
+  uuid.parse(notificationId);
+  const { rows } = await tx.query('select * from public.webhook_targets($1)', [notificationId]);
+  return rows.map((r) => ({ webhookId: r.webhook_id, webhookKind: r.webhook_kind, url: r.url, title: r.title, body: r.body, link: r.link, kind: r.kind, createdAt: r.created_at }));
+}
+
+/** Para o teste: onde a notificação chegou (ou falhou) desde um instante. */
+export async function deliverySince(tx: Tx, since: Date): Promise<{ channel: 'push' | 'webhook'; name: string; ok: boolean; error: string | null }[]> {
+  const { rows } = await tx.query('select * from public.notification_delivery_since($1)', [since]);
+  return rows.map((r) => ({ channel: r.channel, name: r.name, ok: r.ok === true, error: r.error }));
 }

@@ -1,12 +1,15 @@
 import 'server-only';
 import { generateVAPIDKeys, sendNotification, WebPushError } from 'web-push';
 import { getDb, withService, type Tx } from '@nutra/database';
-import { pushResult, pushTargets, webPushKeys, webPushKeysInit, type VapidKeys } from '@nutra/domain';
+import { pushResult, pushTargets, webhookResult, webhookTargets, webPushKeys, webPushKeysInit, type VapidKeys } from '@nutra/domain';
+import { webhook } from '@nutra/integrations';
 import type { InlineConsumer } from '@nutra/events/outbox';
 
 // Contato exigido pelo VAPID (https: ou mailto:). O README do web-push pede um endereço externo real:
 // a Apple recusa "localhost" com 403 BadJwtToken.
 const SUBJECT = process.env.NUTRA_PUBLIC_URL || 'https://renowa-theta.vercel.app';
+/** Link absoluto de uma tela do Nutra (para o toque na notificação do aplicativo externo). */
+export const openUrl = (link: string | null) => `${SUBJECT.replace(/\/$/, '')}/nutra${link && link.startsWith('/') ? link : '/notificacoes'}`;
 
 let cached: VapidKeys | null = null;
 /** Chaves VAPID: lidas do banco; na primeira vez o servidor gera e grava (sem chave para ninguém copiar). */
@@ -32,6 +35,12 @@ export const pushConsumer: InlineConsumer = {
   handler: async (tx, e) => {
     const id = (e.payload as Record<string, unknown> | null)?.notification_id;
     if (typeof id !== 'string') return;               // eventos antigos, sem o id da notificação
+    // webhooks (Pushcut ou outro aplicativo)
+    for (const w of await webhookTargets(tx, id)) {
+      const r = await webhook.sendWebhook(w.webhookKind, w.url, { title: w.title, body: w.body, link: w.link, kind: w.kind, createdAt: w.createdAt }, openUrl(w.link));
+      if (!r.ok) console.error('[webhook]', r.error);
+      await webhookResult(tx, w.webhookId, r.ok, r.error);
+    }
     const targets = await pushTargets(tx, id);
     if (targets.length === 0) return;
     const keys = await vapidKeys(tx);

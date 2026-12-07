@@ -3,3 +3,4 @@ export * as metaAds from './meta-ads';
 export * as googleAds from './google-ads';
 export * from './ads';
 export * as metaCapi from './meta-capi';
+export * as webhook from './webhook';

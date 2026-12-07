@@ -3,7 +3,7 @@ import type { Db } from '@nutra/database';
 import {
   addMember, connectWhatsapp, createCustomer, createOrder, createOrganization, listAutomationRuns, myPushDevices, myWhatsapp, pushResult, pushTargets,
   receiveOrder, saveAutomation, saveProduct, savePushSubscription, sendTestNotification, setMemberWhatsapp, teamWhatsapp, transitionOrder,
-  webPushKeys, webPushKeysInit,
+  webPushKeys, webPushKeysInit, addWebhook, myWebhooks, ownWebhookUrl, removeWebhook, webhookResult, webhookTargets, deliverySince,
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer } from '@nutra/automation-engine';
@@ -152,5 +152,38 @@ d('Notificações no celular e WhatsApp da atendente (Postgres real)', () => {
     const run = (await asUser(db, owner.id, (tx) => listAutomationRuns(tx, org))).find((r) => r.orderId === id2)!;
     expect(run.status).toBe('skipped');
     expect(run.detail).toMatch(/não cadastrou o WhatsApp/);
+  });
+
+  it('webhook (Pushcut): só https público; endereço guardado mascarado; destinos e resultado do teste', async () => {
+    const url = 'https://api.pushcut.io/AbCdEfGhIjKlMnOpQrSt/notifications/Nutra';
+    await expect(asUser(db, manager.id, (tx) => addWebhook(tx, { url: 'http://api.pushcut.io/x/notifications/y' }))).rejects.toThrow(/https/);
+    await expect(asUser(db, manager.id, (tx) => addWebhook(tx, { url: 'https://127.0.0.1/hook' }))).rejects.toThrow(/público/);
+    await expect(asUser(db, manager.id, (tx) => addWebhook(tx, { url: 'https://api.pushcut.io/segredo' }))).rejects.toThrow(/Webhook URL/);
+    const id = await asUser(db, manager.id, (tx) => addWebhook(tx, { url, label: 'iPhone' }));
+    const list = await asUser(db, manager.id, (tx) => myWebhooks(tx));
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ kind: 'pushcut', label: 'iPhone' });
+    expect(list[0]!.urlMasked).not.toContain('AbCdEfGhIjKlMnOpQrSt');
+    expect(await asUser(db, owner.id, (tx) => myWebhooks(tx))).toHaveLength(0);
+    expect(await asUser(db, owner.id, (tx) => ownWebhookUrl(tx, id))).toBeNull();
+    expect(await asUser(db, manager.id, (tx) => ownWebhookUrl(tx, id))).toEqual({ kind: 'pushcut', url });
+    await expect(asUser(db, manager.id, (tx) => tx.query('select url from public.notification_webhooks'))).rejects.toThrow();
+
+    const since = new Date(Date.now() - 1000);
+    await asUser(db, manager.id, (tx) => sendTestNotification(tx, org));
+    const n = (await asService(db, (tx) => tx.query(`select id from public.notifications where user_id = $1 and kind = 'push.test' order by created_at desc limit 1`, [manager.id]))).rows[0]!.id as string;
+    const t = await asService(db, (tx) => webhookTargets(tx, n));
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ webhookId: id, webhookKind: 'pushcut', url, title: 'Notificações ativadas ✓' });
+
+    await asService(db, (tx) => webhookResult(tx, id, false, 'O Pushcut não reconheceu o segredo'));
+    let d = await asUser(db, manager.id, (tx) => deliverySince(tx, since));
+    expect(d).toEqual([{ channel: 'webhook', name: 'iPhone', ok: false, error: 'O Pushcut não reconheceu o segredo' }]);
+    await asUser(db, manager.id, (tx) => webhookResult(tx, id, true, null));
+    d = await asUser(db, manager.id, (tx) => deliverySince(tx, since));
+    expect(d[0]).toMatchObject({ ok: true, error: null });
+    await expect(asUser(db, owner.id, (tx) => webhookResult(tx, id, true, null))).rejects.toThrow();
+    await asUser(db, manager.id, (tx) => removeWebhook(tx, id));
+    expect(await asUser(db, manager.id, (tx) => myWebhooks(tx))).toHaveLength(0);
   });
 });

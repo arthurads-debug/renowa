@@ -188,6 +188,8 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | A notificação chega ao celular quando a fila roda (a cada minuto); o aviso de teste é enviado na hora | decisão | — |
 | WhatsApp de cada pessoa: a própria pessoa em Notificações; gestores em Equipe › Colaboradores | ✅ | `notifications-push.test.ts` |
 | Automação nova "WhatsApp da atendente do pedido" + atalho pronto "Pedido entregue → atendente cobra": cliente, telefone, endereço, itens, total, quanto falta e link `wa.me` que abre a conversa | ✅ código · ⏳ envio real depende do WhatsApp conectado e de um modelo aprovado | `notifications-push.test.ts` (corpo da chamada ao WhatsApp) · `tests/unit/whatsapp.test.ts` |
+| Webhook de notificação por pessoa (Pushcut ou qualquer aplicativo que receba POST JSON): até 5 endereços, guardados só no servidor e exibidos mascarados; bloqueia http, IP e rede interna; não segue redirecionamento | ✅ código · ⏳ migration `20261210000200_notification_webhooks` aguardando autorização · 🟡 envio real ao Pushcut não testado pelo agente (exige o segredo da conta do usuário) | `notifications-push.test.ts` · `tests/unit/webhook.test.ts` |
+| "Testar" em cada webhook (mostra a resposta do aplicativo) e "Enviar notificação de teste" geral (mostra em quais celulares e webhooks chegou ou falhou) | ✅ | `notifications-push.test.ts` (`deliverySince`) |
 | Fora da janela de 24 h o WhatsApp só aceita modelo aprovado: a tela traz o texto sugerido (categoria Utilidade) e a ordem das variáveis | ⏳ o usuário cria o modelo no WhatsApp Manager | INTEGRATIONS.md |
 
 ## Pendências da Fase 1

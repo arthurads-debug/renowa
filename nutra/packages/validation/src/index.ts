@@ -138,6 +138,7 @@ export const goalInput = z.object({
   metric: z.enum(Object.keys(GOAL_METRICS) as [GoalMetric, ...GoalMetric[]]),
   userId: opt(uuid), periodStart: day, periodEnd: day,
   target: z.string().trim().min(1),
+  recurrence: z.enum(['none', 'daily']).default('none'),
 }).refine((g) => g.periodEnd >= g.periodStart, { message: 'o fim deve ser depois do início', path: ['periodEnd'] })
   .transform((g, ctx) => {
     let target: number;

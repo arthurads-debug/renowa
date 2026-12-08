@@ -57,6 +57,7 @@ export default async function Page() {
           <label className="label sm:col-span-3">Indicador<select name="metric" className="input mt-1">{Object.entries(GOAL_METRICS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
           <label className="label sm:col-span-2">Alvo (número ou R$)<input name="target" required inputMode="decimal" className="input mt-1" /></label>
           <label className="label sm:col-span-2">Colaborador<select name="userId" defaultValue="" className="input mt-1"><option value="">Equipe toda</option>{members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></label>
+          <label className="label sm:col-span-2">Contagem<select name="recurrence" defaultValue="none" className="input mt-1"><option value="none">Soma do período</option><option value="daily">Todo dia (alvo diário)</option></select></label>
           <label className="label sm:col-span-1">Início<input type="date" name="periodStart" required defaultValue={`${today.slice(0, 8)}01`} className="input mt-1" /></label>
           <label className="label sm:col-span-1">Fim<input type="date" name="periodEnd" required className="input mt-1" /></label>
         </ActionForm>
@@ -69,12 +70,12 @@ export default async function Page() {
             <li key={g.id} className="card">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="font-semibold text-forest-900">{g.name}</p>
-                  <p className="text-xs text-forest-400">{GOAL_METRICS[g.metric as GoalMetric]?.label} · {g.userName ?? 'Equipe toda'} · {brDate(g.periodStart)} a {brDate(g.periodEnd)}{end < today ? ' · encerrada' : ''}</p></div>
+                  <p className="text-xs text-forest-400">{GOAL_METRICS[g.metric as GoalMetric]?.label} · {g.userName ?? 'Equipe toda'} · {g.recurrence === 'daily' ? 'todo dia · ' : ''}{brDate(g.periodStart)} a {brDate(g.periodEnd)}{end < today ? ' · encerrada' : ''}</p></div>
                 <span className={`text-2xl font-extrabold ${pct >= 100 ? 'text-leaf-600' : 'text-forest-900'}`}>{pct}%</span>
               </div>
               <div className="mt-3"><Progress value={g.actual} max={g.target} /></div>
               <div className="mt-2 flex items-center justify-between text-xs text-forest-400">
-                <span>{fmt(g.metric, g.actual)} de {fmt(g.metric, g.target)}</span>
+                <span>{fmt(g.metric, g.actual)} de {fmt(g.metric, g.target)}{g.recurrence === 'daily' ? ' hoje' : ''}</span>
                 <ActionForm action={deleteGoalAction} submit="Remover" submitClass="font-semibold text-red-600 hover:underline" inline confirm={`Remover a meta ${g.name}?`}><input type="hidden" name="id" value={g.id} /></ActionForm>
               </div>
             </li>);

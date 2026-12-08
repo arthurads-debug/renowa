@@ -78,14 +78,14 @@ export async function markNotificationsRead(tx: Tx, org: string, id?: string): P
 export async function goalProgress(tx: Tx, org: string) {
   const { rows } = await guard(tx.query('select * from public.goal_progress($1)', [org]));
   return rows.map((r) => ({ id: r.goal_id as string, name: r.name as string, metric: r.metric as string, userId: r.user_id as string | null, userName: r.user_name as string | null,
-    periodStart: r.period_start as Date, periodEnd: r.period_end as Date, target: n(r.target), actual: n(r.actual) }));
+    periodStart: r.period_start as Date, periodEnd: r.period_end as Date, target: n(r.target), actual: n(r.actual), recurrence: (r.recurrence ?? 'none') as 'none' | 'daily' }));
 }
 
 export async function createGoal(tx: Tx, org: string, raw: unknown): Promise<string> {
   const g = goalInput.parse(raw);
   await requirePermission(tx, org, 'goals.manage');
-  const { rows } = await guard(tx.query<{ id: string }>('insert into public.goals (organization_id, name, metric, user_id, period_start, period_end, target) values ($1,$2,$3,$4,$5,$6,$7) returning id',
-    [org, g.name, g.metric, g.userId ?? null, g.periodStart, g.periodEnd, g.target]));
+  const { rows } = await guard(tx.query<{ id: string }>('insert into public.goals (organization_id, name, metric, user_id, period_start, period_end, target, recurrence) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id',
+    [org, g.name, g.metric, g.userId ?? null, g.periodStart, g.periodEnd, g.target, g.recurrence]));
   return rows[0]!.id;
 }
 

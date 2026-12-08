@@ -62,8 +62,9 @@ Fonte: https://developers.facebook.com/documentation/business-messaging/whatsapp
   - O webhook grava echoes, histórico (sem automação, sem atribuição de campanha) e contatos (só o nome, em `whatsapp_contacts`; não cria cliente).
   - Cada número tem uma atendente responsável, que recebe as conversas novas dele.
 - **Pendências na Meta:**
-  - Assinar `history`, `smb_message_echoes` e `smb_app_state_sync` no webhook do app RENOWA IMOB. Isso depende de autorização.
-  - O portfólio precisa estar liberado para integrar clientes: verificação da empresa, acesso avançado e app publicado.
+  - ✅ `history`, `smb_message_echoes` e `smb_app_state_sync` assinados (v27.0) no webhook do app RENOWA IMOB em 08/12/2026, junto com `messages` e `account_update`.
+  - Enquanto o app não estiver publicado, a Meta só entrega webhooks de teste do painel (aviso na tela de webhooks).
+  - Publicar exige a verificação da empresa BM ATIVA 1.4K (situação em 08/12/2026: "Não verificado", qualificada) e o ícone do app de 1024×1024 (único campo que faltava em Configurações › Básico). Depois: acesso avançado às permissões do WhatsApp na Análise do app.
   - O número precisa estar num portfólio diferente do dono do app (erro 3441128).
 
 ## Meta Ads (Fase 6) — documentação oficial lida em 2026-12-03

@@ -3,8 +3,9 @@ import type Anthropic from '@anthropic-ai/sdk';
 import type { Db } from '@nutra/database';
 import {
   addMember, claudiaArchive, claudiaSave, claudiaThread, createCustomer, createOrder, createOrganization, getOrder, saveProduct,
-  stockCount, stockOverview, transitionOrder,
+  CLAUDIA_AREAS, claudiaRead, goalProgress, stockCount, stockOverview, transitionOrder,
 } from '@nutra/domain';
+import { businessDate } from '@nutra/shared';
 import { claudiaTurn, type ClaudiaDeps, type ClaudiaState } from '../../apps/web/lib/claudia-core';
 
 const asThread = (s: ClaudiaState) => ({ ...s, id: s.id ?? '' });
@@ -38,9 +39,9 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
   let db: Db; let owner: { id: string }; let seller: { id: string; email: string }; let logi: { id: string; email: string };
   let org: string; let product: string; let maria: string; let fernando: string;
 
-  const deps = (userId: string, create: ClaudiaDeps['create']): ClaudiaDeps => ({
+  const deps = (userId: string, create: ClaudiaDeps['create'], canAct = userId === owner.id): ClaudiaDeps => ({
     create, run: (fn) => asUser(db, userId, fn), org, model: 'claude-haiku-5-5',
-    who: { name: 'Teste', role: 'Dono', orgName: 'Loja' }, now: new Date('2026-12-07T15:00:00Z'),
+    who: { name: 'Teste', role: 'Dono', orgName: 'Loja' }, now: new Date('2026-12-07T15:00:00Z'), canAct,
   });
   const sell = async (customerId: string, quantity: number) => {
     const id = await asUser(db, owner.id, (tx) => createOrder(tx, org, { customerId, items: [{ productId: product, quantity }], discountCents: '0', shippingCents: '0' }));
@@ -94,26 +95,74 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
     expect(ai.calls[2]!.messages.slice(0, ai.calls[1]!.messages.length)).toEqual(ai.calls[1]!.messages);
   });
 
-  it('"o cliente devolveu": devolução recebida volta ao estoque; quem não tem permissão não consegue', async () => {
+  it('"o cliente devolveu": devolução recebida volta ao estoque; quem não é proprietário só consulta', async () => {
     const order = await sell(fernando, 3);
     await asUser(db, logi.id, (tx) => transitionOrder(tx, org, { orderId: order, axis: 'logistics', to: 'posted' }));
     const before = await stock();
     const plan = () => msg([use('registrar_devolucao', { pedido_id: order, motivo: 'customer_request', destino: 'restocked', mercadoria_ja_voltou: true })]);
 
-    // vendedora: a confirmação falha por permissão e nada muda
-    const ai1 = fakeAi([plan, (p) => { expect(lastResults(p)[0]!.is_error).toBe(true); return msg([say('Não tenho permissão.')], 'end_turn'); }]);
-    const s1 = await claudiaTurn(deps(seller.id, ai1.create), null, { text: 'O Fernando devolveu' });
-    expect(s1.pending![0]!.text).toMatch(/soma ao estoque: 3× Colágeno/);
-    const s1b = await claudiaTurn(deps(seller.id, ai1.create), asThread(s1), { confirm: true });
-    expect(s1b.timeline.find((t) => t.role === 'action')!.ok).toBe(false);
+    // logística (não é proprietária): a IA nem recebe as ferramentas de alteração; se pedir mesmo assim, é barrada antes do cartão
+    const ai1 = fakeAi([plan, (p) => { expect(String(lastResults(p)[0]!.content)).toMatch(/Só o proprietário ou um administrador/); return msg([say('Só o proprietário pode pedir isso.')], 'end_turn'); }]);
+    const s1 = await claudiaTurn(deps(logi.id, ai1.create), null, { text: 'O Fernando devolveu' });
+    expect(ai1.calls[0]!.tools!.map((t) => (t as Anthropic.Tool).name)).not.toContain('registrar_devolucao');
+    expect(ai1.calls[0]!.tools!.map((t) => (t as Anthropic.Tool).name)).toContain('consultar_area');
+    expect(String(ai1.calls[0]!.system)).toMatch(/NÃO pode pedir alterações/);
+    expect(s1.pending).toBeNull();
+    // proposta guardada de antes (ex.: cargo rebaixado) também não executa
+    const forged = { ...asThread(s1), pending: [{ toolUseId: 'toolu_x', name: 'registrar_devolucao', input: plan().content[0] && (plan().content[0] as { input: unknown }).input, text: 'devolução' }] };
+    const ai1b = fakeAi([() => msg([say('ok')], 'end_turn')]);
+    const s1b = await claudiaTurn(deps(logi.id, ai1b.create), forged, { confirm: true });
+    expect(s1b.timeline.find((t) => t.role === 'action' && t.text.includes('só proprietário'))!.ok).toBe(false);
     expect(await stock()).toBe(before);
 
-    // logística: devolução aberta, recebida e encerrada com volta ao estoque
+    // proprietário: devolução aberta, recebida e encerrada com volta ao estoque
     const ai2 = fakeAi([plan, () => msg([say('Feito.')], 'end_turn')]);
-    const s2 = await claudiaTurn(deps(logi.id, ai2.create), null, { text: 'O Fernando devolveu' });
-    await claudiaTurn(deps(logi.id, ai2.create), asThread(s2), { confirm: true });
+    const s2 = await claudiaTurn(deps(owner.id, ai2.create), null, { text: 'O Fernando devolveu' });
+    expect(s2.pending![0]!.text).toMatch(/soma ao estoque: 3× Colágeno/);
+    await claudiaTurn(deps(owner.id, ai2.create), asThread(s2), { confirm: true });
     expect(await stock()).toBe(before + 3);
     expect((await asUser(db, owner.id, (tx) => getOrder(tx, org, order))).order.logistics).toBe('returned');
+  });
+
+  it('metas do dia: consulta e, sem meta, cria R$ 1.000 em pedidos agendados depois de confirmar; não duplica', async () => {
+    const today = businessDate();
+    let seen = '';
+    const create = () => msg([use('criar_meta', { nome: 'Meta do dia', indicador: 'orders_confirmed_cents', alvo: 1000, inicio: today, fim: today })]);
+    const ai = fakeAi([
+      () => msg([use('ver_metas', { periodo: 'hoje' })]),
+      (p) => { seen = String(lastResults(p)[0]!.content); return create(); },
+      () => msg([say('Meta criada.')], 'end_turn'),
+      create,
+      (p) => { expect(String(lastResults(p)[0]!.content)).toMatch(/Já existe a meta "Meta do dia"/); return msg([say('Já existe.')], 'end_turn'); },
+    ]);
+    const s1 = await claudiaTurn(deps(owner.id, ai.create), null, { text: 'Quais as metas de hoje? Se não tiver, crie uma de R$ 1.000 em pedidos agendados' });
+    expect(JSON.parse(seen).metas).toEqual([]);
+    expect(s1.pending![0]!.text).toMatch(/Criar meta "Meta do dia": Valor em pedidos confirmados \(agendados\) de R\$\s?1\.000,00 · equipe toda · dia/);
+    await claudiaTurn(deps(owner.id, ai.create), asThread(s1), { confirm: true });
+    const goals = await asUser(db, owner.id, (tx) => goalProgress(tx, org));
+    expect(goals.find((g) => g.name === 'Meta do dia')).toMatchObject({ metric: 'orders_confirmed_cents', target: 100000, userId: null });
+    const again = await claudiaTurn(deps(owner.id, ai.create), null, { text: 'cria de novo' });
+    expect(again.pending).toBeNull();
+    expect((await asUser(db, owner.id, (tx) => goalProgress(tx, org))).filter((g) => g.name === 'Meta do dia')).toHaveLength(1);
+  });
+
+  it('consulta qualquer aba com as permissões da pessoa', async () => {
+    const results: string[] = [];
+    const ai = fakeAi([
+      () => msg([use('consultar_area', { area: 'visao_geral' }), use('consultar_area', { area: 'auditoria' }), use('consultar_area', { area: 'inexistente' })]),
+      (p) => { results.push(...lastResults(p).map((r) => `${r.is_error ? 'ERRO ' : ''}${String(r.content)}`)); return msg([say('Pronto.')], 'end_turn'); },
+    ]);
+    await claudiaTurn(deps(seller.id, ai.create), null, { text: 'como estão as coisas?' });
+    expect(results[0]).toMatch(/"aba":"Visão geral"/);
+    expect(results[1]).toMatch(/^ERRO /);          // vendedora não vê auditoria
+    expect(results[2]).toMatch(/^ERRO Área desconhecida/);
+  });
+
+  it('proprietário consegue abrir todas as abas sem erro', async () => {
+    for (const area of Object.keys(CLAUDIA_AREAS)) {
+      const out = await asUser(db, owner.id, (tx) => claudiaRead(tx, org, 'consultar_area', { area }));
+      expect(JSON.parse(out.endsWith(')') ? '{}' : out)).toBeTypeOf('object');
+    }
   });
 
   it('pedido impossível volta para a IA corrigir; cancelar não altera nada; outra mensagem descarta a proposta', async () => {

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Tx } from '@nutra/database';
 import {
-  CLAUDIA_TOOLS, claudiaDescribe, claudiaRead, claudiaWrite, isClaudiaWrite, DomainError,
+  CLAUDIA_TOOLS, claudiaDescribe, claudiaRead, claudiaSiteMap, claudiaWrite, isClaudiaWrite, DomainError,
   type ClaudiaPendingAction, type ClaudiaThread, type ClaudiaTimelineItem,
 } from '@nutra/domain';
 import { ZodError } from 'zod';
@@ -18,6 +18,8 @@ export interface ClaudiaDeps {
   org: string;
   model: string;
   who: { name: string; role: string; orgName: string };
+  /** proprietário ou administrador: pode pedir alterações. Os demais só consultam. */
+  canAct: boolean;
   now?: Date;
   /** mensagem amigável para falha da API da IA */
   apiError?: (e: unknown) => string;
@@ -28,9 +30,12 @@ export interface ClaudiaState { id: string | null; messages: Anthropic.MessagePa
 export const MAX_STEPS = 8;
 export const MAX_MESSAGES = 80;
 
-const TOOLS: Anthropic.Tool[] = CLAUDIA_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Tool.InputSchema }));
+const toTool = (t: (typeof CLAUDIA_TOOLS)[number]): Anthropic.Tool => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Tool.InputSchema });
+const ALL_TOOLS: Anthropic.Tool[] = CLAUDIA_TOOLS.map(toTool);
+const READ_TOOLS: Anthropic.Tool[] = CLAUDIA_TOOLS.filter((t) => !t.write).map(toTool);
+export const NOT_ALLOWED = 'Só o proprietário ou um administrador pode pedir alterações à Cláudia. Nada foi alterado.';
 
-export function systemPrompt(who: ClaudiaDeps['who'], now: Date): string {
+export function systemPrompt(who: ClaudiaDeps['who'], now: Date, canAct = true): string {
   const today = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', dateStyle: 'full' }).format(now);
   return `Você é a Cláudia, assistente pessoal da equipe da empresa "${who.orgName}" dentro do Nutra, o sistema de vendas pelo WhatsApp com pagamento na entrega (Pay After).
 Você está falando com ${who.name} (${who.role}). Hoje é ${today}.
@@ -38,9 +43,14 @@ Você está falando com ${who.name} (${who.role}). Hoje é ${today}.
 Como trabalhar:
 - Fale em português do Brasil, curto e direto, como uma colega de trabalho prestativa.
 - Escreva texto simples, sem tabelas e sem marcações (nada de |, #, ** ou crases): a tela mostra o texto como está. Para listas, uma linha por item começando com "• ", por exemplo "• Colágeno (COL-300): 9 em estoque".
+- Você conhece todas as abas do Nutra (mapa abaixo) e consulta os dados de cada uma com consultar_area, ver_metas, buscar_pedidos, ver_pedido, buscar_clientes e ver_estoque. Antes de responder sobre números, consulte; nunca invente. Quando fizer sentido, diga em qual aba a pessoa encontra aquilo.
+- Se uma consulta voltar "sem permissão", diga que o cargo da pessoa não vê aquela área.
+${canAct
+    ? '- Esta pessoa é proprietária ou administradora: pode pedir alterações.'
+    : '- Esta pessoa NÃO pode pedir alterações pela Cláudia (só proprietário ou administrador). Ajude consultando, explicando e orientando onde fazer na tela; se ela pedir para alterar algo, explique com gentileza que só o proprietário ou um administrador pode pedir isso a você.'}
 - Antes de alterar qualquer coisa, encontre o pedido certo com buscar_pedidos e veja os detalhes com ver_pedido. Nunca invente ids, números ou valores.
 - Se houver mais de um pedido ou cliente possível, pergunte qual é (mostre número, cliente, valor e situação) em vez de escolher sozinha.
-- As ações que alteram dados (mudar_situacao_pedido, registrar_pagamento, registrar_devolucao, entrada_estoque) só acontecem depois que a pessoa confirma na tela. Peça todas as ações necessárias de uma vez, na ordem certa.
+- As ações que alteram dados (mudar_situacao_pedido, registrar_pagamento, registrar_devolucao, entrada_estoque, criar_meta) só acontecem depois que a pessoa confirma na tela. Peça todas as ações necessárias de uma vez, na ordem certa.
 - Use apenas as "próximas situações permitidas" que ver_pedido mostrar. Se o que a pessoa pediu não for permitido, explique o motivo e sugira o caminho.
 - Cada pedido tem três situações independentes: comercial (rascunho, confirmado, cancelado), logística (entrega) e financeiro (pagamento). Os relatórios usam as três.
 
@@ -49,9 +59,13 @@ Situações comuns:
 - Cliente devolveu o pedido: registrar_devolucao. Se a mercadoria já está com a empresa, mercadoria_ja_voltou=true e destino "restocked" para somar ao estoque. Se o dinheiro já tinha sido recebido e será devolvido, financeiro → "refunded" (Estornado).
 - Cliente pagou: registrar_pagamento com o valor em centavos.
 - Pedido cancelado antes de sair: comercial → "canceled" (o estoque volta sozinho).
+- "Pedidos agendados" são pedidos confirmados (venda fechada). Metas do dia: ver_metas; se não houver e a pessoa pediu, criar_meta com início e fim = hoje (ex.: R$ 1.000 em pedidos agendados = indicador orders_confirmed_cents, alvo 1000).
+
+Abas do Nutra:
+${claudiaSiteMap()}
 
 Depois que as ações forem executadas, confirme em uma ou duas frases o que mudou. Se algo falhar, diga o que aconteceu em linguagem simples.
-Você não envia mensagens a clientes e não mexe em nada fora dessas ferramentas; se pedirem, diga que ainda não consegue fazer isso.`;
+Você não envia mensagens a clientes e não mexe em nada fora dessas ferramentas; se pedirem, diga que ainda não consegue fazer isso e indique a aba onde a pessoa faz.`;
 }
 
 const text = (m: Anthropic.Message) => m.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
@@ -83,6 +97,11 @@ export async function claudiaTurn(deps: ClaudiaDeps, thread: ClaudiaThread | nul
     if (!s.pending) return s;
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const p of s.pending) {
+      if (!deps.canAct && isClaudiaWrite(p.name)) {   // cargo mudou depois da proposta, ou proposta forjada
+        results.push({ type: 'tool_result', tool_use_id: p.toolUseId, content: NOT_ALLOWED, is_error: true });
+        if (p.text) s.timeline.push({ role: 'action', text: `${p.text} — não foi feito: só proprietário ou administrador.`, ok: false, at: at(deps.now) });
+        continue;
+      }
       if (!input.confirm) { results.push({ type: 'tool_result', tool_use_id: p.toolUseId, content: 'A pessoa cancelou. Nada foi alterado.', is_error: true }); continue; }
       try {
         const out = await deps.run((tx) => (isClaudiaWrite(p.name) ? claudiaWrite(tx, deps.org, p.name, p.input) : claudiaRead(tx, deps.org, p.name, p.input)));
@@ -103,7 +122,7 @@ export async function claudiaTurn(deps: ClaudiaDeps, thread: ClaudiaThread | nul
     let res: Anthropic.Message;
     try {
       res = await deps.create({
-        model: deps.model, max_tokens: 4000, system: systemPrompt(deps.who, deps.now ?? new Date()), tools: TOOLS,
+        model: deps.model, max_tokens: 4000, system: systemPrompt(deps.who, deps.now ?? new Date(), deps.canAct), tools: deps.canAct ? ALL_TOOLS : READ_TOOLS,
         tool_choice: { type: 'auto' }, cache_control: { type: 'ephemeral' }, messages: s.messages,
       });
     } catch (e) {
@@ -121,6 +140,11 @@ export async function claudiaTurn(deps: ClaudiaDeps, thread: ClaudiaThread | nul
       return s;
     }
 
+    // quem só consulta não chega ao cartão de confirmação
+    if (!deps.canAct && uses.some((u) => isClaudiaWrite(u.name))) {
+      s.messages.push({ role: 'user', content: uses.map((u) => ({ type: 'tool_result' as const, tool_use_id: u.id, content: isClaudiaWrite(u.name) ? NOT_ALLOWED : 'Não executado: refaça só a consulta.', is_error: true })) });
+      continue;
+    }
     // alguma ação que altera dados → valida, monta o cartão de confirmação e para aqui
     if (uses.some((u) => isClaudiaWrite(u.name))) {
       const pending: ClaudiaPendingAction[] = []; const bad: Anthropic.ToolResultBlockParam[] = [];

@@ -1,13 +1,15 @@
 import type { Tx } from '@nutra/database';
-import { formatBRL, STATUS_LABELS, type OrderAxis } from '@nutra/shared';
+import { businessDate, formatBRL, GOAL_METRICS, STATUS_LABELS, type GoalMetric, type OrderAxis } from '@nutra/shared';
 import {
-  CLAUDIA_AXES, claudiaCustomerSearch, claudiaOrderRef, claudiaPayment, claudiaReturn, claudiaSearchOrders, claudiaStockEntry,
+  CLAUDIA_AXES, claudiaArea, claudiaCreateGoal, claudiaCustomerSearch, claudiaGoals, claudiaOrderRef, claudiaPayment, claudiaReturn, claudiaSearchOrders, claudiaStockEntry,
   claudiaStockSearch, claudiaTransition,
 } from '@nutra/validation';
 import { advanceReturn, openReturn } from './logistics';
-import { getOrder, listCustomers, listOrders, receiveOrder, transitionOrder } from './commercial';
+import { getOrder, listActiveMembers, listCustomers, listOrders, receiveOrder, transitionOrder } from './commercial';
+import { createGoal, goalProgress } from './team';
 import { stockEntry, stockOverview } from './inventory';
 import { DomainError } from './errors';
+import { CLAUDIA_AREAS, claudiaDefaultPeriod } from './claudia-areas';
 
 /**
  * Cláudia: assistente da equipe. Aqui ficam as ações que a IA pode pedir e a execução delas.
@@ -33,6 +35,34 @@ export const CLAUDIA_TOOLS: readonly ClaudiaTool[] = [
   { name: 'ver_estoque', write: false,
     description: 'Estoque atual dos produtos (quantidade, mínimo, vendas recentes). Pode filtrar pelo nome ou SKU.',
     input_schema: obj({ produto: { type: 'string', description: 'nome ou SKU (opcional)' } }) },
+  { name: 'consultar_area', write: false,
+    description: 'Consulta os dados de uma aba do Nutra, com a mesma informação (e as mesmas permissões) da tela. Áreas: '
+      + Object.entries(CLAUDIA_AREAS).map(([k, v]) => `${k} (${v.tab})`).join(', ')
+      + '. Para relatorio_vendas, trafego, tracking e comissoes informe o período (de/ate AAAA-MM-DD; padrão: do dia 1º do mês até hoje); '
+      + 'relatorio_vendas pode agrupar por day, seller ou product. Campos terminados em Cents estão em centavos (29700 = R$ 297,00).',
+    input_schema: obj({
+      area: { type: 'string', enum: Object.keys(CLAUDIA_AREAS) },
+      de: { type: 'string', description: 'AAAA-MM-DD (opcional)' }, ate: { type: 'string', description: 'AAAA-MM-DD (opcional)' },
+      agrupar: { type: 'string', enum: ['day', 'seller', 'product'] },
+    }, ['area']) },
+  { name: 'ver_metas', write: false,
+    description: 'Metas da empresa e de cada vendedora com o realizado até agora. periodo: "hoje" (metas que valem hoje, padrão), "atuais" (de hoje em diante) ou "todas". '
+      + 'Indicadores: orders_confirmed_cents = valor em pedidos confirmados (pedidos agendados, vendas fechadas); orders_confirmed_count = quantidade de pedidos confirmados; '
+      + 'orders_delivered_count = pedidos entregues; orders_received_cents = valor recebido.',
+    input_schema: obj({ periodo: { type: 'string', enum: ['hoje', 'atuais', 'todas'] } }) },
+  { name: 'ver_equipe', write: false,
+    description: 'Pessoas ativas da equipe (nome, cargo e usuario_id), para criar meta de uma vendedora específica.',
+    input_schema: obj({}) },
+  { name: 'criar_meta', write: true,
+    description: 'Cria uma meta. "Pedidos agendados" são pedidos confirmados: meta em reais de pedidos agendados = indicador orders_confirmed_cents. '
+      + 'alvo: para indicadores em dinheiro, em reais (1000 = R$ 1.000,00); para quantidade, número de pedidos. '
+      + 'Meta do dia: inicio e fim = data de hoje (AAAA-MM-DD). Sem vendedor_id = meta da equipe toda. Confira antes com ver_metas para não duplicar.',
+    input_schema: obj({
+      nome: { type: 'string', description: 'nome curto, ex.: "Meta do dia 08/12"' },
+      indicador: { type: 'string', enum: Object.keys(GOAL_METRICS) },
+      alvo: { type: 'number' }, inicio: { type: 'string', description: 'AAAA-MM-DD' }, fim: { type: 'string', description: 'AAAA-MM-DD' },
+      vendedor_id: { type: 'string', description: 'usuario_id de ver_equipe (opcional)' },
+    }, ['nome', 'indicador', 'alvo', 'inicio', 'fim']) },
   { name: 'mudar_situacao_pedido', write: true,
     description: 'Muda a situação de um pedido em um eixo. Só use uma das "próximas situações permitidas" mostradas por ver_pedido. '
       + 'Exemplos: cliente sumiu/não pagou → eixo financeiro, nova_situacao "frustrated"; pedido cancelado antes de sair → eixo comercial "canceled"; '
@@ -68,7 +98,16 @@ export const CLAUDIA_TOOLS: readonly ClaudiaTool[] = [
 
 export const isClaudiaWrite = (name: string) => CLAUDIA_TOOLS.find((t) => t.name === name)?.write === true;
 
+/** Quem pode pedir alterações à Cláudia: proprietário e administrador. Os demais só consultam. */
+export const CLAUDIA_ACTING_ROLES = ['owner', 'admin'] as const;
+export const claudiaCanAct = (role: string) => (CLAUDIA_ACTING_ROLES as readonly string[]).includes(role);
+
 const label = (axis: OrderAxis, s: string) => STATUS_LABELS[axis][s] ?? s;
+const iso = (d: Date | string) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
+const br = (d: string) => d.split('-').reverse().join('/');
+const metricLabel = (m: string) => (m === 'orders_confirmed_cents' ? 'Valor em pedidos confirmados (agendados)' : GOAL_METRICS[m as GoalMetric]?.label ?? m);
+const metricValue = (m: string, v: number) => (GOAL_METRICS[m as GoalMetric]?.money ? formatBRL(v) : `${v} pedido(s)`);
+const goalTarget = (m: GoalMetric, alvo: number) => (GOAL_METRICS[m].money ? Math.round(alvo * 100) : alvo);
 const VIA = 'via Cláudia';
 const note = (s?: string) => (s ? `${s} (${VIA})` : `Pedido à Cláudia (${VIA})`);
 const RETURN_REASON: Record<string, string> = { refused: 'recusou', not_found: 'não encontrado', customer_request: 'pedido do cliente', damaged: 'avariado', wrong_item: 'item errado', other: 'outro motivo' };
@@ -125,6 +164,35 @@ export async function claudiaRead(tx: Tx, org: string, name: string, input: unkn
         produto_id: p.productId, sku: p.sku, nome: p.name, controla_estoque: p.tracked, quantidade: p.quantity, minimo: p.minQuantity, vendidos_30d: p.sold30d,
       })));
     }
+    case 'consultar_area': {
+      const i = claudiaArea.parse(input ?? {});
+      const area = CLAUDIA_AREAS[i.area];
+      if (!area) throw new DomainError('invalid', `Área desconhecida: ${i.area}. Use uma de: ${Object.keys(CLAUDIA_AREAS).join(', ')}.`);
+      const def = claudiaDefaultPeriod();
+      const data = await area.run(tx, org, { de: i.de ?? def.de, ate: i.ate ?? def.ate, agrupar: i.agrupar });
+      const text = JSON.stringify({ aba: area.tab, periodo: { de: i.de ?? def.de, ate: i.ate ?? def.ate }, dados: data });
+      return text.length > 14000 ? `${text.slice(0, 14000)}… (resultado cortado; peça um período ou filtro menor)` : text;
+    }
+    case 'ver_metas': {
+      const i = claudiaGoals.parse(input ?? {});
+      const today = businessDate();
+      const goals = (await goalProgress(tx, org)).filter((g) => {
+        const a = iso(g.periodStart), b = iso(g.periodEnd);
+        return i.periodo === 'todas' || (i.periodo === 'hoje' ? a <= today && b >= today : b >= today);
+      }).slice(0, 30);
+      return JSON.stringify({
+        hoje: today,
+        metas: goals.map((g) => ({
+          meta_id: g.id, nome: g.name, indicador: `${g.metric} (${metricLabel(g.metric)})`, de: g.userName ?? 'Equipe toda',
+          periodo: `${br(iso(g.periodStart))} a ${br(iso(g.periodEnd))}`, alvo: metricValue(g.metric, g.target), realizado: metricValue(g.metric, g.actual),
+          atingido: `${g.target ? Math.round((g.actual / g.target) * 100) : 0}%`,
+        })),
+      });
+    }
+    case 'ver_equipe': {
+      const rows = await listActiveMembers(tx, org);
+      return JSON.stringify(rows.map((m) => ({ usuario_id: m.userId, nome: m.name, cargo: m.role })));
+    }
   }
   throw new DomainError('invalid', `Ação desconhecida: ${name}`);
 }
@@ -149,6 +217,19 @@ export async function claudiaDescribe(tx: Tx, org: string, name: string, input: 
       const what = i.mercadoria_ja_voltou ? `mercadoria recebida, ${RETURN_DEST[i.destino!]}` : 'devolução aberta (mercadoria ainda a caminho)';
       const stock = i.mercadoria_ja_voltou && i.destino === 'restocked' ? ` · soma ao estoque: ${items.map((it) => `${it.quantity}× ${it.description}`).join(', ')}` : '';
       return `Pedido #${o.number} (${o.customerName ?? 'cliente'}): devolução (${RETURN_REASON[i.motivo]}), ${what}${stock}`;
+    }
+    case 'criar_meta': {
+      const i = claudiaCreateGoal.parse(input);
+      let who = 'equipe toda';
+      if (i.vendedor_id) {
+        const m = (await listActiveMembers(tx, org)).find((x) => x.userId === i.vendedor_id);
+        if (!m) throw new DomainError('not_found', 'Essa pessoa não está ativa na equipe. Use ver_equipe para achar o usuario_id certo.');
+        who = m.name;
+      }
+      const same = (await goalProgress(tx, org)).find((g) => g.metric === i.indicador && iso(g.periodStart) === i.inicio && iso(g.periodEnd) === i.fim && (g.userId ?? null) === (i.vendedor_id ?? null));
+      if (same) throw new DomainError('invalid', `Já existe a meta "${same.name}" com esse indicador, período e responsável (alvo ${metricValue(same.metric, same.target)}). Não crie outra igual; pergunte se a pessoa quer outro valor.`);
+      const period = i.inicio === i.fim ? `dia ${br(i.inicio)}` : `${br(i.inicio)} a ${br(i.fim)}`;
+      return `Criar meta "${i.nome}": ${metricLabel(i.indicador)} de ${metricValue(i.indicador, goalTarget(i.indicador, i.alvo))} · ${who} · ${period}`;
     }
     case 'entrada_estoque': {
       const i = claudiaStockEntry.parse(input);
@@ -183,6 +264,15 @@ export async function claudiaWrite(tx: Tx, org: string, name: string, input: unk
       if (open?.status !== 'received') await advanceReturn(tx, org, { returnId: id, to: 'received', note: VIA });
       await advanceReturn(tx, org, { returnId: id, to: 'closed', outcome: i.destino, note: VIA });
       return i.destino === 'restocked' ? 'Feito: devolução recebida e mercadoria somada ao estoque.' : 'Feito: devolução recebida e encerrada.';
+    }
+    case 'criar_meta': {
+      const i = claudiaCreateGoal.parse(input);
+      const t = goalTarget(i.indicador, i.alvo);
+      await createGoal(tx, org, {
+        name: i.nome, metric: i.indicador, userId: i.vendedor_id ?? '', periodStart: i.inicio, periodEnd: i.fim,
+        target: GOAL_METRICS[i.indicador].money ? (t / 100).toFixed(2).replace('.', ',') : String(t),
+      });
+      return 'Feito: meta criada (aparece em Equipe › Metas).';
     }
     case 'entrada_estoque': {
       const i = claudiaStockEntry.parse(input);

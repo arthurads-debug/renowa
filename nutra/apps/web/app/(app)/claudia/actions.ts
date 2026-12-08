@@ -1,6 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { claudiaArchive, claudiaSave, claudiaThread, type ClaudiaTimelineItem } from '@nutra/domain';
+import { claudiaArchive, claudiaCanAct, claudiaSave, claudiaThread, type ClaudiaTimelineItem } from '@nutra/domain';
 import { claudiaMessage } from '@nutra/validation';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { claudiaAvailability, claudiaDeps, type ClaudiaAvailability } from '@/lib/claudia';
@@ -8,6 +8,8 @@ import { claudiaTurn, MAX_MESSAGES, type ClaudiaInput } from '@/lib/claudia-core
 
 export interface ClaudiaView {
   availability: ClaudiaAvailability;
+  /** proprietário ou administrador: pode pedir alterações */
+  canAct: boolean;
   timeline: ClaudiaTimelineItem[];
   pending: string[] | null;
   error?: string;
@@ -18,7 +20,7 @@ async function view(error?: string): Promise<ClaudiaView> {
   const availability = await claudiaAvailability(ctx);
   const t = availability === 'ready' ? await asCurrentUser((tx) => claudiaThread(tx, ctx.org.organizationId)) : null;
   return {
-    availability, timeline: t?.timeline ?? [],
+    availability, canAct: claudiaCanAct(ctx.org.role), timeline: t?.timeline ?? [],
     pending: t?.pending ? t.pending.filter((p) => p.text).map((p) => p.text!) : null,
     ...(error ? { error } : {}),
   };

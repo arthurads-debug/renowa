@@ -1,6 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { aiStatus } from '@nutra/domain';
+import { aiStatus, claudiaCanAct } from '@nutra/domain';
 import { ROLES } from '@nutra/shared';
 import { aiEnv } from './env';
 import { aiErrorMessage } from './ai';
@@ -31,5 +31,6 @@ export async function claudiaDeps(ctx: AppContext): Promise<ClaudiaDeps> {
     model: claudiaModel(),
     who: { name: name ?? ctx.user.email, role: ROLES[ctx.org.role].name, orgName: ctx.org.organizationName },
     apiError: aiErrorMessage,
+    canAct: claudiaCanAct(ctx.org.role),
   };
 }

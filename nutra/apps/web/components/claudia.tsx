@@ -7,10 +7,17 @@ import {
   claudiaConfirmAction, claudiaLoadAction, claudiaResetAction, claudiaSendAction, type ClaudiaView,
 } from '@/app/(app)/claudia/actions';
 
-const SUGGESTIONS = [
+const SUGGESTIONS_ACT = [
+  'Quais as metas de hoje? Se não tiver nenhuma, crie uma de R$ 1.000 em pedidos agendados',
   'O cliente Fernando devolveu o pedido, a mercadoria já voltou',
   'A cliente Maria sumiu e não pagou, o pedido foi frustrado',
+  'Como estão as vendas do mês por vendedora?',
+];
+const SUGGESTIONS_ASK = [
+  'Quais as metas de hoje e quanto já fizemos?',
   'Quanto tem no estoque de cada produto?',
+  'Qual a situação do pedido da cliente Maria?',
+  'Onde eu vejo os pedidos frustrados?',
 ];
 
 type Speech = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start: () => void; stop: () => void };
@@ -140,9 +147,11 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             {v && v.availability === 'ready' && v.timeline.length === 0 && (
               <div className="space-y-2">
                 <div className="flex justify-center pt-1"><ClaudiaMascot pose="saudando" height={124} enter alt="Cláudia acenando" /></div>
-                <p className="text-forest-700">Oi! Me conte o que aconteceu com um pedido, cliente ou produto que eu atualizo o Nutra para você. Antes de mudar qualquer coisa, eu mostro o que vou fazer e espero você confirmar.</p>
+                <p className="text-forest-700">{v.canAct
+                  ? 'Oi! Sei de tudo o que acontece no Nutra: pedidos, metas, estoque, financeiro, tráfego, equipe… Pergunte ou me peça uma alteração. Antes de mudar qualquer coisa, eu mostro o que vou fazer e espero você confirmar.'
+                  : 'Oi! Sei de tudo o que acontece no Nutra: pedidos, metas, estoque, financeiro, equipe… Pergunte que eu consulto e explico. Alterações pela Cláudia só o proprietário ou um administrador pode pedir.'}</p>
                 <div className="flex flex-col gap-1.5 pt-1">
-                  {SUGGESTIONS.map((s) => (
+                  {(v.canAct ? SUGGESTIONS_ACT : SUGGESTIONS_ASK).map((s) => (
                     <button key={s} type="button" onClick={() => setText(s)} className="rounded-xl border border-forest-100 bg-white px-3 py-2 text-left text-xs text-forest-700 transition hover:border-lime-300 hover:bg-lime-50">{s}</button>
                   ))}
                 </div>

@@ -428,4 +428,18 @@ export const claudiaStockEntry = z.object({
   produto_id: uuid, tipo: z.enum(STOCK_ENTRY_KINDS), quantidade: z.coerce.number().int().min(-1000000).max(1000000),
   observacao: opt(z.string().trim().max(500)),
 });
+export const claudiaGoals = z.object({ periodo: z.enum(['hoje', 'atuais', 'todas']).default('hoje') });
+export const claudiaCreateGoal = z.object({
+  nome: z.string().trim().min(2).max(120),
+  indicador: z.enum(Object.keys(GOAL_METRICS) as [GoalMetric, ...GoalMetric[]]),
+  alvo: z.number().positive().max(1_000_000_000),
+  inicio: day, fim: day,
+  vendedor_id: opt(uuid),
+}).refine((g) => g.fim >= g.inicio, { message: 'o fim deve ser depois do início', path: ['fim'] })
+  .refine((g) => GOAL_METRICS[g.indicador].money || Number.isInteger(g.alvo), { message: 'quantidade de pedidos deve ser um número inteiro', path: ['alvo'] });
+export const claudiaArea = z.object({
+  area: z.string().trim().min(2).max(40),
+  de: opt(day), ate: opt(day),
+  agrupar: z.enum(['day', 'seller', 'product']).default('day'),
+});
 export const claudiaMessage = z.string().trim().min(1, 'escreva uma mensagem').max(4000);

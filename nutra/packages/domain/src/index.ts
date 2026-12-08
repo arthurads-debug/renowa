@@ -21,3 +21,4 @@ export * from './journey';
 export * from './inventory';
 export * from './push';
 export * from './claudia';
+export * from './claudia-areas';

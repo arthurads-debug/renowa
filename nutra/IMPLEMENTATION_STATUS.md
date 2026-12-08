@@ -26,7 +26,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 |---|---|
 | Supabase (Auth + Postgres) | Projeto "Nutra" criado (org ads, sa-east-1, ref jxbcnwozlquawgiprsvs) com as 4 migrations aplicadas e advisors revisados; app local conectado pelo usuário de banco `nutra_app` (pooler de transação, São Paulo) |
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
-| WhatsApp Cloud API | Código pronto (receber, responder, automações) · conexão sem chaves pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, token por empresa no Vault) · migration `20261217000100` aplicada (08/12/2026) · falta a configuração no app da Meta · nunca executado contra a API real |
+| WhatsApp Cloud API | Código pronto (receber, responder, automações) · conexão sem chaves pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, token por empresa no Vault) · migration `20261217000100` aplicada (08/12/2026) · app da Meta configurado (08/12/2026: configuração do cadastro, domínio do SDK, webhook com `messages`/`account_update`) · falta o primeiro "Conectar WhatsApp" com o número novo · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
 | Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Meta: app RENOWA IMOB ativado em 06/12/2026 e testado de verdade** (login do administrador + 2 contas importadas) · Google: aguardando o app · contas de clientes sem função no app só depois da verificação do portfólio e do acesso avançado a `ads_read` |
 | Emissor de NF | Focus NFe escolhida (08/12/2026): emissão pelo pedido pronta no código · falta contratar, cadastrar a empresa com o certificado A1 e colar o token |
@@ -285,10 +285,12 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 
 | Item | Situação | Evidência |
 |---|---|---|
-| Botão abre a janela oficial da Meta (SDK do Facebook, configuração do Facebook Login for Business); a empresa cria/escolhe a conta, cadastra o número novo e confirma o código | ✅ código · 🟡 depende do ID da configuração no app da Meta | `components/whatsapp-connect.tsx` |
+| Botão abre a janela oficial da Meta (SDK do Facebook, configuração do Facebook Login for Business); a empresa cria/escolhe a conta, cadastra o número novo e confirma o código | ✅ código · ✅ configuração `2134240203890811` criada e gravada, domínio liberado e botão visível em produção (08/12/2026) · 🟡 primeiro cadastro real ainda não feito | `components/whatsapp-connect.tsx` |
 | Servidor troca o código pelo token, confere o número, liga os webhooks e registra o número com PIN gerado na hora; token e PIN no Vault; "Registrar número" repete o registro | ✅ com Meta falsa | `whatsapp-embedded.test.ts` |
 | Só quem administra integrações conecta; demonstração recusada; token nunca volta para a tela; reconectar não acumula segredos; desconectar apaga token e PIN | ✅ | idem |
 | Envio, modelos, funis, automações e API de Conversões usam o token de cada empresa (reserva: `WHATSAPP_ACCESS_TOKEN`) | ✅ código · testes existentes verdes | `whatsapp-automations.test.ts`, `funnels.test.ts` |
 | Webhook assinado com o segredo do app da plataforma (cofre) quando a Vercel não tem `META_APP_SECRET` | ✅ código | `api/webhooks/whatsapp/route.ts` |
 | ID da configuração gravado só pelo administrador da plataforma | ✅ | `whatsapp-embedded.test.ts` |
+| Webhook do app na Meta (URL `/nutra/api/webhooks/whatsapp`, campos `messages` e `account_update`) | ✅ salvo no Painel de Apps e conferido após recarregar (08/12/2026) · 🟡 só webhooks de teste até o app ser publicado | INTEGRATIONS.md |
+| Token da empresa com validade de 60 dias (modelo da Meta escolhido) | 🟡 sem renovação automática: a empresa reconecta pelo botão | INTEGRATIONS.md |
 | Clientes externos (fora do app) | ⏳ exige app em modo ativo com acesso avançado e portfólio verificado | INTEGRATIONS.md |

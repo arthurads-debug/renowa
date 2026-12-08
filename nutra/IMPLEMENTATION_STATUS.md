@@ -254,7 +254,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Webhook `/api/webhooks/afterpay/{org}`: assinatura HMAC-SHA256 do corpo bruto, idempotente por `idempotency_key`, aviso de teste registrado | ✅ testes (assinatura, leitura do aviso, aplicação no banco) · 🟡 sem aviso real recebido ainda | `afterpay-core.ts`, `route.ts`, `afterpay_apply` |
 | Pedido novo → cliente, endereço, itens, total; situação nos três eixos sem voltar; cancelado, frustrado, pago; rastreio | ✅ | `afterpay_apply` |
 | Histórico pela API em silêncio (sem avisos, estoque ou automação); conferência a cada ~10 min pelo `updated_since`; repetição não duplica rastreio | ✅ testes com AfterPay simulada · 🟡 formato real da listagem não documentado (leitura tolerante; se não reconhecer, o erro mostra só os nomes dos campos) | `syncAfterpay` em `drainEvents` |
-| Códigos reais sem hífen (`ORDKS75YC`, diferente do exemplo `ORD-…` da documentação) aceitos; pedido recusado vira aviso na tela em vez de passar em silêncio | ✅ teste · migration `20261215000200_afterpay_codes` | `afterpay_apply`, `syncAfterpay` |
+| Códigos reais sem hífen (`ORDKS75YC`, diferente do exemplo `ORD-…` da documentação) aceitos; pedido recusado vira aviso na tela em vez de passar em silêncio | ✅ teste · migration `20261215000200_afterpay_codes` aplicada em produção (08/12/2026, autorizado) | `afterpay_apply`, `syncAfterpay` |
 | Nenhum evento de automação/Meta por pedidos da AfterPay (a AfterPay já fala com o cliente) | ✅ teste | — |
 | Pessoas da AfterPay (USR-…) ligadas a vendedores do Nutra: pedidos antigos e novos passam a contar para metas e premiações | ✅ | `afterpay_people`, `afterpay_person_link` |
 

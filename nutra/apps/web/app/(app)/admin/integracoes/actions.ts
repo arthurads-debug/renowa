@@ -62,6 +62,57 @@ export async function connectWhatsappEmbeddedAction(raw: unknown): Promise<Actio
   return saved;
 }
 
+const tokenInput = z.object({
+  token: z.string().trim().min(20).max(1000).regex(/^[A-Za-z0-9_|-]+$/),
+  wabaId: digits.optional().or(z.literal('')),
+  phoneNumberId: digits.optional().or(z.literal('')),
+});
+
+/**
+ * Número do próprio portfólio do app (o cadastro incorporado só aceita portfólios de outras empresas — erro 3441128 —
+ * e exige o portfólio do app liberado para integrar clientes). A pessoa cola o token de um usuário do sistema do BM
+ * (whatsapp_business_management + whatsapp_business_messaging); o servidor acha os números que o token enxerga,
+ * confere, liga os webhooks, registra o número com PIN novo e guarda token e PIN no cofre. O token não volta para a tela.
+ */
+export async function connectWhatsappTokenAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const ctx = await requirePermission('integrations.manage');
+  if (ctx.org.isDemo) return { ok: false, message: 'A organização de demonstração não se conecta a números reais.' };
+  const parsed = tokenInput.safeParse(fields(f));
+  if (!parsed.success) return { ok: false, message: 'Token inválido: cole o token completo do usuário do sistema (começa com EAA).' };
+  const { token, wabaId, phoneNumberId } = parsed.data;
+  const org = ctx.org.organizationId;
+  const app = await asCurrentUser((tx) => adAppCredentials(tx, org, 'meta')).catch(() => null);
+  const cfg: whatsapp.WaConfig = { token, version: waVersion(), appId: app?.appId ?? null, appSecret: app?.secret ?? null };
+  let chosen: whatsapp.WaNumber | undefined;
+  try {
+    const wabas = new Set(await whatsapp.waDiscoverWabas(cfg).catch(() => [] as string[]));
+    if (wabaId) wabas.add(wabaId);
+    if (!wabas.size) return { ok: false, message: 'O token não enxerga nenhuma conta do WhatsApp. Dê ao usuário do sistema acesso à conta do WhatsApp (controle total) e gere o token de novo, ou informe o ID da conta.' };
+    const numbers: whatsapp.WaNumber[] = [];
+    for (const w of wabas) numbers.push(...await whatsapp.waListNumbers(cfg, w));
+    if (!numbers.length) return { ok: false, message: 'A conta do WhatsApp não tem número. Adicione o número no WhatsApp Manager (com o código por SMS) e tente de novo.' };
+    chosen = phoneNumberId ? numbers.find((n) => n.id === phoneNumberId) : numbers.length === 1 ? numbers[0] : undefined;
+    if (!chosen) {
+      const list = numbers.map((n) => `${n.display} (ID ${n.id})`).join(', ');
+      return { ok: false, message: phoneNumberId ? `Esse ID não está entre os números do token: ${list}.` : `O token enxerga mais de um número: ${list}. Informe o ID do número que vai usar.` };
+    }
+    await whatsapp.waSubscribeApp(cfg, chosen.wabaId);
+  } catch (e) {
+    console.error('[whatsapp token]', waDetail(e));
+    return { ok: false, message: e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com a Meta agora. Tente de novo.' };
+  }
+  const n = chosen;
+  if (!n) return { ok: false, message: 'Escolha o número.' };
+  const pin = newPin();
+  let registered = true;
+  try { await whatsapp.waRegister(cfg, n.id, pin); }
+  catch (e) { registered = false; console.error('[whatsapp register]', waDetail(e)); }
+  const saved = await act((tx) => connectWhatsappEmbedded(tx, org, { token, pin: registered ? pin : null, phoneNumberId: n.id, display: n.display, wabaId: n.wabaId, businessId: null }),
+    `WhatsApp conectado (${n.display}): as mensagens novas chegam em Atendimentos.`, PATHS);
+  if (saved?.ok && !registered) return { ok: false, message: `Número ${n.display} ligado, mas o WhatsApp ainda não confirmou o registro. Clique em "Registrar número" em alguns minutos.` };
+  return saved;
+}
+
 /** Repete o registro do número na Cloud API (quando falhou no fim do cadastro). Novo PIN, guardado no cofre. */
 export async function registerWhatsappAction(): Promise<ActionState> {
   const ctx = await requirePermission('integrations.manage');

@@ -291,6 +291,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Envio, modelos, funis, automações e API de Conversões usam o token de cada empresa (reserva: `WHATSAPP_ACCESS_TOKEN`) | ✅ código · testes existentes verdes | `whatsapp-automations.test.ts`, `funnels.test.ts` |
 | Webhook assinado com o segredo do app da plataforma (cofre) quando a Vercel não tem `META_APP_SECRET` | ✅ código | `api/webhooks/whatsapp/route.ts` |
 | ID da configuração gravado só pelo administrador da plataforma | ✅ | `whatsapp-embedded.test.ts` |
+| Número do próprio Business Manager (token de usuário do sistema colado pela pessoa, direto para o Vault): acha a conta e o número, liga os webhooks, registra com PIN; usado quando a Meta recusa o portfólio no cadastro incorporado | ✅ código (reaproveita `whatsapp_connect_embedded`, já testado) · 🟡 nunca executado contra a Meta real | `admin/integracoes/actions.ts` (`connectWhatsappTokenAction`) |
 | Webhook do app na Meta (URL `/nutra/api/webhooks/whatsapp`, campos `messages` e `account_update`) | ✅ salvo no Painel de Apps e conferido após recarregar (08/12/2026) · 🟡 só webhooks de teste até o app ser publicado | INTEGRATIONS.md |
 | Token da empresa com validade de 60 dias (modelo da Meta escolhido) | 🟡 sem renovação automática: a empresa reconecta pelo botão | INTEGRATIONS.md |
 | Clientes externos (fora do app) | ⏳ exige app em modo ativo com acesso avançado e portfólio verificado | INTEGRATIONS.md |

@@ -13,7 +13,7 @@ import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, connectWhatsappEmbeddedAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
+import { connectWhatsappAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,7 +58,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </div>
           {canManage && wa.phoneNumberId && (
             <div className="flex flex-wrap gap-2">
-              {embedded && <ActionForm action={registerWhatsappAction} submit="Registrar número" submitClass="btn-secondary" />}
+              <ActionForm action={registerWhatsappAction} submit="Registrar número" submitClass="btn-secondary" />
               <ActionForm action={disconnectWhatsappAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar o número? Mensagens novas deixam de entrar no Nutra e o token é apagado do cofre." />
             </div>
           )}
@@ -73,6 +73,22 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           )
           : !legacyToken ? <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">{platformAdmin ? 'Falta o ID da configuração do cadastro incorporado (campo abaixo). Assim que for salvo, o botão "Conectar WhatsApp" aparece aqui.' : 'A Renowa está liberando a conexão do WhatsApp. Quando estiver pronta, o botão "Conectar WhatsApp" aparece aqui.'}</p>
           : null}
+        {canManage && !ctx.org.isDemo && (
+          <details className="group rounded-xl border border-forest-100 p-4" open={!embedded && !legacyToken}>
+            <summary className="cursor-pointer text-sm font-semibold text-forest-800">Número do próprio Business Manager (token de usuário do sistema)</summary>
+            <p className="mt-2 text-sm text-forest-500">Use quando a janela da Meta disser que o portfólio não pode integrar clientes, ou quando o número é da mesma empresa dona do app. No Business Manager: Usuários do sistema › adicionar (Admin) › atribuir a conta do WhatsApp com controle total e o app RENOWA IMOB › Gerar token com <b>whatsapp_business_management</b> e <b>whatsapp_business_messaging</b>, validade &quot;Nunca&quot;. O token vai direto para o cofre e não aparece de novo.</p>
+            <ActionForm action={connectWhatsappTokenAction} submit={wa.phoneNumberId ? 'Trocar pelo número do token' : 'Conectar com o token'} className="mt-3 space-y-2" reset>
+              <label className="label block">Token do usuário do sistema
+                <input name="token" type="password" autoComplete="off" spellCheck={false} required className="input mt-1" placeholder="EAA…" /></label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label className="label block">ID da conta do WhatsApp (opcional)
+                  <input name="wabaId" inputMode="numeric" className="input mt-1" placeholder="Só se o token não achar a conta" /></label>
+                <label className="label block">ID do número (opcional)
+                  <input name="phoneNumberId" inputMode="numeric" className="input mt-1" placeholder="Só se houver mais de um número" /></label>
+              </div>
+            </ActionForm>
+          </details>
+        )}
         {canManage && !ctx.org.isDemo && legacyToken && (
           <div className="space-y-3">
             {embedded && <p className="text-xs font-semibold uppercase tracking-wide text-forest-400">Ou escolha um número que o token do servidor já enxerga</p>}

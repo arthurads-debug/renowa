@@ -1,10 +1,9 @@
 import { redirect } from 'next/navigation';
-import { flowSnapshot, goalProgress, realtimeSnapshot } from '@nutra/domain';
+import { goalProgress, realtimeSnapshot } from '@nutra/domain';
 import { formatBRL } from '@nutra/shared';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { NutraLogo } from '@/components/brand/logo';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
-import { FlowGraph } from '@/components/ui/flow-graph';
 import { CountUp, TvClock } from '@/components/tv/tv-live';
 
 export const metadata = { title: 'Modo TV' };
@@ -19,7 +18,8 @@ const isMoney = (metric: string) => metric.endsWith('_cents');
 const fmtMetric = (metric: string, v: number) => (isMoney(metric) ? formatBRL(v) : new Intl.NumberFormat('pt-BR').format(v));
 
 /**
- * Painel para TV da operação. Sem dados de clientes; nomes (ranking) e fluxo só para quem tem realtime.read.
+ * Painel para TV da operação, pensado para caber numa tela só (sem rolagem). Sem dados de clientes;
+ * nomes (ranking) só para quem tem realtime.read.
  * Metas: as da equipe (sem pessoa) em vigor hoje, cadastradas em Equipe › Metas.
  */
 export default async function Tv() {
@@ -27,9 +27,8 @@ export default async function Tv() {
   const full = ctx.permissions.has('realtime.read');
   if (!ctx.permissions.has('realtime.tv') && !full) redirect('/sem-acesso');
   const org = ctx.org.organizationId;
-  const [s, flow, goals] = await asCurrentUser(async (tx) => [
+  const [s, goals] = await asCurrentUser(async (tx) => [
     await realtimeSnapshot(tx, org),
-    full ? await flowSnapshot(tx, org).catch(() => null) : null,
     await goalProgress(tx, org).catch(() => []),
   ] as const);
 
@@ -44,17 +43,17 @@ export default async function Tv() {
   const avgTicket = s.orders ? Math.round(s.cents / s.orders) : 0;
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#050d0a] p-8 text-white xl:p-10">
+    <main className="relative flex h-screen flex-col overflow-hidden bg-[#050d0a] p-6 text-white xl:p-8">
       {/* fundo: grade fina + brilho de canto (estático) */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35]"
         style={{ backgroundImage: 'linear-gradient(rgba(158,220,94,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(158,220,94,.06) 1px, transparent 1px)', backgroundSize: '48px 48px', maskImage: 'radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%)' }} />
       <div aria-hidden className="pointer-events-none absolute -left-40 -top-40 h-[36rem] w-[36rem] rounded-full bg-leaf-500/20 blur-[120px]" />
       <div aria-hidden className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/10 blur-[120px]" />
 
-      <div className="relative flex flex-col gap-6">
-        <header className="flex items-center justify-between gap-6">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-5">
+        <header className="flex shrink-0 items-center justify-between gap-6">
           <div className="flex items-center gap-5">
-            <NutraLogo onDark size={40} />
+            <NutraLogo onDark size={36} />
             <span className="h-8 w-px bg-white/15" />
             <div>
               <p className="text-xl font-semibold">{ctx.org.organizationName}</p>
@@ -64,37 +63,36 @@ export default async function Tv() {
           <TvClock />
         </header>
 
-        <section className="grid gap-5 xl:grid-cols-12">
-          {/* Números do dia */}
-          <div className="grid content-start gap-5 sm:grid-cols-2 xl:col-span-3 xl:grid-cols-1">
-            <Kpi label="Vendido hoje" accent><CountUp value={s.cents} money /></Kpi>
-            <Kpi label="Pedidos confirmados"><CountUp value={s.orders} /></Kpi>
-            <Kpi label="Ticket médio"><CountUp value={avgTicket} money /></Kpi>
-            <Kpi label="Na última hora" hint={`${s.deliveredToday} entregues hoje`}><CountUp value={s.lastHour} /></Kpi>
-          </div>
+        {/* Números do dia */}
+        <section className="grid shrink-0 grid-cols-2 gap-5 xl:grid-cols-4">
+          <Kpi label="Vendido hoje" accent><CountUp value={s.cents} money /></Kpi>
+          <Kpi label="Pedidos confirmados"><CountUp value={s.orders} /></Kpi>
+          <Kpi label="Ticket médio"><CountUp value={avgTicket} money /></Kpi>
+          <Kpi label="Na última hora" hint={`${s.deliveredToday} entregues hoje`}><CountUp value={s.lastHour} /></Kpi>
+        </section>
 
-          {/* Vendas por hora + fluxo */}
-          <div className="flex flex-col gap-5 xl:col-span-6">
-            <div className="tv-card">
-              <div className="mb-3 flex items-end justify-between">
-                <div>
-                  <p className="tv-label">Vendas por hora</p>
-                  <p className="mt-1 text-sm text-white/50">{best.hour >= 0 ? <>Melhor hora: <b className="text-lime-200">{String(best.hour).padStart(2, '0')}h</b> · {formatBRL(best.cents)}</> : 'Nenhuma venda confirmada hoje ainda'}</p>
-                </div>
-                <div className="flex gap-4 text-xs text-white/50">
-                  <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-leaf-400" />por hora</span>
-                  <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-lime-200" />acumulado</span>
-                </div>
+        <section className="grid min-h-0 flex-1 gap-5 xl:grid-cols-12">
+          {/* Vendas por hora */}
+          <div className="tv-card flex min-h-0 flex-col xl:col-span-8">
+            <div className="mb-3 flex shrink-0 items-end justify-between">
+              <div>
+                <p className="tv-label">Vendas por hora</p>
+                <p className="mt-1 text-sm text-white/50">{best.hour >= 0 ? <>Melhor hora: <b className="text-lime-200">{String(best.hour).padStart(2, '0')}h</b> · {formatBRL(best.cents)}</> : 'Nenhuma venda confirmada hoje ainda'}</p>
               </div>
+              <div className="flex gap-4 text-xs text-white/50">
+                <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-leaf-400" />por hora</span>
+                <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-lime-200" />acumulado</span>
+              </div>
+            </div>
+            <div className="min-h-[200px] flex-1">
               <HourlyChart hourly={s.hourly.filter((h) => h.hour >= firstH)} nowH={nowH} />
             </div>
-            {flow && <FlowGraph data={flow.stages} hrefs={{}} />}
           </div>
 
           {/* Meta + ranking */}
-          <div className="flex flex-col gap-5 xl:col-span-3">
+          <div className="flex min-h-0 flex-col gap-5 xl:col-span-4">
             <GoalCard goal={main} others={others} />
-            <div className="tv-card flex flex-1 flex-col">
+            <div className="tv-card flex min-h-0 flex-1 flex-col overflow-hidden">
               <p className="tv-label">{full && s.ranking.length ? 'Ranking de hoje' : 'Últimos pedidos'}</p>
               {full && s.ranking.length ? <Ranking rows={s.ranking} /> : <Recent rows={s.recent} />}
             </div>
@@ -185,7 +183,7 @@ function Ring({ pct, pace }: { pct: number; pace?: number }) {
 
 /** Barras por hora (valor) + linha do acumulado do dia. SVG com proporção fixa: sempre aparece. */
 function HourlyChart({ hourly, nowH }: { hourly: { hour: number; orders: number; cents: number }[]; nowH: number }) {
-  const W = 1000, H = 300, PL = 8, PR = 8, PT = 26, PB = 28;
+  const W = 1100, H = 480, PL = 8, PR = 8, PT = 26, PB = 28;
   const cw = (W - PL - PR) / Math.max(1, hourly.length), bw = cw * 0.62;
   const ni = Math.max(0, hourly.reduce((a, h, i) => (h.hour <= nowH ? i : a), 0));
   const max = Math.max(1, ...hourly.map((h) => h.cents));
@@ -195,7 +193,7 @@ function HourlyChart({ hourly, nowH }: { hourly: { hour: number; orders: number;
   const y = (v: number, m: number) => PT + (H - PT - PB) * (1 - v / m);
   const line = cum.map((c, i) => `${i ? 'L' : 'M'}${PL + cw * i + cw / 2},${y(c, total)}`).filter((_, i) => i <= ni).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-[300px] w-full" preserveAspectRatio="none" role="img" aria-label="Vendas por hora de hoje">
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="Vendas por hora de hoje">
       <defs>
         <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91CD89" /><stop offset="1" stopColor="#44904F" stopOpacity=".35" /></linearGradient>
         <linearGradient id="barNow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E3FAC8" /><stop offset="1" stopColor="#9EDC5E" stopOpacity=".5" /></linearGradient>
@@ -230,7 +228,7 @@ function Ranking({ rows }: { rows: { name: string; orders: number; cents: number
   const top = Math.max(1, ...rows.map((r) => r.cents));
   return (
     <ol className="mt-4 flex flex-1 flex-col justify-between gap-3">
-      {rows.slice(0, 6).map((r, i) => (
+      {rows.slice(0, 5).map((r, i) => (
         <li key={r.name + i} className="flex items-center gap-3">
           <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-sm font-extrabold ${i === 0 ? 'bg-lime-300 text-forest-950 shadow-[0_0_18px_rgba(158,220,94,.6)]' : i < 3 ? 'bg-leaf-500/40 text-lime-100' : 'bg-white/10 text-white/60'}`}>{i + 1}</span>
           <div className="min-w-0 flex-1">
@@ -247,7 +245,7 @@ function Ranking({ rows }: { rows: { name: string; orders: number; cents: number
 function Recent({ rows }: { rows: { number: number; totalCents: number; confirmedAt: string }[] }) {
   if (!rows.length) return <p className="mt-6 text-white/50">Ainda sem vendas confirmadas hoje.</p>;
   return (
-    <ul className="mt-4 space-y-2">{rows.slice(0, 7).map((r) => (
+    <ul className="mt-4 space-y-2">{rows.slice(0, 5).map((r) => (
       <li key={r.number} className="flex justify-between rounded-xl bg-white/5 px-3 py-2"><span className="text-white/70">Pedido #{r.number}</span><span className="font-bold text-lime-200">{formatBRL(r.totalCents)}</span></li>))}
     </ul>
   );

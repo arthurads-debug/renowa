@@ -246,7 +246,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Cláudia: nova área `meu_painel`; cartões do painel abrem a Cláudia já com a pergunta | ✅ | `claudia-areas.ts`, evento `claudia:ask` |
 | Cadastro aberto cria só conta de vendedor: conta nova não abre organização (tela "Aguardando liberação"); abre organização só quem já é proprietário de organização real (proprietários atuais liberados em `private.org_creators`); só o proprietário convida proprietário; convite começa em Vendedor | ✅ testes de integração | `create_organization`, `can_create_organization`, `invitations_owner_only` |
 
-## AfterPay (Paylog): pedidos importados e situação acompanhada — ✅ código e testes · ⏳ migration `20261215000100_afterpay` **não aplicada** em produção (aguarda autorização) · ⏳ falta criar o webhook e o token no painel da AfterPay e colar no Nutra
+## AfterPay (Paylog): pedidos importados e situação acompanhada — ✅ código e testes · migration `20261215000100_afterpay` aplicada em produção (08/12/2026, autorizado) · ⏳ falta criar o webhook e o token no painel da AfterPay e colar no Nutra
 
 | Item | Estado | Onde |
 |---|---|---|

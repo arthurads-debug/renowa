@@ -72,6 +72,13 @@ export function parseOrderPage(body: unknown): ListedOrder[] | null {
   return out;
 }
 
+/** Estrutura sem valores (só nomes e tipos), para diagnosticar formatos não documentados sem expor dados de clientes. */
+export function shapeOf(v: unknown, depth = 0): unknown {
+  if (Array.isArray(v)) return v.length ? [shapeOf(v[0], depth + 1)] : [];
+  if (v && typeof v === 'object') return depth > 4 ? '{…}' : Object.fromEntries(Object.entries(v as Obj).map(([k, x]) => [k, shapeOf(x, depth + 1)]));
+  return v === null ? 'null' : typeof v;
+}
+
 const keysOf = (v: unknown) => Object.keys(o(v)).slice(0, 12).join(', ') || (Array.isArray(v) ? 'lista' : typeof v);
 
 async function getJson(f: typeof fetch, token: string, path: string): Promise<{ status: number; body: unknown }> {
@@ -110,6 +117,7 @@ export async function syncAfterpay(run: ServiceRun, f: typeof fetch = fetch, max
         const res = await getJson(f, cred.apiToken, `/api/v1/orders?${q}`);
         if (res.status !== 200) throw new Error(httpError(res.status));
         const orders = parseOrderPage(res.body);
+        if (i === 0) console.info('[afterpay shape]', JSON.stringify(shapeOf(res.body)).slice(0, 6000));
         if (!orders) throw new Error(`Formato da listagem da AfterPay não reconhecido (campos: ${keysOf(res.body)}).`);
         let last: Date | null = null; let refused = 0;
         for (const it of orders) {

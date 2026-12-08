@@ -222,6 +222,16 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Aviso no canto: com tarefas abertas da própria pessoa (ou notificações não lidas), a Cláudia "Notificando" aparece com um balão ("Você tem 3 tarefas abertas, 1 atrasada · Próxima: …"), dá um pulinho de tempos em tempos e leva para Tarefas/Notificações; some sozinho em 15 s ou no ×, volta quando muda a contagem | ✅ conferido no navegador local | `myOpenTasks` (`team.ts`), `components/claudia.tsx` |
 | Não envia mensagens a clientes nem mexe fora dessas ações | decisão | — |
 
+## Painel executivo no Início, menu reorganizado e Mapa de vendas — ✅ código e testes · ⏳ migration `20261212000100_sales_map` ainda não aplicada em produção (aguardando autorização)
+| Item | Estado | Evidência |
+|---|---|---|
+| Início com a saúde da operação: hoje (pedidos agendados e valor contra ontem, investido em tráfego e custo por pedido, recebido hoje, contas vencendo hoje, para receber agora = entregue sem pagamento, valor a caminho), mês (faturamento agendado, ticket, investido, ROAS agendado, recebido e % do agendado, frustração), pedidos dos últimos 14 dias, "Saúde da operação" (pagamentos atrasados, contas vencidas, estoque zerado ou crítico, frustração alta, ROAS < 1, ocorrências, envios parados, fila do atendimento, tarefas atrasadas, rascunhos, aguardando envio), entregas, atendimento e metas em andamento | ✅ · 🟡 conferido só no navegador local | `executiveSummary` (`executive.ts`), `pages-smoke.test.ts`, `sales-map.test.ts` |
+| Cada bloco só aparece para o cargo que pode ver aquela área (vendedor não vê financeiro nem tráfego) | ✅ | `pages-smoke.test.ts` (todos os cargos) |
+| Menu lateral em seções recolhíveis com ícone por item: Painel, Vendas, Entregas e estoque, Marketing, Financeiro, Equipe, Configurações; a seção da página aberta fica expandida | ✅ | `sidebar-nav.tsx`, `menu.ts`, `rbac.test.ts` |
+| Mapa de vendas (`/mapa`, permissão de relatórios): globo 3D que gira, aproxima e voa até a cidade; continentes em pontilhado, Brasil e divisas dos estados em destaque; marcador por local com anel entregue / a caminho / frustrado e tamanho pelo número de pedidos; filtros por situação; detalhes do local (pedidos, vendido, recebido, não pago, taxa de frustração); ranking de cidades (por pedidos, frustração ou valor) e de estados | ✅ · 🟡 conferido só no navegador local | `sales-globe.tsx`, `sales-map-view.tsx`, `sales_map` |
+| Localização pelo CEP do endereço de entrega: BrasilAPI (ponto) → centro oficial do município no IBGE → ViaCEP → nome da cidade no IBGE; rotina de minuto em minuto, cache permanente, sem dado pessoal | ✅ com APIs simuladas nos testes · 🟡 chamadas reais só depois da migration em produção | `geo-core.ts`, `sales-map.test.ts`, INTEGRATIONS.md |
+| Entram os pedidos confirmados e já enviados no período; frustrado = financeiro frustrado/estornado ou devolvendo/devolvido; rastreio das integrações atualiza a situação sozinho | ✅ | `sales_map` |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

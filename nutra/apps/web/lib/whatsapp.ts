@@ -1,4 +1,5 @@
 import 'server-only';
+import { geocodePending } from './geo-core';
 import { getDb, withService } from '@nutra/database';
 import { integrationFailed, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
@@ -80,7 +81,7 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number } }> {
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; geo?: { located: number; failed: number } }> {
   const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
@@ -93,8 +94,10 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   // etapas do pedido (enviado, entregue, cancelado, devolvido): depois das compras, para a compra sair primeiro
   await sendPendingOrderEvents().catch((e) => { console.error('[capi-order]', (e as Error).message); });
   // funis: mensagens do robô (fora das transações; esperas longas voltam no próximo minuto)
+  // mapa de vendas: CEPs dos pedidos enviados viram pontos (serviços públicos, poucos por rodada)
+  const geo = await geocodePending(serviceRun).catch((e) => { console.error('[geo]', (e as Error).message); return undefined; });
   const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfig() }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
-  return { published, failed, purchases, funnels };
+  return { published, failed, purchases, funnels, geo };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

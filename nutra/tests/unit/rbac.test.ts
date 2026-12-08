@@ -36,9 +36,9 @@ describe('RBAC', () => {
 });
 
 describe('Menu por permissão', () => {
-  it('vendedor vê Comercial mas não Financeiro nem Administração', () => {
+  it('vendedor vê Vendas mas não Financeiro nem Configurações', () => {
     const keys = buildMenu(permissionsOf('seller')).map((s) => s.key);
-    expect(keys).toContain('comercial');
+    expect(keys).toContain('vendas');
     expect(keys).not.toContain('financeiro');
     expect(keys).not.toContain('administracao');
   });

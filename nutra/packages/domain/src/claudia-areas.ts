@@ -12,6 +12,7 @@ import { listIncidents, listReturns, logisticsSummary } from './logistics';
 import { financeSummary, listFrustrated, listPayables, listPayments, listReceivables } from './finance';
 import { capiSummary, trackingSummary, trafficDashboard } from './marketing';
 import { monitoringSummary } from './monitoring';
+import { salesMap } from './sales-map';
 import { listMembers } from './organizations';
 import { commissionReport, listAwards, listNotifications, listTasks } from './team';
 
@@ -25,6 +26,7 @@ const top = <T>(rows: T[], n = 15) => rows.slice(0, n);
 
 export const CLAUDIA_AREAS: Record<string, { tab: string; run: (tx: Tx, org: string, p: ClaudiaPeriod) => Promise<unknown> }> = {
   visao_geral: { tab: 'Visão geral', run: (tx, org) => dashboardSummary(tx, org) },
+  mapa_vendas: { tab: 'Mapa de vendas (pedidos enviados por cidade/estado: entregues, a caminho, frustrados)', run: async (tx, org, p) => { const m = await salesMap(tx, org, { from: p.de, to: p.ate }); return { totais: m.totals, cidades: top(m.cities, 30), estados: m.states }; } },
   relatorio_vendas: { tab: 'Relatórios', run: (tx, org, p) => salesReport(tx, org, { from: p.de, to: p.ate, group: p.agrupar }) },
   atendimentos: { tab: 'Atendimentos', run: (tx, org) => conversationSummary(tx, org) },
   automacoes: { tab: 'Automações WhatsApp', run: async (tx, org) => top(await listAutomations(tx, org), 30) },

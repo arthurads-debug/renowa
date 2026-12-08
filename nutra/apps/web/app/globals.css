@@ -109,6 +109,8 @@
     content: ''; position: absolute; left: -12px; top: 25%; bottom: 25%; width: 3px; border-radius: 0 3px 3px 0; background: #B8EC84;
   }
 
+  .nav-sub .nav-link[aria-current='page']::before { left: -10px; }
+
   /* ---------- Abas internas (submenus de módulo) ---------- */
   .tabs { @apply flex gap-1 overflow-x-auto rounded-xl border border-forest-100 bg-white p-1; }
   .tab { @apply whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-forest-500 transition hover:text-forest-900; }

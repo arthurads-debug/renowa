@@ -8,6 +8,7 @@ import {
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
   conversationSummary, conversationSettings, listConversations,
   listAdSpend, listCampaigns, marketingReport, trackingSummary, listAdLogins, listAdAccounts, listPlatformCampaigns, adAppStatus, amPlatformAdmin,
+  executiveSummary, salesMap,
   listAutomations, listAutomationRuns, whatsappConnection, listInvoices, ordersWithoutInvoice, stockOverview, stockMovements, stockReport,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
@@ -25,6 +26,7 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
   const period = () => ({ from: `${day().slice(0, 8)}01`, to: day() });
   const LOADERS: Record<string, (tx: Tx, perms: Set<string>) => Promise<unknown>> = {
     'visao-geral': (tx) => dashboardSummary(tx, org),
+    mapa: (tx) => salesMap(tx, org, period()),
     'tempo-real': async (tx) => { await realtimeSnapshot(tx, org); return flowSnapshot(tx, org); },
     notificacoes: async (tx) => { await listNotifications(tx, org); await unreadCount(tx, org); },
     crm: async (tx, p) => { await getBoard(tx, org); if (p.has('crm.manage')) await listActiveMembers(tx, org); },
@@ -85,6 +87,14 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
   });
 
   for (const role of ROLE_KEYS) {
+    it(`cargo ${role}: o resumo executivo do Início carrega só com as áreas do cargo`, async () => {
+      const perms = new Set<string>(ROLES[role].permissions);
+      const s = await asUser(db, users[role].id, (tx) => executiveSummary(tx, org, perms));
+      expect(s.sales === null).toBe(!perms.has('dashboard.read'));
+      expect(s.traffic === null).toBe(!perms.has('marketing.read'));
+      expect(s.finance === null).toBe(!perms.has('finance.read'));
+      expect(s.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
     it(`cargo ${role}: telas visíveis carregam`, async () => {
       const perms = new Set<string>(ROLES[role].permissions);
       const visible = MENU.flatMap((s) => s.items).filter((i) => i.status === 'available' && LOADERS[i.key] && perms.has(i.permission));

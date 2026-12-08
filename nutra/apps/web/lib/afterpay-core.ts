@@ -56,27 +56,29 @@ export function parseOrderPage(body: unknown): ListedOrder[] | null {
     const r = o(raw); const code = s(r.code);
     if (!code) continue;
     const st = status(r.platform_status) ?? status(r.status) ?? '';
-    const tracking = o(r.tracking);
-    const customer = Object.keys(o(r.customer)).length ? o(r.customer) : o(r.client);
+    // Listagem real (08/12/2026): client{name,email,document,phone_number}, product, offer{code,title,name},
+    // amounts{original_price_cents,total_price_cents,amount_paid_cents,amount_discount_cents}, shipping{tracking_code,carrier}; sem endereço.
+    const tracking = o(r.tracking); const shipping = o(r.shipping); const amounts = o(r.amounts);
+    const c = Object.keys(o(r.customer)).length ? o(r.customer) : o(r.client);
+    const customer = { ...c, phone: c.phone ?? c.phone_number ?? null };
+    const offer = o(r.offer);
+    const items = Array.isArray(r.items) ? r.items : Object.keys(o(r.product)).length ? [{
+      product: r.product,
+      offer: { code: offer.code ?? null, title: s(offer.title) ?? s(offer.name), price_cents: amounts.original_price_cents ?? amounts.total_price_cents ?? offer.price_cents ?? null,
+        number_of_items: offer.number_of_items ?? null },
+    }] : [];
     out.push({
       updatedAt: when(r.updated_at),
       input: {
         key: null, status: st.toLowerCase(),
-        order: { ...r, code, customer, items: Array.isArray(r.items) ? r.items : [], amount_total_cents: r.amount_total_cents ?? r.total_cents ?? null },
-        extra: { tracking_code: s(r.tracking_code) ?? s(tracking.code), carrier: s(tracking.type) ?? s(r.carrier),
+        order: { ...r, code, customer, items, amount_total_cents: r.amount_total_cents ?? amounts.total_price_cents ?? r.total_cents ?? null },
+        extra: { tracking_code: s(r.tracking_code) ?? s(tracking.code) ?? s(shipping.tracking_code), carrier: s(tracking.type) ?? s(shipping.carrier) ?? s(r.carrier),
           payment_status: status(r.payment_status), created_at: s(r.created_at), label: s(o(r.platform_status).label) ?? st },
         at: when(r.updated_at), quiet: false,
       },
     });
   }
   return out;
-}
-
-/** Estrutura sem valores (só nomes e tipos), para diagnosticar formatos não documentados sem expor dados de clientes. */
-export function shapeOf(v: unknown, depth = 0): unknown {
-  if (Array.isArray(v)) return v.length ? [shapeOf(v[0], depth + 1)] : [];
-  if (v && typeof v === 'object') return depth > 4 ? '{…}' : Object.fromEntries(Object.entries(v as Obj).map(([k, x]) => [k, shapeOf(x, depth + 1)]));
-  return v === null ? 'null' : typeof v;
 }
 
 const keysOf = (v: unknown) => Object.keys(o(v)).slice(0, 12).join(', ') || (Array.isArray(v) ? 'lista' : typeof v);
@@ -117,7 +119,6 @@ export async function syncAfterpay(run: ServiceRun, f: typeof fetch = fetch, max
         const res = await getJson(f, cred.apiToken, `/api/v1/orders?${q}`);
         if (res.status !== 200) throw new Error(httpError(res.status));
         const orders = parseOrderPage(res.body);
-        if (i === 0) console.info('[afterpay shape]', JSON.stringify(shapeOf(res.body)).slice(0, 6000));
         if (!orders) throw new Error(`Formato da listagem da AfterPay não reconhecido (campos: ${keysOf(res.body)}).`);
         let last: Date | null = null; let refused = 0;
         for (const it of orders) {

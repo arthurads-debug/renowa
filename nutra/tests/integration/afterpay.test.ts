@@ -173,6 +173,41 @@ d('AfterPay: pedidos importados e situação acompanhada (Postgres real)', () =>
     expect((await db.pool.query("select count(*)::int n from public.tracking_events where organization_id = $1", [org])).rows[0].n).toBe(n1.rows[0].n);
   });
 
+  it('formato real da listagem (client, amounts, product/offer, shipping) e pedido antigo sem itens é completado', async () => {
+    const run: ServiceRun = (fn) => asService(db, fn);
+    // pedido importado antes, sem itens nem valor (leitura antiga)
+    await apply(null, 'entregue', { code: 'ORDOLD001', customer: { name: 'Cliente Antigo', email: 'antigo@teste.local' } }, {}, true);
+    expect(await row('ORDOLD001')).toMatchObject({ total_cents: '0', items: 0 });
+    const real = (code: string) => ({
+      code, client: { code: 'CLIX1', name: 'Cliente Antigo', email: 'antigo@teste.local', document: '', phone_number: '91977776655' },
+      product: { code: 'PRDUROVIX', name: 'Urovix' }, offer: { code: 'OFR9', title: 'Kit 5', name: 'Kit 5' },
+      amounts: { original_price_cents: 39700, total_price_cents: 36700, amount_paid_cents: 36700, amount_discount_cents: 3000 },
+      payment_method: { value: 'pix', label: 'Pix' }, payment_status: { value: 'paid', label: 'Pago', color: 'green' },
+      platform_status: { value: 'entregue', label: 'Entregue', color: 'green' },
+      shipping: { shipping_code: 'S1', tracking_code: 'BR1234567', carrier: 'loggi', status: { value: 'x', label: 'x', color: 'x' }, updated_at: '2026-12-01T10:00:00Z' },
+      author: { code: 'USRPROD9', name: 'Produtor' }, sub_author: { code: 'USRATD7', name: 'Atendente' }, affiliate: { code: null },
+      has_proof: false, scheduled_ship_date: null, ship_released_at: null, created_at: '2026-11-20T10:00:00Z', updated_at: '2026-12-01T10:00:00Z',
+    });
+    expect(parseOrderPage({ data: [real('ORDX')], meta: {} })?.[0]?.input).toMatchObject({ status: 'entregue',
+      order: { amount_total_cents: 36700, customer: { phone: '91977776655' }, items: [{ product: { code: 'PRDUROVIX' }, offer: { price_cents: 39700, title: 'Kit 5' } }] },
+      extra: { tracking_code: 'BR1234567', carrier: 'loggi', payment_status: 'paid' } });
+    await db.pool.query("update private.afterpay_links set last_sync_at = now() - interval '1 hour', history_done_at = null, sync_cursor = null where organization_id = $1", [org]);
+    const stock = (await db.pool.query('select count(*)::int n from public.stock_movements where organization_id = $1', [org]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n;
+    const fake = (async (url: string | URL) => new Response(JSON.stringify(new URL(String(url)).pathname === '/api/v1/me' ? { data: { name: 'Loja' } }
+      : { data: [real('ORDOLD001'), real('ORDNEW001')], meta: {} }), { status: 200 })) as typeof fetch;
+    await syncAfterpay(run, fake);
+    const old = await row('ORDOLD001');
+    expect(old).toMatchObject({ subtotal_cents: '39700', discount_cents: '3000', total_cents: '36700', received_cents: '36700', items: 1, financial_status: 'received' });
+    expect(await row('ORDNEW001')).toMatchObject({ total_cents: '36700', items: 1, tracking_code: 'BR1234567', carrier: 'loggi', external_seller_code: 'USRATD7' });
+    const c = (await db.pool.query('select phone from public.customers where id = $1', [old.customer_id])).rows[0];
+    expect(c.phone).toBe('+5591977776655');
+    // completar de novo não duplica itens; nada mexe no estoque
+    await db.pool.query("update private.afterpay_links set last_sync_at = now() - interval '1 hour', history_done_at = null, sync_cursor = null where organization_id = $1", [org]);
+    await syncAfterpay(run, fake);
+    expect((await row('ORDOLD001')).items).toBe(1);
+    expect((await db.pool.query('select count(*)::int n from public.stock_movements where organization_id = $1', [org]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n).toBe(stock);
+  });
+
   it('token recusado e formato desconhecido viram aviso claro, sem valores', async () => {
     const run: ServiceRun = (fn) => asService(db, fn);
     const due = () => db.pool.query("update private.afterpay_links set last_sync_at = now() - interval '1 hour' where organization_id = $1", [org]);

@@ -234,7 +234,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Localização pelo CEP do endereço de entrega: BrasilAPI (ponto) → centro oficial do município no IBGE → ViaCEP → nome da cidade no IBGE; rotina de minuto em minuto, cache permanente, sem dado pessoal | ✅ com APIs simuladas nos testes · 🟡 chamadas reais só depois da migration em produção | `geo-core.ts`, `sales-map.test.ts`, INTEGRATIONS.md |
 | Entram os pedidos confirmados e já enviados no período; frustrado = financeiro frustrado/estornado ou devolvendo/devolvido; rastreio das integrações atualiza a situação sozinho | ✅ | `sales_map` |
 
-## Painel do vendedor, metas por vendedor, faixas de faturamento e cadastro só de vendedor — ✅ código e testes · ⏳ migrations `20261214000100_seller_panel` e `20261214000200_seller_only_signup` ainda NÃO aplicadas em produção (aguardando autorização)
+## Painel do vendedor, metas por vendedor, faixas de faturamento e cadastro só de vendedor — ✅ código e testes · migrations `20261214000100_seller_panel` e `20261214000200_seller_only_signup` aplicadas em produção (08/12/2026, autorizado; proprietário atual liberado para abrir organizações, RLS ativo nas 3 tabelas novas)
 
 | Item | Estado | Onde |
 |---|---|---|

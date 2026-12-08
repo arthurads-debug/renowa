@@ -26,7 +26,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 |---|---|
 | Supabase (Auth + Postgres) | Projeto "Nutra" criado (org ads, sa-east-1, ref jxbcnwozlquawgiprsvs) com as 4 migrations aplicadas e advisors revisados; app local conectado pelo usuário de banco `nutra_app` (pooler de transação, São Paulo) |
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
-| WhatsApp Cloud API | Código pronto (receber, responder, automações) · conexão sem chaves pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, token por empresa no Vault) · ⏳ migration `20261217000100` não aplicada · falta a configuração no app da Meta · nunca executado contra a API real |
+| WhatsApp Cloud API | Código pronto (receber, responder, automações) · conexão sem chaves pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, token por empresa no Vault) · migration `20261217000100` aplicada (08/12/2026) · falta a configuração no app da Meta · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
 | Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Meta: app RENOWA IMOB ativado em 06/12/2026 e testado de verdade** (login do administrador + 2 contas importadas) · Google: aguardando o app · contas de clientes sem função no app só depois da verificação do portfólio e do acesso avançado a `ads_read` |
 | Emissor de NF | Focus NFe escolhida (08/12/2026): emissão pelo pedido pronta no código · falta contratar, cadastrar a empresa com o certificado A1 e colar o token |
@@ -281,7 +281,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Gatilhos (webhooks) da Focus | ⏳ não usados de propósito (a rotina consulta a cada minuto) | INTEGRATIONS.md |
 | Regime normal (CST com base/alíquota de ICMS), notas por produto com NCM diferente, emissão automática ao confirmar/enviar | ⏳ não implementado | — |
 
-## WhatsApp pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, 08/12/2026) — ✅ código e testes · ⏳ migration `20261217000100_whatsapp_embedded_signup` não aplicada em produção · 🟡 nunca executado contra a Meta real
+## WhatsApp pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, 08/12/2026) — ✅ código e testes · ✅ migration `20261217000100_whatsapp_embedded_signup` aplicada em produção (08/12/2026, autorizado) · 🟡 nunca executado contra a Meta real
 
 | Item | Situação | Evidência |
 |---|---|---|

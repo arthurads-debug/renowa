@@ -101,17 +101,16 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       copy: [],
     },
     paylog: {
-      key: 'paylog', title: 'Paylog (rastreio automático)', summary: 'A Paylog avisa o Nutra a cada mudança do envio: o código de rastreio, os eventos e a situação do pedido se atualizam sozinhos.',
-      ready: hasEnv('PAYLOG_WEBHOOK_SECRET'),
+      key: 'paylog', title: 'AfterPay (Paylog)', summary: 'Cada pedido criado na AfterPay entra no Nutra com cliente, itens e valor, e a situação do envio e do pagamento se atualiza sozinha. Na primeira conexão o histórico é importado em silêncio.',
+      ready: true,
       steps: [
-        { text: 'No painel da Paylog, abra Integrações › Webhooks e crie um webhook versão 2 com o endereço abaixo, marcando os eventos de pedido (order.*) e de envio (shipment.*).', link: { href: 'https://ev.paylog.cash', label: 'Abrir painel da Paylog' } },
-        { text: 'Copie o segredo de assinatura que a Paylog mostrar para esse webhook.' },
-        vercelStep(['PAYLOG_WEBHOOK_SECRET']),
-        { text: 'De volta à Paylog, clique em "Enviar teste". Quando o teste chegar, a Paylog aparece como Conectada em Administração › Integrações.' },
-        { text: 'Para o Nutra achar o pedido certo, use o número do pedido do Nutra como "referência externa" na Paylog (ou cadastre o código de rastreio no pedido).' },
+        { text: 'No painel da AfterPay, abra Webhooks e crie um webhook novo com o endereço abaixo, marcando todos os eventos. Os webhooks que já existem (por exemplo o de cobrança) continuam funcionando.', link: { href: 'https://afterpaylog.com/webhooks', label: 'Abrir Webhooks da AfterPay' } },
+        { text: 'A AfterPay mostra o segredo do webhook uma única vez: copie e cole no campo "Segredo do webhook" abaixo.' },
+        { text: 'No painel da AfterPay, gere um token da API (área de API/integrações) e cole no campo "Token da API" abaixo. Com ele o Nutra traz o histórico e confere a cada ~10 minutos o que mudou.', link: { href: 'https://afterpaylog.com/docs', label: 'Documentação da API' } },
+        { text: 'Em até 1 minuto a importação começa. Depois, ligue cada atendente da AfterPay ao vendedor do Nutra para as vendas contarem nas metas e premiações.' },
       ],
-      vars: [v('PAYLOG_WEBHOOK_SECRET', 'Segredo de assinatura do webhook')],
-      copy: opts.org ? [{ label: 'URL do webhook (desta organização)', value: paylogUrl(origin, opts.org) }] : [],
+      vars: [],
+      copy: opts.org ? [{ label: 'URL do webhook (desta organização)', value: afterpayUrl(origin, opts.org) }] : [],
     },
     invoices: {
       key: 'invoices', title: 'Notas fiscais', summary: 'O registro das notas já funciona: quem emite no sistema do contador ou da SEFAZ lança aqui o número, a chave e o PDF, ligados ao pedido.',
@@ -136,5 +135,8 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
   return g;
 }
 
-/** Endereço do webhook da Paylog é por organização. */
+/** Endereço do webhook da AfterPay é por organização. */
+export function afterpayUrl(origin: string, org: string) { return `${origin}/nutra/api/webhooks/afterpay/${org}`; }
+
+/** Endereço do webhook v2 da Paylog (formato antigo, ev.paylog.cash) é por organização. */
 export function paylogUrl(origin: string, org: string) { return `${origin}/nutra/api/webhooks/paylog/${org}`; }

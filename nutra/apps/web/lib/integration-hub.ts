@@ -60,7 +60,7 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
     const r = status.get(provider);
     if (r?.status === 'error') return { state: 'error', detail: r.last_error ?? 'Erro no último teste', cta: 'Resolver' };
     if (r?.status === 'connected') return { state: 'connected', detail: 'Testado e funcionando', cta: 'Ver detalhes' };
-    return configured ? { state: 'ready', detail: provider === 'ai' ? 'Falta testar a conexão' : 'Aguardando o primeiro aviso da Paylog', cta: 'Ver detalhes' }
+    return configured ? { state: 'ready', detail: provider === 'ai' ? 'Falta testar a conexão' : 'Aguardando o primeiro aviso da AfterPay', cta: 'Ver detalhes' }
       : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
   };
 
@@ -68,7 +68,7 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
     { key: 'meta', name: 'Meta Ads', description: 'Investimento do Facebook e Instagram no relatório, junto com as vendas.', href: HUB_HREF.meta, ...ads('meta', 'Facebook') },
     { key: 'google', name: 'Google Ads', description: 'Investimento das campanhas do Google, importado todo dia.', href: HUB_HREF.google, ...ads('google', 'Google') },
     { key: 'whatsapp', name: 'WhatsApp', description: 'Conversas da empresa em Atendimentos e mensagens automáticas.', href: HUB_HREF.whatsapp, ...waState() },
-    { key: 'paylog', name: 'Paylog', description: 'Rastreio e situação dos envios atualizados sozinhos.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET')) },
+    { key: 'paylog', name: 'AfterPay (Paylog)', description: 'Pedidos da AfterPay entram no Nutra com a situação do envio e do pagamento.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET') || status.has('paylog')) },
     { key: 'ai', name: 'IA (Claude)', description: 'Resumo dos atendimentos e sugestão de resposta.', href: HUB_HREF.ai, ...fromRow('ai', hasEnv('ANTHROPIC_API_KEY')) },
     { key: 'invoices', name: 'Notas fiscais', description: 'Registro das notas emitidas, ligadas a cada pedido.', href: HUB_HREF.invoices, state: 'automatic', detail: 'Funcionando (registro manual)', cta: 'Ver detalhes' },
     { key: 'routine', name: 'Rotinas automáticas', description: 'Automações a cada minuto e anúncios todo dia.', href: HUB_HREF.routine, state: 'automatic', detail: 'Funcionando, nada a fazer', cta: 'Ver detalhes' },

@@ -246,6 +246,17 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Cláudia: nova área `meu_painel`; cartões do painel abrem a Cláudia já com a pergunta | ✅ | `claudia-areas.ts`, evento `claudia:ask` |
 | Cadastro aberto cria só conta de vendedor: conta nova não abre organização (tela "Aguardando liberação"); abre organização só quem já é proprietário de organização real (proprietários atuais liberados em `private.org_creators`); só o proprietário convida proprietário; convite começa em Vendedor | ✅ testes de integração | `create_organization`, `can_create_organization`, `invitations_owner_only` |
 
+## AfterPay (Paylog): pedidos importados e situação acompanhada — ✅ código e testes · ⏳ migration `20261215000100_afterpay` **não aplicada** em produção (aguarda autorização) · ⏳ falta criar o webhook e o token no painel da AfterPay e colar no Nutra
+
+| Item | Estado | Onde |
+|---|---|---|
+| Segredo do webhook e token da API no Supabase Vault, colados na tela (só gestor de integrações; demonstração recusada); tela mostra só "guardado", conta, pedidos importados, últimos avisos e erros | ✅ testes de integração · 🟡 tela não conferida no navegador (o servidor local usa o banco de produção, sem a migration) | `afterpay_save`, `afterpay_status`, `integracoes/[key]/page.tsx` |
+| Webhook `/api/webhooks/afterpay/{org}`: assinatura HMAC-SHA256 do corpo bruto, idempotente por `idempotency_key`, aviso de teste registrado | ✅ testes (assinatura, leitura do aviso, aplicação no banco) · 🟡 sem aviso real recebido ainda | `afterpay-core.ts`, `route.ts`, `afterpay_apply` |
+| Pedido novo → cliente, endereço, itens, total; situação nos três eixos sem voltar; cancelado, frustrado, pago; rastreio | ✅ | `afterpay_apply` |
+| Histórico pela API em silêncio (sem avisos, estoque ou automação); conferência a cada ~10 min pelo `updated_since`; repetição não duplica rastreio | ✅ testes com AfterPay simulada · 🟡 formato real da listagem não documentado (leitura tolerante; se não reconhecer, o erro mostra só os nomes dos campos) | `syncAfterpay` em `drainEvents` |
+| Nenhum evento de automação/Meta por pedidos da AfterPay (a AfterPay já fala com o cliente) | ✅ teste | — |
+| Pessoas da AfterPay (USR-…) ligadas a vendedores do Nutra: pedidos antigos e novos passam a contar para metas e premiações | ✅ | `afterpay_people`, `afterpay_person_link` |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

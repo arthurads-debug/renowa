@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { whatsappConnection } from '@nutra/domain';
+import { afterpayStatus, listAfterpayPeople, listMembers, whatsappConnection } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
@@ -11,7 +11,7 @@ import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, disconnectWhatsappAction } from '../actions';
+import { connectWhatsappAction, disconnectAfterpayAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +20,7 @@ type DetailKey = (typeof KEYS)[number];
 
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const names: Record<string, string> = { whatsapp: 'WhatsApp', paylog: 'Paylog', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
+  const names: Record<string, string> = { whatsapp: 'WhatsApp', paylog: 'AfterPay', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
   return { title: `${names[key] ?? 'Integração'} · Integrações` };
 }
 
@@ -82,6 +82,86 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     );
   }
 
+  let afterpay: React.ReactNode = null;
+  if (key === 'paylog') {
+    const { st, people, members } = await asCurrentUser(async (tx) => ({
+      st: await afterpayStatus(tx, org), people: await listAfterpayPeople(tx, org),
+      members: canManage && ctx.permissions.has('permissions.read') ? (await listMembers(tx, org)).filter((m) => m.status === 'active') : [],
+    }));
+    const memberName = (id: string | null) => { const m = members.find((x) => x.userId === id); return m ? (m.fullName || m.email) : null; };
+    const syncing = st.hasToken && !st.historyDoneAt && !st.lastError;
+    afterpay = (
+      <>
+        <section className="card space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-forest-900">Conexão com a AfterPay</h2>
+              <p className="mt-0.5 text-sm text-forest-500">
+                {st.account ? <>Conta <b className="text-forest-800">{st.account}</b> · </> : null}
+                <b className="text-forest-800">{st.orders}</b> pedido(s) importado(s) · {st.events24h} aviso(s) nas últimas 24 h
+              </p>
+              <p className="mt-1 text-xs text-forest-400">
+                {st.lastWebhookAt ? <>Último aviso: {formatDateTime(st.lastWebhookAt)}</> : 'Nenhum aviso recebido ainda'}
+                {st.lastSyncAt && <> · última conferência: {formatDateTime(st.lastSyncAt)}</>}
+                {st.historyDoneAt ? <> · histórico importado em {formatDateTime(st.historyDoneAt)}</> : syncing ? ' · importando o histórico…' : null}
+              </p>
+              {st.lastError && <p role="alert" className="mt-1 text-sm text-red-600">{st.lastError}</p>}
+            </div>
+            {canManage && (st.hasSecret || st.hasToken) && <ActionForm action={disconnectAfterpayAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar a AfterPay? O segredo e o token são apagados; os pedidos já importados continuam." />}
+          </div>
+          {ctx.org.isDemo ? <p className="rounded-xl bg-forest-50 px-3 py-2.5 text-sm text-forest-600">A organização de demonstração não se conecta a contas reais.</p>
+            : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações cola o segredo e o token.</p>
+            : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {([['webhook_secret', 'Segredo do webhook', st.hasSecret, 'Aparece uma vez ao criar o webhook na AfterPay'], ['api_token', 'Token da API', st.hasToken, 'Gerado no painel da AfterPay']] as const).map(([kind, label, has, hint]) => (
+                  <ActionForm key={kind} action={saveAfterpayAction} submit={has ? 'Trocar' : 'Salvar'} reset className="space-y-2 rounded-xl border border-forest-100 p-3">
+                    <input type="hidden" name="kind" value={kind} />
+                    <label className="label">{label} {has ? <span className="ml-1 text-xs font-semibold text-leaf-700">✓ guardado (cifrado)</span> : <span className="ml-1 text-xs text-amber-700">falta</span>}
+                      <input name="value" type="password" autoComplete="off" spellCheck={false} required minLength={16} maxLength={500} className="input mt-1" placeholder={has ? 'Cole um novo para trocar' : 'Cole aqui'} /></label>
+                    <p className="text-xs text-forest-400">{hint}. O valor vai direto para o cofre do banco e não aparece mais.</p>
+                  </ActionForm>
+                ))}
+              </div>
+            )}
+          {st.recent.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold text-forest-700">Últimos avisos</h3>
+              <ul className="mt-2 divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100 text-sm">{st.recent.map((r, i) => (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <span><b className="text-forest-800">{r.order ?? '—'}</b> <span className="text-forest-500">{r.event}</span></span>
+                  <span className="text-xs text-forest-400">{r.result ?? ''} · {formatDateTime(r.at)}</span>
+                </li>))}
+              </ul>
+            </div>
+          )}
+        </section>
+        {people.length > 0 && (
+          <section className="card space-y-3">
+            <div>
+              <h2 className="font-semibold text-forest-900">Quem vendeu na AfterPay</h2>
+              <p className="text-sm text-forest-500">Ligue cada pessoa da AfterPay ao vendedor do Nutra: os pedidos dela (os antigos e os novos) passam a contar nas metas, no painel do vendedor e nas premiações.</p>
+            </div>
+            <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">{people.map((p) => (
+              <li key={p.code} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                <span><span className="block font-semibold text-forest-900">{p.code}</span>
+                  <span className="block text-xs text-forest-400">{p.role ?? 'papel não informado'} · {p.orders} pedido(s){p.userId && memberName(p.userId) ? <> · ligado a <b className="text-forest-700">{memberName(p.userId)}</b></> : null}</span></span>
+                {canManage && members.length > 0 && (
+                  <ActionForm action={linkAfterpayPersonAction} submit="Ligar" submitClass="btn-secondary text-sm" inline>
+                    <input type="hidden" name="code" value={p.code} />
+                    <select name="userId" defaultValue={p.userId ?? ''} className="input py-1.5 text-sm" aria-label={`Vendedor do Nutra para ${p.code}`}>
+                      <option value="">Ninguém</option>
+                      {members.map((m) => <option key={m.userId} value={m.userId}>{m.fullName || m.email}</option>)}
+                    </select>
+                  </ActionForm>
+                )}
+              </li>))}
+            </ul>
+          </section>
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <Link href="/admin/integracoes" className="inline-flex items-center gap-1 text-sm font-medium text-forest-500 hover:text-forest-900">← Integrações</Link>
@@ -94,6 +174,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </header>
       {item.state === 'error' && <p role="alert" className="card border-red-100 bg-red-50 text-sm text-red-700">{item.detail}</p>}
       {whatsapp}
+      {afterpay}
       {key === 'ai' && (
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold text-forest-900">Testar e ligar a IA</h2><p className="text-sm text-forest-500">O teste e o liga/desliga ficam na tela da IA.</p></div>

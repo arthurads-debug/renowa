@@ -155,3 +155,16 @@
   .td-in, .td-fade, .td-draw, .td-grow, .td-growx { animation: none; opacity: 1; transform: none; stroke-dashoffset: 0; }
   .td-ring { animation: none; }
 }
+
+/* Cláudia, mascote: flutua, acena, aparece no canto */
+@keyframes claudiaFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes claudiaWave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-7deg); } 20%, 40% { transform: rotate(6deg); } }
+@keyframes claudiaPeek { from { opacity: 0; transform: translateY(24px) scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes claudiaBubble { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes claudiaCheer { 0% { opacity: 0; transform: translateY(12px) scale(.8); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-6px); } }
+.claudia-float { animation: claudiaFloat 3.2s ease-in-out infinite; }
+.claudia-wave { transform-origin: 50% 95%; animation: claudiaWave 2.4s ease-in-out infinite; }
+.claudia-peek { animation: claudiaPeek .5s cubic-bezier(.2,.9,.3,1.2) both; }
+.claudia-bubble { animation: claudiaBubble .35s .25s ease-out both; }
+.claudia-cheer { animation: claudiaCheer 2.6s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) { .claudia-float, .claudia-wave, .claudia-peek, .claudia-bubble, .claudia-cheer { animation: none; } }

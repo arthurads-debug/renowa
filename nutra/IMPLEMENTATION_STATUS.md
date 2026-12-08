@@ -203,7 +203,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Tracking mostra quantas etapas foram enviadas por tipo, aguardando e com falha | ✅ | `npm run check` (build) |
 | Se a Meta usa as etapas para otimizar ou só para relatório não está escrito na documentação | 🟡 | INTEGRATIONS.md |
 
-## Cláudia, assistente da equipe — ✅ código, testes e migration `20261211000100_claudia` aplicada em produção (07/12/2026, autorizado) · ⏳ depende da `ANTHROPIC_API_KEY` na Vercel
+## Cláudia, assistente da equipe — ✅ código, testes e migration `20261211000100_claudia` aplicada em produção (07/12/2026, autorizado) · `ANTHROPIC_API_KEY` cadastrada na Vercel e publicada (08/12/2026)
 | Item | Estado | Evidência |
 |---|---|---|
 | Botão "Cláudia" fixo em todas as telas, para todas as pessoas da equipe; conversa por texto ou voz (ditado do navegador), guardada por pessoa e organização; "Nova conversa" | ✅ código · 🟡 não testado com a IA real | `claudia.test.ts` |
@@ -211,7 +211,9 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Altera só depois de "Confirmar": mudar situação (ex.: cliente sumiu → Frustrado), registrar pagamento, registrar devolução (mercadoria de volta → soma ao estoque) e movimento de estoque; cancelar ou escrever outra coisa não altera nada | ✅ | `claudia.test.ts` |
 | Age como a pessoa logada: mesmas permissões e regras do banco (vendedora não registra devolução); histórico do pedido marca "via Cláudia" | ✅ | `claudia.test.ts` |
 | Pedido impossível (situação não permitida) volta para a IA corrigir antes de chegar à confirmação | ✅ | `claudia.test.ts` |
-| IA barata: Claude Haiku 5.5 por padrão (fração de centavo por pedido); troca por `NUTRA_CLAUDIA_MODEL` | ✅ código · ⏳ falta a chave | INTEGRATIONS.md |
+| IA barata: Claude Haiku 5.5 por padrão (fração de centavo por pedido); troca por `NUTRA_CLAUDIA_MODEL` | ✅ código e chave · 🟡 primeira conversa real ainda não feita | INTEGRATIONS.md |
+| Mascote (imagem enviada pelo usuário, recortada em `public/claudia/`): flutua, pisca/sorri de vez em quando, acena na conversa vazia, "digitando" enquanto trabalha, joinha quando uma alteração dá certo; o roxo fica só na ilustração e a interface segue verde | ✅ · 🟡 não conferido no navegador | `components/claudia.tsx` |
+| Aviso no canto: com tarefas abertas da própria pessoa (ou notificações não lidas), a Cláudia aparece acenando com um balão ("Você tem 3 tarefas abertas, 1 atrasada · Próxima: …") e leva para Tarefas/Notificações; some sozinho em 15 s ou no ×, volta quando muda a contagem; respeita "reduzir movimento" | ✅ · 🟡 não conferido no navegador | `myOpenTasks` (`team.ts`), `components/claudia.tsx` |
 | Não envia mensagens a clientes nem mexe fora dessas ações | decisão | — |
 
 ## Pendências da Fase 1

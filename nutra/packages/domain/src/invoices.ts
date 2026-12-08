@@ -3,7 +3,7 @@ import { invoiceCancelInput, invoiceInput } from '@nutra/validation';
 import { requirePermission } from './access';
 import { forbidden, guard } from './errors';
 
-export interface InvoiceRow { id: string; orderId: string; orderNumber: number; customerName: string; number: number; series: number; accessKey: string | null; issuedOn: string; amountCents: number; pdfUrl: string | null; status: 'issued' | 'canceled'; cancelReason: string | null; createdAt: Date }
+export interface InvoiceRow { id: string; orderId: string; orderNumber: number; customerName: string; number: number; series: number; accessKey: string | null; issuedOn: string; amountCents: number; pdfUrl: string | null; nfeId: string | null; status: 'issued' | 'canceled'; cancelReason: string | null; createdAt: Date }
 export interface OrderToInvoice { id: string; number: number; customerName: string; totalCents: number; confirmedAt: Date | null }
 
 async function canRead(tx: Tx, org: string) {
@@ -15,13 +15,14 @@ export async function listInvoices(tx: Tx, org: string, q = ''): Promise<Invoice
   await canRead(tx, org);
   const qd = q.replace(/\D/g, '');
   const { rows } = await tx.query(`
-    select i.*, o.number as order_number, c.name as customer_name
+    select i.*, o.number as order_number, c.name as customer_name,
+           (select e.id from public.nfe_emissions e where e.invoice_id = i.id and e.danfe_path is not null limit 1) as nfe_id
       from public.invoices i join public.orders o on o.id = i.order_id join public.customers c on c.id = o.customer_id
      where i.organization_id = $1 and ($2 = '' or c.name ilike '%' || $2 || '%' or ($3 <> '' and (i.number::text = $3 or o.number::text = $3 or i.access_key like '%' || $3 || '%')))
      order by i.issued_on desc, i.created_at desc limit 300`, [org, q.trim(), qd]);
   return rows.map((r) => ({ id: r.id, orderId: r.order_id, orderNumber: Number(r.order_number), customerName: r.customer_name, number: Number(r.number), series: Number(r.series),
     accessKey: r.access_key, issuedOn: String(r.issued_on instanceof Date ? r.issued_on.toISOString().slice(0, 10) : r.issued_on), amountCents: Number(r.amount_cents),
-    pdfUrl: r.pdf_url, status: r.status, cancelReason: r.cancel_reason, createdAt: r.created_at }));
+    pdfUrl: r.pdf_url, nfeId: r.nfe_id ?? null, status: r.status, cancelReason: r.cancel_reason, createdAt: r.created_at }));
 }
 
 /** Pedidos confirmados (não cancelados) sem nota ativa. */

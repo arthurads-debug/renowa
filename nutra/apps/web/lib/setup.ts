@@ -113,14 +113,16 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       copy: opts.org ? [{ label: 'URL do webhook (desta organização)', value: afterpayUrl(origin, opts.org) }] : [],
     },
     invoices: {
-      key: 'invoices', title: 'Notas fiscais', summary: 'O registro das notas já funciona: quem emite no sistema do contador ou da SEFAZ lança aqui o número, a chave e o PDF, ligados ao pedido.',
+      key: 'invoices', title: 'Notas fiscais (Focus NFe)', summary: 'O Nutra emite a NF-e do pedido pela Focus NFe: um clique em Notas fiscais e a nota volta autorizada, com o DANFE em PDF e o XML. Também dá para só registrar notas emitidas fora.',
       ready: true,
       steps: [
-        { text: 'Emita a nota no emissor que a empresa já usa (contador, ERP ou portal da SEFAZ).' },
-        { text: 'Em Financeiro › Notas fiscais, escolha o pedido e registre número, série, chave de acesso (44 números) e o link do PDF.' },
-        { text: 'Emissão automática pelo Nutra: escolha um emissor com API (por exemplo Focus NFe, NFE.io ou eNotas) com o certificado digital A1 da empresa e avise a Renowa para ligar a emissão a partir do pedido.' },
+        { text: 'Contrate a Focus NFe (focusnfe.com.br). No painel deles, cadastre a empresa com o CNPJ real, a inscrição estadual, o endereço, o regime tributário e o certificado digital A1 (arquivo .pfx e senha). A Focus exige o certificado mesmo para testes.', link: { href: 'https://focusnfe.com.br/precos/', label: 'Abrir a Focus NFe' } },
+        { text: 'No painel da Focus, em Tokens, copie o token de HOMOLOGAÇÃO e cole aqui, escolhendo "Homologação (teste)".' },
+        { text: 'Em Financeiro › Notas fiscais, preencha os dados fiscais com o contador (NCM do produto, CFOP, CSOSN, PIS/COFINS) e emita uma nota de teste num pedido confirmado com CPF e endereço.' },
+        { text: 'Deu certo? Cole o token de PRODUÇÃO escolhendo "Produção". A partir daí as notas valem de verdade e entram na lista de notas emitidas.' },
       ],
       vars: [], copy: [],
+      after: 'A rotina de cada minuto confere as notas em processamento e envia os cancelamentos. O token fica cifrado no cofre do banco.',
     },
     routine: {
       key: 'routine', title: 'Rotinas automáticas', summary: 'O Supabase chama o Nutra a cada minuto para rodar as automações e a Vercel importa os anúncios todo dia. Não há nada para configurar.',

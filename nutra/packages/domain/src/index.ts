@@ -26,3 +26,4 @@ export * from './executive';
 export * from './sales-map';
 export * from './seller-panel';
 export * from './afterpay';
+export * from './nfe';

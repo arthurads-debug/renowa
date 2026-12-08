@@ -56,6 +56,15 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
     return tokenOk ? { state: 'ready', detail: 'Escolha o número da empresa', cta: 'Escolher número' } : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
   };
 
+  const invoiceState = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
+    const r = status.get('invoice_provider');
+    const env = r?.config?.environment === 'producao' ? 'produção' : 'homologação (teste)';
+    if (r?.status === 'connected' && r.last_error) return { state: 'error', detail: r.last_error, cta: 'Resolver' };
+    if (r?.status === 'connected') return { state: 'connected', detail: `Focus NFe em ${env}`, cta: 'Ver detalhes' };
+    if (r) return { state: 'ready', detail: `Token salvo (${env}); falta a primeira nota`, cta: 'Ver detalhes' };
+    return { state: 'pending', detail: 'Registro manual; emissão pela Focus a conectar', cta: 'Conectar' };
+  };
+
   const fromRow = (provider: 'paylog' | 'ai', configured: boolean): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
     const r = status.get(provider);
     if (r?.status === 'error') return { state: 'error', detail: r.last_error ?? 'Erro no último teste', cta: 'Resolver' };
@@ -70,7 +79,7 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
     { key: 'whatsapp', name: 'WhatsApp', description: 'Conversas da empresa em Atendimentos e mensagens automáticas.', href: HUB_HREF.whatsapp, ...waState() },
     { key: 'paylog', name: 'AfterPay (Paylog)', description: 'Pedidos da AfterPay entram no Nutra com a situação do envio e do pagamento.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET') || status.has('paylog')) },
     { key: 'ai', name: 'IA (Claude)', description: 'Resumo dos atendimentos e sugestão de resposta.', href: HUB_HREF.ai, ...fromRow('ai', hasEnv('ANTHROPIC_API_KEY')) },
-    { key: 'invoices', name: 'Notas fiscais', description: 'Registro das notas emitidas, ligadas a cada pedido.', href: HUB_HREF.invoices, state: 'automatic', detail: 'Funcionando (registro manual)', cta: 'Ver detalhes' },
+    { key: 'invoices', name: 'Notas fiscais', description: 'Emissão da NF-e do pedido pela Focus NFe (ou registro das notas emitidas fora).', href: HUB_HREF.invoices, ...invoiceState() },
     { key: 'routine', name: 'Rotinas automáticas', description: 'Automações a cada minuto e anúncios todo dia.', href: HUB_HREF.routine, state: 'automatic', detail: 'Funcionando, nada a fazer', cta: 'Ver detalhes' },
   ];
   // Quem não vê marketing não precisa dos cartões de anúncio

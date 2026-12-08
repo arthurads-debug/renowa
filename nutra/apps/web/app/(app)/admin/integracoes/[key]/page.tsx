@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { afterpayStatus, listAfterpayPeople, listMembers, whatsappConnection } from '@nutra/domain';
+import { afterpayStatus, focusStatus, listAfterpayPeople, listMembers, whatsappConnection } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
@@ -11,7 +11,7 @@ import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, disconnectAfterpayAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
+import { connectWhatsappAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +83,47 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   }
 
   let afterpay: React.ReactNode = null;
+  let focus: React.ReactNode = null;
+  if (key === 'invoices') {
+    const st = await asCurrentUser((tx) => focusStatus(tx, org));
+    const envName = st.environment === 'producao' ? 'Produção' : 'Homologação (teste)';
+    focus = (
+      <section className="card space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-forest-900">Conexão com a Focus NFe</h2>
+            <p className="mt-0.5 text-sm text-forest-500">
+              {st.hasToken ? <>Ambiente: <b className="text-forest-800">{envName}</b> · </> : 'Ainda não conectada · '}
+              <b className="text-forest-800">{st.authorized}</b> nota(s) autorizada(s){st.pending ? <> · {st.pending} em processamento</> : null}{st.errors ? <> · <span className="text-amber-700">{st.errors} recusada(s)</span></> : null}
+            </p>
+            <p className="mt-1 text-xs text-forest-400">
+              {st.lastOkAt ? <>Última conversa com a Focus: {formatDateTime(st.lastOkAt)}</> : st.hasToken ? 'A conexão é testada na primeira nota emitida.' : null}
+              {!st.hasSettings && <> · <Link href="/financeiro/notas#dados-fiscais" className="font-semibold text-amber-700 underline">faltam os dados fiscais</Link></>}
+            </p>
+            {st.lastError && <p role="alert" className="mt-1 text-sm text-red-600">{st.lastError}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/financeiro/notas" className="btn-secondary">Abrir Notas fiscais</Link>
+            {canManage && st.hasToken && <ActionForm action={disconnectFocusAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar a Focus NFe? O token é apagado; as notas já emitidas continuam registradas." />}
+          </div>
+        </div>
+        {ctx.org.isDemo ? <p className="rounded-xl bg-forest-50 px-3 py-2.5 text-sm text-forest-600">A organização de demonstração não se conecta a contas reais.</p>
+          : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações cola o token.</p>
+          : (
+            <ActionForm action={saveFocusAction} submit={st.hasToken ? 'Trocar token' : 'Salvar token'} reset className="grid gap-3 rounded-xl border border-forest-100 p-3 md:grid-cols-[14rem_1fr]">
+              <label className="label">Ambiente
+                <select name="environment" defaultValue={st.environment} className="input mt-1">
+                  <option value="homologacao">Homologação (teste, sem valor fiscal)</option>
+                  <option value="producao">Produção (nota de verdade)</option>
+                </select></label>
+              <label className="label">Token da Focus {st.hasToken ? <span className="ml-1 text-xs font-semibold text-leaf-700">✓ guardado (cifrado)</span> : <span className="ml-1 text-xs text-amber-700">falta</span>}
+                <input name="token" type="password" autoComplete="off" spellCheck={false} required minLength={16} maxLength={200} className="input mt-1" placeholder={st.hasToken ? 'Cole um novo para trocar' : 'Cole aqui o token do ambiente escolhido'} /></label>
+              <p className="text-xs text-forest-400 md:col-span-2">No painel da Focus, em Tokens, cada ambiente tem o seu token. O valor vai direto para o cofre do banco e não aparece mais.</p>
+            </ActionForm>
+          )}
+      </section>
+    );
+  }
   if (key === 'paylog') {
     const { st, people, members } = await asCurrentUser(async (tx) => ({
       st: await afterpayStatus(tx, org), people: await listAfterpayPeople(tx, org),
@@ -181,12 +222,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <Link href="/admin/ia" className="btn">Abrir a tela da IA</Link>
         </section>
       )}
-      {key === 'invoices' && (
-        <section className="card flex flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-semibold text-forest-900">Registrar notas</h2><p className="text-sm text-forest-500">Lance o número, a chave e o PDF de cada nota, ligados ao pedido.</p></div>
-          <Link href="/financeiro/notas" className="btn">Abrir Notas fiscais</Link>
-        </section>
-      )}
+      {focus}
       {key === 'routine' && (
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold text-forest-900">Acompanhar</h2><p className="text-sm text-forest-500">Veja se há eventos parados ou com erro.</p></div>

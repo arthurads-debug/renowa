@@ -159,4 +159,30 @@ Cada venda é um ponto. O CEP (acima) dá o ponto aproximado na hora; o endereç
 - Removidos: globo em three.js, `world-atlas`, `topojson-client` e a rota `/api/mapa/estados` (as divisas agora vêm do mapa).
 
 ## Notas fiscais
-Hoje: registro manual da nota emitida fora (número, série, chave, PDF). Emissão automática exige contratar um emissor com API (ex.: Focus NFe, NFE.io, eNotas) e o certificado A1; ler a documentação do escolhido antes de implementar.
+Emissor escolhido pelo usuário em 08/12/2026: **Focus NFe** (NF-e modelo 55, venda de mercadoria a consumidor final). O registro manual de notas emitidas fora continua.
+
+Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `reference/emitir_nfe`, `consultar_nfe`, `cancelar_nfe`, `referencia`, `autenticacao`, `docs/webhooks`, `reference/webhooks`, `docs/cuidado-com-o-rate-limit`, `docs/como-cadastrar-uma-empresa`, `docs/arquitetura-de-processamento-e-ambientes`; campos em campos.focusnfe.com.br/nfe/NotaFiscalXML.html. Preço (focusnfe.com.br/precos): plano Solo R$ 94,90/mês, 100 notas, R$ 0,11 por nota extra, 30 dias de teste.
+
+- **Autenticação:** HTTP Basic, token como usuário e senha vazia. Token diferente por ambiente (Painel API › Tokens). Produção `https://api.focusnfe.com.br/v2`, homologação `https://homologacao.focusnfe.com.br/v2`.
+- **Certificado A1 e cadastro da empresa:** no painel da Focus, com CNPJ real e certificado válido, inclusive para homologação. A1 é obrigatório; A3 não é aceito. O endereço, a IE e o regime do emitente vêm desse cadastro quando omitidos na nota.
+- **Emissão:** `POST /v2/nfe?ref=REF`.
+  - Respostas: 201 autorizada (síncrona); 202 `processando_autorizacao`; 400 `requisicao_invalida`; 401 (corpo HTML); 415; 422 `permissao_negada` / `pending_operation` / `already_processed` / `erro_validacao_schema` (`erros[{campo, mensagem}]`).
+  - `ref` só aceita letras e números. Nota rejeitada pode ser reenviada com a mesma `ref`; nota autorizada (mesmo cancelada) não reutiliza a `ref`. O Nutra usa `NUTRA` + 20 hexadecimais.
+- **Campos enviados:**
+  - Raiz: natureza_operacao, data_emissao (com `-03:00`), tipo_documento 1, finalidade_emissao 1, cnpj_emitente, local_destino (1/2 pela UF), consumidor_final 1, presenca_comprador, modalidade_frete 0.
+  - Destinatário: *_destinatario (nome, cpf, indicador IE 9, logradouro, numero ou S/N, complemento, bairro, municipio, uf, cep, telefone, email).
+  - Itens: numero_item, codigo_produto, descricao, cfop, unidade/quantidade/valor comercial e tributável, valor_bruto, codigo_ncm, valor_frete/valor_desconto/valor_outras_despesas (rateados por item para o total da nota bater com o do pedido), icms_origem, icms_situacao_tributaria (CSOSN), pis/cofins_situacao_tributaria.
+  - formas_pagamento: indicador_pagamento, forma_pagamento, descricao_pagamento quando 99, valor_pagamento.
+  - Em homologação, o nome do destinatário é `NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL`, regra da SEFAZ.
+- **Consulta:** `GET /v2/nfe/REF`.
+  - Situações: `processando_autorizacao`, `autorizado`, `cancelado`, `erro_autorizacao`.
+  - Campos lidos: chave_nfe, numero, serie, mensagem_sefaz, erros, caminho_danfe, caminho_xml_nota_fiscal.
+  - Os caminhos são relativos (`/arquivos/...`) e o host não é documentado. O Nutra baixa pelo host do ambiente, com o token, na rota `/api/notas/{id}`, que **ainda precisa ser confirmada na primeira nota real de homologação**.
+- **Cancelamento:** `DELETE /v2/nfe/REF` com `{justificativa}` de 15 a 255 caracteres. É síncrono e devolve `cancelado` ou `erro_cancelamento`. Prazo: até 24 h, maior em alguns estados.
+- **Limite:** 100 requisições por minuto por token (429).
+- **Gatilhos (webhooks):** existem (`POST /v2/hooks`, evento `nfe`, cabeçalho de autorização configurável, reenvio em 1 min/30 min/1 h/3 h/24 h), mas **não são usados**. A rotina de cada minuto consulta as notas em processamento, e a ação de emitir adianta duas rodadas na hora. Assim não há endereço público nem segredo a mais para configurar.
+- **No Nutra:**
+  - O token fica no Vault (`private.focus_links`). Os dados fiscais da empresa ficam em `public.fiscal_settings`: CNPJ, UF, natureza, NCM, CFOP 5xxx/6xxx, CSOSN 102/103/300/400, origem, CST de PIS/COFINS, unidade, presença, forma de pagamento.
+  - Cada pedido gera uma emissão (`public.nfe_emissions`). A rotina reserva o trabalho com `nfe_claim_work` (skip locked) e grava o resultado com `nfe_apply`.
+  - Uma nota autorizada em **produção** vira registro em `public.invoices`, com DANFE pelo Nutra. O cancelamento autorizado marca a nota como cancelada.
+  - Só emite para pedido confirmado, com CPF do cliente e endereço completo. Hoje só regime Simples Nacional (CSOSN); regime normal (CST com base e alíquota) não está implementado.

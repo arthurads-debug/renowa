@@ -29,7 +29,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 | WhatsApp Cloud API | Código pronto (receber, responder, escolher o número, automações) · **Aguardando `WHATSAPP_ACCESS_TOKEN`** (passo a passo em Administração › Integrações) · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
 | Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Meta: app RENOWA IMOB ativado em 06/12/2026 e testado de verdade** (login do administrador + 2 contas importadas) · Google: aguardando o app · contas de clientes sem função no app só depois da verificação do portfólio e do acesso avançado a `ads_read` |
-| Emissor de NF | Registro manual das notas pronto (`/financeiro/notas`) · emissão automática depende de contratar um emissor com API |
+| Emissor de NF | Focus NFe escolhida (08/12/2026): emissão pelo pedido pronta no código · falta contratar, cadastrar a empresa com o certificado A1 e colar o token |
 | IA | Código pronto (Anthropic, `claude-opus-5-5`) · **Aguardando `ANTHROPIC_API_KEY`** e o "Testar conexão" em Administração › IA · nunca executado contra a API real |
 
 ## Fases 2, 8 e 9 · Comercial, Equipe e Painéis — ✅ código, testes e banco de produção (2026-12-03, autorizado)
@@ -74,7 +74,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | DRE gerencial por competência: vendas + frete − descontos − frustrados − devolvidos − reembolsos = receita líquida; − CMV (custo congelado no item, `order_items.unit_cost_cents`) = lucro bruto; − comissões (mesma regra do relatório) − despesas por categoria = resultado; visão de caixa | ✅ | teste confere cada soma; itens antigos receberam o custo cadastrado na instalação |
 | Demonstração: recebimentos com formas variadas (90% conciliados após 3 dias), contas de 2 meses (aluguel, folha, mercadoria, anúncios, fretes, DAS 6%), duas em atraso | ✅ | teste: recebido do pedido = soma dos pagamentos; demonstrações existentes ganham os dados ao aplicar a migration |
 | Telas `/financeiro/*` | ✅ build/typecheck · 🟡 não abertas logadas pelo agente | `pages-smoke.test.ts` cobre as consultas para os 10 cargos |
-| Notas fiscais | ✅ registro manual (ver seção abaixo) | emissão automática ⏳ emissor não definido |
+| Notas fiscais | ✅ registro manual · ✅ emissão pela Focus NFe (código e testes) | 🟡 nunca emitida contra a Focus real (sem token) |
 | Confirmação automática de pagamento/frustração pela Paylog e leitura de extrato bancário | ⏳ aguardando credenciais | conciliação é manual |
 
 ## Fase 3 · Atendimentos (parte interna) — ✅ código, testes e migration `20261203000800` aplicada em produção (03/12/2026, autorizado)
@@ -267,3 +267,16 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Recuperação de senha | ✅ código · 🟡 envio real não testado pelo agente (mandaria e-mail a uma pessoa real) | `/recuperar-senha` → e-mail do Supabase → `/auth/callback` (PKCE ou token) → `/redefinir-senha`. Resposta igual exista ou não a conta; `next` só aceita caminho interno. O cadastro também passa a voltar logado pelo `/auth/callback`. Limitação do PKCE: o link deve ser aberto no mesmo navegador em que foi pedido |
 | Restrição de membro por operação | ⏳ | a tabela `membership_operations` existe, mas pedidos, clientes e negócios ainda não têm operação; uma tela agora não teria efeito real. Decisão pendente com o usuário |
 | Páginas públicas exigidas pela Meta (06/12/2026): `/privacidade` (Política de Privacidade, LGPD, dados de anúncios lidos com `ads_read`, token no Vault) e `/exclusao-de-dados` (desconectar, remover o app no Facebook ou pedir por e-mail em até 15 dias); abertas sem login e sem banco | ✅ | `foundation.spec.ts` (e2e) |
+
+## Notas fiscais pela Focus NFe (08/12/2026) — ✅ código e testes · ⏳ migration `20261216000100_focus_nfe` não aplicada em produção · 🟡 sem teste real com a Focus
+
+| Item | Situação | Prova |
+|---|---|---|
+| Conexão: token por ambiente (homologação/produção) no Vault; demo e vendedor não conectam; credencial só para o serviço | ✅ | `focus-nfe.test.ts` |
+| Dados fiscais da empresa (CNPJ, UF, NCM, CFOP 5xxx/6xxx, CSOSN, origem, PIS/COFINS, unidade, presença, pagamento) em Financeiro › Notas fiscais | ✅ | idem |
+| Emitir NF-e do pedido: exige pedido confirmado, CPF e endereço completo (mensagens claras); envio, consulta e autorização pela rotina de cada minuto (e na hora, ao clicar) | ✅ com Focus falsa | idem (homologação e produção) |
+| Nota de produção autorizada vira nota emitida com DANFE/XML pelo Nutra; homologação fica só como teste | ✅ com Focus falsa · 🟡 download do DANFE não conferido (host dos arquivos não documentado) | idem |
+| Recusa da SEFAZ mostra o motivo e reenvia com a mesma referência; 401 aparece em Integrações; Focus fora do ar volta para a fila | ✅ | idem |
+| Cancelamento na SEFAZ pela Focus (motivo 15–255); recusa mostra o motivo; nota emitida fica cancelada | ✅ com Focus falsa | idem |
+| Gatilhos (webhooks) da Focus | ⏳ não usados de propósito (a rotina consulta a cada minuto) | INTEGRATIONS.md |
+| Regime normal (CST com base/alíquota de ICMS), notas por produto com NCM diferente, emissão automática ao confirmar/enviar | ⏳ não implementado | — |

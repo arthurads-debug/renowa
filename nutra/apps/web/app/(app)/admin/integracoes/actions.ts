@@ -1,5 +1,5 @@
 'use server';
-import { afterpayDisconnect, afterpaySave, connectWhatsapp, disconnectWhatsapp, linkAfterpayPerson } from '@nutra/domain';
+import { afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, disconnectWhatsapp, linkAfterpayPerson } from '@nutra/domain';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
 import { prepareNumber } from '@/lib/whatsapp';
@@ -40,4 +40,15 @@ export async function linkAfterpayPersonAction(_: ActionState, f: FormData): Pro
   const user = String(f.get('userId') ?? '') || null;
   return act(async (tx, ctx) => { await linkAfterpayPerson(tx, ctx.org.organizationId, code, user); },
     user ? 'Ligado: os pedidos dessa pessoa passam a contar para o vendedor.' : 'Desligado.', [...AP_PATHS, '/vendas']);
+}
+
+const FOCUS_PATHS = ['/admin/integracoes', '/admin/integracoes/invoices', '/financeiro/notas'];
+export async function saveFocusAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const env = f.get('environment') === 'producao' ? 'producao' : 'homologacao';
+  const token = String(f.get('token') ?? '');
+  return act((tx, ctx) => focusSave(tx, ctx.org.organizationId, env, token),
+    env === 'producao' ? 'Token de produção salvo: as notas emitidas agora valem de verdade.' : 'Token de homologação salvo: emita uma nota de teste em Notas fiscais.', FOCUS_PATHS);
+}
+export async function disconnectFocusAction(): Promise<ActionState> {
+  return act((tx, ctx) => focusDisconnect(tx, ctx.org.organizationId), 'Focus NFe desconectada. As notas já emitidas continuam registradas.', FOCUS_PATHS);
 }

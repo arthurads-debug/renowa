@@ -222,7 +222,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Aviso no canto: com tarefas abertas da própria pessoa (ou notificações não lidas), a Cláudia "Notificando" aparece com um balão ("Você tem 3 tarefas abertas, 1 atrasada · Próxima: …"), dá um pulinho de tempos em tempos e leva para Tarefas/Notificações; some sozinho em 15 s ou no ×, volta quando muda a contagem | ✅ conferido no navegador local | `myOpenTasks` (`team.ts`), `components/claudia.tsx` |
 | Não envia mensagens a clientes nem mexe fora dessas ações | decisão | — |
 
-## Painel executivo no Início, menu reorganizado e Mapa de vendas — ✅ código e testes · ⏳ migration `20261212000100_sales_map` ainda não aplicada em produção (aguardando autorização)
+## Painel executivo no Início, menu reorganizado e Mapa de vendas — ✅ código e testes e migration `20261212000100_sales_map` aplicada em produção (08/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Início com a saúde da operação: hoje (pedidos agendados e valor contra ontem, investido em tráfego e custo por pedido, recebido hoje, contas vencendo hoje, para receber agora = entregue sem pagamento, valor a caminho), mês (faturamento agendado, ticket, investido, ROAS agendado, recebido e % do agendado, frustração), pedidos dos últimos 14 dias, "Saúde da operação" (pagamentos atrasados, contas vencidas, estoque zerado ou crítico, frustração alta, ROAS < 1, ocorrências, envios parados, fila do atendimento, tarefas atrasadas, rascunhos, aguardando envio), entregas, atendimento e metas em andamento | ✅ · 🟡 conferido só no navegador local | `executiveSummary` (`executive.ts`), `pages-smoke.test.ts`, `sales-map.test.ts` |

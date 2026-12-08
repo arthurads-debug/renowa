@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { geoCityGet, geoCitySave, geoPending, geoZipSave } from '@nutra/domain';
+import { geoAddressPending, geoAddressSave, geoCityGet, geoCitySave, geoPending, geoZipSave } from '@nutra/domain';
 import { geo } from '@nutra/integrations';
 
 /**
@@ -54,6 +54,30 @@ export async function geocodePending(run: ServiceRun, limit = 15, f: typeof fetc
     }
     await run((tx) => geoZipSave(tx, { zip: p.zip, lat: null, lng: null, precision: null, ibge: null, source: null, error }));
     out.failed++;
+  }
+  return out;
+}
+
+/**
+ * Endereço completo → ponto na rua (Nominatim/OpenStreetMap). O banco limita a 3 consultas por minuto para o sistema
+ * inteiro e devolve primeiro as organizações reais; aqui vão em fila, com mais de 1 s entre elas. Se o serviço pedir
+ * para parar (429/403/503), a rodada termina sem contar tentativa.
+ */
+export async function geocodeAddresses(run: ServiceRun, f: typeof fetch = fetch, gapMs = 1_100): Promise<{ located: number; missed: number }> {
+  const pending = await run((tx) => geoAddressPending(tx, 3));
+  const out = { located: 0, missed: 0 };
+  for (const [i, a] of pending.entries()) {
+    if (i > 0 && gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+    const ref = a.refLat !== null && a.refLng !== null ? { lat: a.refLat, lng: a.refLng } : null;
+    try {
+      const hit = await geo.nominatimAddress({ street: a.street, number: a.number, city: a.city, state: a.state, ref }, f);
+      await run((tx) => geoAddressSave(tx, { key: a.key, lat: hit?.lat ?? null, lng: hit?.lng ?? null, precision: hit?.precision ?? null, error: hit ? null : 'endereço não encontrado na rua' }));
+      if (hit) out.located++; else out.missed++;
+    } catch (e) {
+      if (e instanceof geo.GeocoderBusy) break;
+      await run((tx) => geoAddressSave(tx, { key: a.key, lat: null, lng: null, precision: null, error: (e as Error).message.slice(0, 200) }));
+      out.missed++;
+    }
   }
   return out;
 }

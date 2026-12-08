@@ -1,12 +1,13 @@
 'use client';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import type { SalesMap } from '@nutra/domain';
-import { formatBRL } from '@nutra/shared';
-import { STATUS_COLOR, type GlobePoint, type MapFilter } from './sales-globe';
+import type { MapSale, SalesMap } from '@nutra/domain';
+import { FINANCIAL_STATUS, LOGISTICS_STATUS, formatBRL, formatDateTime } from '@nutra/shared';
+import { STATUS_COLOR, type MapFilter, type MapFocus } from './sales-map-gl';
 
-const SalesGlobe = dynamic(() => import('./sales-globe').then((m) => m.SalesGlobe), {
-  ssr: false, loading: () => <div className="grid h-full place-items-center text-sm text-white/50">Carregando o globo…</div>,
+const SalesMapGL = dynamic(() => import('./sales-map-gl').then((m) => m.SalesMapGL), {
+  ssr: false, loading: () => <div className="grid h-full place-items-center text-sm text-white/50">Carregando o mapa…</div>,
 });
 
 const FILTERS: { key: MapFilter; label: string; color?: string }[] = [
@@ -33,25 +34,30 @@ function Split({ d, t, f }: { d: number; t: number; f: number }) {
   );
 }
 
-export function SalesMapView({ data }: { data: SalesMap }) {
+const PRECISION_LABEL: Record<MapSale['precision'], string> = {
+  address: 'Ponto do endereço', street: 'Ponto na rua (sem o número exato)',
+  cep: 'Local aproximado (região do CEP)', city: 'Local aproximado (centro da cidade)',
+};
+const CAT_LABEL = { delivered: 'Entregue', transit: 'A caminho', frustrated: 'Frustrado' } as const;
+
+export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[] }) {
   const [filter, setFilter] = useState<MapFilter>('all');
-  const [selected, setSelected] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const [focus, setFocus] = useState<{ lat: number; lng: number; key: number } | null>(null);
-  const [spin, setSpin] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [focus, setFocus] = useState<MapFocus | null>(null);
   const [sort, setSort] = useState<Sort>('orders');
   const [view, setView] = useState<'cities' | 'states'>('cities');
 
-  const points: GlobePoint[] = data.points;
-  /** Centro de cada cidade no globo (média dos pontos dela, pesada pelos pedidos). */
+  const byId = useMemo(() => new Map(sales.map((s) => [s.id, s])), [sales]);
+  /** Centro de cada cidade (média das vendas dela). */
   const cityCenter = useMemo(() => {
     const acc = new Map<string, { lat: number; lng: number; w: number }>();
-    for (const p of points) {
+    for (const p of sales) {
       const k = placeKey(p.city, p.state); const a = acc.get(k) ?? { lat: 0, lng: 0, w: 0 };
-      a.lat += p.lat * p.orders; a.lng += p.lng * p.orders; a.w += p.orders; acc.set(k, a);
+      a.lat += p.lat; a.lng += p.lng; a.w += 1; acc.set(k, a);
     }
     return new Map([...acc].map(([k, a]) => [k, { lat: a.lat / a.w, lng: a.lng / a.w }]));
-  }, [points]);
+  }, [sales]);
+  const exact = useMemo(() => sales.filter((s) => s.precision === 'address' || s.precision === 'street').length, [sales]);
 
   const cities = useMemo(() => {
     const rows = data.cities.map((c) => ({ ...c, rate: frustration(c.delivered, c.frustrated) }));
@@ -61,13 +67,11 @@ export function SalesMapView({ data }: { data: SalesMap }) {
   }, [data.cities, sort]);
 
   const t = data.totals;
-  const sel = selected !== null ? points[selected] : null;
-  const hov = hover !== null && hover !== selected ? points[hover] : null;
+  const sel = selected.map((id) => byId.get(id)).filter((x): x is MapSale => !!x);
   const goTo = (city: string, state: string) => {
     const c = cityCenter.get(placeKey(city, state)); if (!c) return;
-    setSpin(false); setFocus({ ...c, key: Date.now() });
-    const i = points.findIndex((p) => p.city === city && p.state === state);
-    setSelected(i >= 0 ? i : null);
+    setFocus({ ...c, zoom: 11.5, key: Date.now() }); setSelected([]);
+    if (typeof window !== 'undefined') document.getElementById('mapa')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   const maxState = Math.max(1, ...data.states.map((s) => s.orders));
 
@@ -82,7 +86,7 @@ export function SalesMapView({ data }: { data: SalesMap }) {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-        <section className="relative overflow-hidden rounded-2xl bg-[#0F241D] shadow-lg ring-1 ring-black/5">
+        <section id="mapa" className="relative overflow-hidden rounded-2xl bg-[#0F241D] shadow-lg ring-1 ring-black/5">
           <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1.5" role="group" aria-label="Mostrar no mapa">
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
@@ -92,58 +96,79 @@ export function SalesMapView({ data }: { data: SalesMap }) {
             ))}
           </div>
           <div className="absolute right-3 top-3 z-10 flex gap-1.5">
-            <button type="button" onClick={() => setSpin((s) => !s)} aria-pressed={spin} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">{spin ? 'Parar' : 'Girar'}</button>
-            <button type="button" onClick={() => { setSpin(false); setFocus({ lat: -14.5, lng: -52, key: Date.now() }); }} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Brasil</button>
+            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 1.6, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Globo</button>
+            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 3.3, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Brasil</button>
           </div>
-          <SalesGlobe points={points} filter={filter} focus={focus} autoRotate={spin} onSelect={setSelected} onHover={setHover} className="h-[440px] sm:h-[560px]" />
-          {hov && (
-            <div className="pointer-events-none absolute bottom-14 left-3 z-10 rounded-lg bg-black/60 px-2.5 py-1.5 text-xs text-white backdrop-blur">
-              <b>{hov.city}/{hov.state}</b> · {hov.orders} pedido(s)
+          <SalesMapGL sales={sales} filter={filter} focus={focus} selectedId={selected[0] ?? null} onSelect={setSelected} className="h-[480px] sm:h-[600px]" />
+          {sel[0] ? (
+            // no celular o painel fica abaixo do mapa: um resumo da venda aparece aqui mesmo
+            <a href="#venda" className="absolute bottom-3 left-3 right-14 z-10 flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-white backdrop-blur xl:hidden">
+              <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[sel[0].cat] }} />
+              <span className="min-w-0 flex-1 truncate"><b>Pedido #{sel[0].number}</b>{sel[0].customer ? ` · ${sel[0].customer}` : ''} · {formatBRL(sel[0].totalCents)}{sel.length > 1 ? ` · +${sel.length - 1}` : ''}</span>
+              <span className="shrink-0 font-semibold text-lime-200">Detalhes ↓</span>
+            </a>
+          ) : (
+            <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[70%] rounded-md bg-black/45 px-2 py-1 text-[11px] text-white/60 backdrop-blur">
+              Arraste para mover · role ou pince para aproximar até a rua · clique numa venda para ver o pedido
             </div>
           )}
-          <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-white/45">
-            <span>Arraste para girar · role ou pince para aproximar · clique num ponto para ver o local</span>
-            <span>Mapa: IBGE e Natural Earth</span>
-          </div>
         </section>
 
-        <aside className="card space-y-4">
-          {sel ? (
+        <aside id="venda" className="card scroll-mt-4 space-y-4">
+          {sel.length > 0 ? (
             <div className="space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs text-forest-500">{sel.precision === 'cep' ? 'Região do CEP' : 'Cidade'}</p>
-                  <h2 className="text-lg font-bold text-forest-900">{sel.city}/{sel.state}</h2>
-                </div>
-                <button type="button" onClick={() => setSelected(null)} className="text-xs font-semibold text-forest-500 hover:text-forest-900">Fechar</button>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-forest-500">{sel.length > 1 ? `${sel.length} vendas neste ponto` : 'Venda'}</p>
+                <button type="button" onClick={() => setSelected([])} className="text-xs font-semibold text-forest-500 hover:text-forest-900">Fechar</button>
               </div>
-              <Split d={sel.delivered} t={sel.transit} f={sel.frustrated} />
-              <dl className="grid grid-cols-2 gap-3 text-sm">
-                <div><dt className="text-xs text-forest-500">Pedidos</dt><dd className="text-xl font-bold tabular-nums">{sel.orders}</dd></div>
-                <div><dt className="text-xs text-forest-500">Frustração</dt><dd className="text-xl font-bold tabular-nums">{pct(frustration(sel.delivered, sel.frustrated))}</dd></div>
-                <div><dt className="text-xs" style={{ color: STATUS_COLOR.delivered }}>Entregues</dt><dd className="font-semibold tabular-nums">{sel.delivered}</dd></div>
-                <div><dt className="text-xs text-amber-600">A caminho</dt><dd className="font-semibold tabular-nums">{sel.transit}</dd></div>
-                <div><dt className="text-xs text-red-600">Frustrados</dt><dd className="font-semibold tabular-nums">{sel.frustrated}</dd></div>
-                <div><dt className="text-xs text-forest-500">Vendido</dt><dd className="font-semibold tabular-nums">{formatBRL(data.points[selected!]!.cents)}</dd></div>
-                <div><dt className="text-xs text-forest-500">Recebido</dt><dd className="font-semibold tabular-nums text-leaf-600">{formatBRL(data.points[selected!]!.receivedCents)}</dd></div>
-                <div><dt className="text-xs text-forest-500">Não pago (frustrado)</dt><dd className="font-semibold tabular-nums text-red-600">{formatBRL(data.points[selected!]!.frustratedCents)}</dd></div>
-              </dl>
+              <ul className="max-h-[520px] space-y-3 overflow-y-auto pr-1">
+                {sel.map((o) => (
+                  <li key={o.id} className="space-y-2 rounded-xl border border-forest-100 p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={`/pedidos/${o.id}`} className="font-bold text-forest-900 hover:text-leaf-600">Pedido #{o.number}</Link>
+                        {o.customer && <p className="truncate text-sm text-forest-700">{o.customer}</p>}
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${STATUS_COLOR[o.cat]}22`, color: o.cat === 'transit' ? '#9A6B0A' : STATUS_COLOR[o.cat] }}>
+                        <i className="h-1.5 w-1.5 rounded-full" style={{ background: STATUS_COLOR[o.cat] }} />{CAT_LABEL[o.cat]}
+                      </span>
+                    </div>
+                    <p className="text-sm text-forest-700">{o.address ?? `${o.city}/${o.state}`}</p>
+                    {!o.address && <p className="text-[11px] text-forest-400">Endereço completo visível para quem tem acesso aos dados pessoais dos clientes.</p>}
+                    <dl className="grid grid-cols-2 gap-2 text-xs">
+                      <div><dt className="text-forest-500">Valor</dt><dd className="font-semibold tabular-nums text-forest-900">{formatBRL(o.totalCents)}</dd></div>
+                      <div><dt className="text-forest-500">Recebido</dt><dd className="font-semibold tabular-nums text-leaf-600">{formatBRL(o.receivedCents)}</dd></div>
+                      <div><dt className="text-forest-500">Entrega</dt><dd className="font-medium">{LOGISTICS_STATUS[o.logistics as keyof typeof LOGISTICS_STATUS] ?? o.logistics}</dd></div>
+                      <div><dt className="text-forest-500">Pagamento</dt><dd className="font-medium">{FINANCIAL_STATUS[o.financial as keyof typeof FINANCIAL_STATUS] ?? o.financial}</dd></div>
+                      <div className="col-span-2"><dt className="text-forest-500">Agendado em</dt><dd className="font-medium">{o.confirmedAt ? formatDateTime(o.confirmedAt) : '—'}</dd></div>
+                    </dl>
+                    <p className="flex items-center justify-between gap-2 text-[11px] text-forest-400">
+                      <span>{PRECISION_LABEL[o.precision]}</span>
+                      <button type="button" onClick={() => setFocus({ lat: o.lat, lng: o.lng, zoom: 16.5, key: Date.now() })} className="font-semibold text-leaf-600 hover:underline">Ver na rua</button>
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : (
             <div className="space-y-2 text-sm text-forest-600">
               <h2 className="font-semibold text-forest-900">Como ler o mapa</h2>
-              <p>Cada marcador é um local de entrega. O tamanho mostra quantos pedidos saíram dali; o anel mostra a proporção:</p>
+              <p>Cada ponto é uma venda, na cor da situação do pedido:</p>
               <ul className="space-y-1">
                 <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.delivered }} />Entregue</li>
                 <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.transit }} />A caminho (postado, em trânsito, saiu para entrega, aguardando retirada)</li>
                 <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.frustrated }} />Frustrado (não pagou, devolvido ou estornado)</li>
               </ul>
-              <p className="text-xs text-forest-400">Entram os pedidos confirmados e já enviados no período. O local vem do CEP do endereço de entrega.</p>
+              <p>De longe, as vendas próximas viram um círculo com o total: verde quando quase todas pagam, vermelho quando muitas frustram. Aproxime para separar as vendas, até ver as ruas.</p>
+              <p className="text-xs text-forest-400">Ponto com borda clara: endereço localizado na rua. Borda escura: local aproximado (CEP ou centro da cidade) enquanto o endereço é localizado.</p>
             </div>
           )}
+          <p className="rounded-lg bg-forest-50 px-3 py-2 text-xs text-forest-600">
+            {sales.length} venda(s) no mapa · {exact} no endereço. {sales.length > exact && <>As demais aparecem perto do CEP ou do centro da cidade até o endereço ser localizado no OpenStreetMap (até 3 por minuto, sozinho).</>}
+          </p>
           {(t.pending > 0 || t.unlocatable > 0) && (
             <p className="rounded-lg bg-forest-50 px-3 py-2 text-xs text-forest-600">
-              {t.pending > 0 && <>{t.pending} envio(s) ainda sendo localizados pelo CEP (o mapa se completa sozinho em alguns minutos). </>}
+              {t.pending > 0 && <>{t.pending} envio(s) ainda sem localização nem pelo CEP (o mapa se completa sozinho em alguns minutos). </>}
               {t.unlocatable > 0 && <>{t.unlocatable} com CEP e cidade não encontrados: confira o endereço no pedido.</>}
             </p>
           )}

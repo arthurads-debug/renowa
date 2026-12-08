@@ -40,6 +40,32 @@ export async function salesMap(tx: Tx, org: string, raw: unknown): Promise<Sales
   };
 }
 
+/** Uma venda no mapa (um pedido enviado). Nome e endereço vêm nulos para quem não pode vê-los. */
+export interface MapSale {
+  id: string; number: number; cat: 'delivered' | 'transit' | 'frustrated'; logistics: string; financial: string;
+  totalCents: number; receivedCents: number; confirmedAt: string; city: string; state: string;
+  lat: number; lng: number; precision: 'address' | 'street' | 'cep' | 'city';
+  customer: string | null; address: string | null;
+}
+const PRECISION = ['address', 'street', 'cep', 'city'] as const;
+const CATS = ['delivered', 'transit', 'frustrated'] as const;
+
+export async function salesMapOrders(tx: Tx, org: string, raw: unknown): Promise<MapSale[]> {
+  const p = periodInput.safeParse(raw);
+  if (!p.success) throw new DomainError('invalid', 'período inválido');
+  await requirePermission(tx, org, 'reports.read');
+  const r = (await guard(tx.query<{ m: Record<string, unknown>[] }>('select public.sales_map_orders($1,$2,$3) as m', [org, p.data.from, p.data.to]))).rows[0]!.m ?? [];
+  return r.map((x) => ({
+    id: String(x.id), number: n(x.number),
+    cat: (CATS as readonly string[]).includes(String(x.cat)) ? (x.cat as MapSale['cat']) : 'transit',
+    logistics: String(x.logistics ?? ''), financial: String(x.financial ?? ''),
+    totalCents: n(x.total_cents), receivedCents: n(x.received_cents), confirmedAt: String(x.confirmed_at ?? ''),
+    city: String(x.city ?? '—'), state: String(x.state ?? '—'), lat: n(x.lat), lng: n(x.lng),
+    precision: (PRECISION as readonly string[]).includes(String(x.precision)) ? (x.precision as MapSale['precision']) : 'city',
+    customer: typeof x.customer === 'string' ? x.customer : null, address: typeof x.address === 'string' ? x.address : null,
+  }));
+}
+
 // ---------------------------------------------------------------------
 // Somente serviço: preenchimento do cache CEP → ponto (rotina do outbox)
 // ---------------------------------------------------------------------
@@ -56,4 +82,16 @@ export async function geoCitySave(tx: Tx, c: { code: string; name: string; state
 }
 export async function geoZipSave(tx: Tx, z: { zip: string; lat: number | null; lng: number | null; precision: 'cep' | 'city' | null; ibge: string | null; source: string | null; error: string | null }): Promise<void> {
   await guard(tx.query('select public.geo_zip_save($1,$2,$3,$4,$5,$6,$7)', [z.zip, z.lat, z.lng, z.precision, z.ibge, z.source, z.error]));
+}
+
+/** Endereços a localizar na rua (teto global de 3 por minuto, decidido no banco). */
+export interface AddressPending { key: string; street: string; number: string | null; zip: string | null; city: string | null; state: string | null; refLat: number | null; refLng: number | null }
+export async function geoAddressPending(tx: Tx, limit = 3): Promise<AddressPending[]> {
+  const { rows } = await guard(tx.query('select * from public.geo_address_pending($1)', [limit]));
+  const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  return rows.map((r) => ({ key: String(r.key), street: String(r.street), number: s(r.number), zip: s(r.zip), city: s(r.city), state: s(r.state),
+    refLat: r.ref_lat === null ? null : Number(r.ref_lat), refLng: r.ref_lng === null ? null : Number(r.ref_lng) }));
+}
+export async function geoAddressSave(tx: Tx, a: { key: string; lat: number | null; lng: number | null; precision: 'address' | 'street' | null; error: string | null }): Promise<void> {
+  await guard(tx.query('select public.geo_address_save($1,$2,$3,$4,$5)', [a.key, a.lat, a.lng, a.precision, a.error]));
 }

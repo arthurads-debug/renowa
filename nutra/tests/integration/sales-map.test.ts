@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addAddress, addMember, createCustomer, createOrder, createOrganization, executiveSummary, geoPending, salesMap, saveProduct, transitionOrder,
+  addAddress, addMember, createCustomer, createOrder, createOrganization, executiveSummary, geoAddressPending, geoPending, salesMap, salesMapOrders, saveProduct, transitionOrder,
 } from '@nutra/domain';
 import { businessDate, ROLES } from '@nutra/shared';
-import { geocodePending, type ServiceRun } from '../../apps/web/lib/geo-core';
+import { geocodeAddresses, geocodePending, type ServiceRun } from '../../apps/web/lib/geo-core';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
@@ -26,12 +26,21 @@ function fakeFetch(calls: string[]): typeof fetch {
     // nem o CEP nem a cidade existem
     if (url.endsWith('/api/cep/v2/11111111')) return json(404, {});
     if (url.endsWith('/ws/11111111/json/')) return json(200, { erro: true });
+    // Nominatim (busca estruturada): imóvel em São Paulo, só a rua em Belém, homônimo longe em Santarém, nada no resto
+    if (url.includes('nominatim')) {
+      const q = new URL(url).searchParams;
+      if (q.get('format') !== 'jsonv2' || q.get('countrycodes') !== 'br' || q.get('street') !== '1 Rua Teste') return json(400, []);
+      if (q.get('city') === 'São Paulo' && q.get('state') === 'São Paulo') return json(200, [{ lat: '-23.5501', lon: '-46.6339', class: 'building', type: 'yes', addresstype: 'building' }]);
+      if (q.get('city') === 'Belém') return json(200, [{ lat: '-1.4502', lon: '-48.4801', class: 'highway', type: 'residential', addresstype: 'road' }]);
+      if (q.get('city') === 'Santarém') return json(200, [{ lat: '-23.0', lon: '-45.0', class: 'highway', type: 'residential', addresstype: 'road' }]);
+      return json(200, []);
+    }
     return json(500, {});
   }) as typeof fetch;
 }
 
 d('Mapa de vendas e resumo executivo (Postgres real)', () => {
-  let db: Db; let org: string; let owner: { id: string; email: string }; let seller: { id: string; email: string };
+  let db: Db; let org: string; let owner: { id: string; email: string }; let seller: { id: string; email: string }; let mkt: { id: string; email: string };
   let product: string;
 
   const order = async (zip: string, city: string, state: string, steps: [string, string][]) => {
@@ -45,9 +54,10 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
 
   beforeAll(async () => {
     db = testDb();
-    owner = await createUser(db, 'map-owner'); seller = await createUser(db, 'map-seller');
+    owner = await createUser(db, 'map-owner'); seller = await createUser(db, 'map-seller'); mkt = await createUser(db, 'map-mkt');
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Mapa', slug: uniqueSlug('m') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, org, { email: mkt.email, role: 'marketing' }));
     product = await asUser(db, owner.id, (tx) => saveProduct(tx, org, null, { sku: 'MAP-1', name: 'Produto mapa', priceCents: '100,00', costCents: '10', active: 'on' }));
     await order('01001000', 'São Paulo', 'SP', [['logistics', 'posted'], ['logistics', 'in_transit'], ['logistics', 'delivered']]);
     await order('01001000', 'São Paulo', 'SP', [['logistics', 'posted']]);
@@ -89,9 +99,51 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
     expect(again).not.toContain('01001000');
   });
 
+  it('cada venda vira um ponto; o endereço vai para a rua pelo OpenStreetMap, no máximo 3 por minuto', async () => {
+    const calls: string[] = [];
+    const run: ServiceRun = (fn) => asService(db, fn);
+    // teto global: uma rodada nunca passa de 3 consultas e, logo em seguida, não há mais cota no mesmo minuto
+    const first = await asService(db, (tx) => geoAddressPending(tx, 100));
+    expect(first.length).toBeLessThanOrEqual(3);
+    for (let i = 0; i < 200; i++) {
+      const r = await geocodeAddresses(run, fakeFetch(calls), 0);
+      if (r.located + r.missed === 3) expect(await asService(db, (tx) => geoAddressPending(tx, 100))).toHaveLength(0); // cota do minuto usada
+      // simula o minuto seguinte (outros testes podem ter endereços na fila)
+      await asService(db, (tx) => tx.query("update private.geo_address set looked_up_at = looked_up_at - interval '2 minutes'"));
+      if ((await asService(db, (tx) => geoAddressPending(tx, 100))).length === 0) break;
+    }
+    const nominatim = calls.filter((u) => u.includes('nominatim'));
+    expect(nominatim.length).toBeGreaterThan(0);
+    // o mesmo endereço (dois pedidos em São Paulo) é consultado uma vez só
+    expect(nominatim.filter((u) => new URL(u).searchParams.get('city') === 'São Paulo')).toHaveLength(1);
+
+    const day = businessDate();
+    const sales = await asUser(db, owner.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }));
+    expect(sales).toHaveLength(4); // 5 enviados; "Lugar Nenhum" não tem ponto nem pelo CEP
+    const sp = sales.filter((x) => x.city === 'São Paulo');
+    expect(sp).toHaveLength(2);
+    for (const x of sp) { expect(x.precision).toBe('address'); expect(x.lat).toBeCloseTo(-23.5501, 4); }
+    expect(sp.map((x) => x.cat).sort()).toEqual(['delivered', 'transit']);
+    expect(sales.find((x) => x.city === 'Belém')).toMatchObject({ precision: 'street', cat: 'frustrated' });
+    // homônimo a centenas de km do CEP é descartado: continua no centro da cidade
+    expect(sales.find((x) => x.city === 'Santarém')).toMatchObject({ precision: 'city' });
+    expect(sp[0]!.customer).toBe('Cliente 01001000');
+    expect(sp[0]!.address).toBe('Rua Teste 1, Centro, São Paulo/SP, CEP 01001-000');
+
+    // marketing vê os pontos e valores, mas não o nome nem o endereço do cliente
+    const m = await asUser(db, mkt.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }));
+    expect(m).toHaveLength(4);
+    expect(m.every((x) => x.customer === null && x.address === null)).toBe(true);
+    // e o cache de endereços não guarda texto, só o código e o ponto
+    const cols = await asService(db, (tx) => tx.query("select column_name from information_schema.columns where table_schema = 'private' and table_name = 'geo_address'"));
+    expect(cols.rows.map((r) => r.column_name).sort()).toEqual(['attempts', 'key', 'last_error', 'lat', 'lng', 'looked_up_at', 'precision']);
+  });
+
   it('o mapa exige permissão de relatórios e período válido', async () => {
     const day = businessDate();
     await expect(asUser(db, seller.id, (tx) => salesMap(tx, org, { from: day, to: day }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(asUser(db, seller.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(asUser(db, owner.id, (tx) => geoAddressPending(tx, 3))).rejects.toBeTruthy();
     await expect(asUser(db, owner.id, (tx) => salesMap(tx, org, { from: day, to: '2020-01-01' }))).rejects.toMatchObject({ code: 'invalid' });
   });
 

@@ -1,5 +1,5 @@
 import 'server-only';
-import { geocodePending } from './geo-core';
+import { geocodeAddresses, geocodePending } from './geo-core';
 import { getDb, withService } from '@nutra/database';
 import { integrationFailed, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
@@ -81,7 +81,7 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; geo?: { located: number; failed: number } }> {
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; geo?: { located: number; failed: number }; street?: { located: number; missed: number } }> {
   const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
@@ -97,7 +97,9 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   // mapa de vendas: CEPs dos pedidos enviados viram pontos (serviços públicos, poucos por rodada)
   const geo = await geocodePending(serviceRun).catch((e) => { console.error('[geo]', (e as Error).message); return undefined; });
   const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfig() }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
-  return { published, failed, purchases, funnels, geo };
+  // e o endereço completo vira o ponto na rua (OpenStreetMap: no máximo 3 por minuto, por último para não atrasar nada)
+  const street = await geocodeAddresses(serviceRun).catch((e) => { console.error('[geo-rua]', (e as Error).message); return undefined; });
+  return { published, failed, purchases, funnels, geo, street };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

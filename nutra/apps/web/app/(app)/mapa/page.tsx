@@ -1,4 +1,4 @@
-import { salesMap } from '@nutra/domain';
+import { salesMap, salesMapOrders } from '@nutra/domain';
 import { businessDate } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate } from '@/lib/period';
@@ -20,13 +20,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   let to = ok(sp.ate) ?? today; let from = ok(sp.de) ?? minus(to, 89);
   if (from > to) [from, to] = [to, from];
   if (Date.parse(to) - Date.parse(from) > 400 * 86400000) from = minus(to, 400);
-  const data = await asCurrentUser((tx) => salesMap(tx, ctx.org.organizationId, { from, to }));
+  const org = ctx.org.organizationId;
+  const [data, sales] = await asCurrentUser(async (tx) => [await salesMap(tx, org, { from, to }), await salesMapOrders(tx, org, { from, to })] as const);
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Painel" title="Mapa de vendas"
-        description={`De onde saem os pedidos e onde estão os que não pagam. Pedidos confirmados e enviados de ${brDate(from)} a ${brDate(to)}, pelo CEP de entrega.`} />
+        description={`De onde saem os pedidos e onde estão os que não pagam. Pedidos confirmados e enviados de ${brDate(from)} a ${brDate(to)}, cada ponto é uma venda no endereço de entrega.`} />
       <PeriodForm from={from} to={to} />
-      <SalesMapView data={data} />
+      <SalesMapView data={data} sales={sales} />
     </div>
   );
 }

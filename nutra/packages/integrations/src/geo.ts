@@ -8,7 +8,11 @@
  * - IBGE malhas v3: GET https://servicodados.ibge.gov.br/api/v3/malhas/municipios/{id}/metadados →
  *   [{ id, centroide: { longitude, latitude } }] (números).
  * - IBGE localidades v1: GET https://servicodados.ibge.gov.br/api/v1/localidades/estados/{UF}/municipios → [{ id (número), nome }].
- * O OpenStreetMap (Nominatim) NÃO é usado: a política dele desencoraja consultas periódicas de aplicativos.
+ * - Nominatim (OpenStreetMap), busca estruturada: GET https://nominatim.openstreetmap.org/search?street=<número rua>&city=&state=
+ *   &countrycodes=br&format=jsonv2&limit=1 → [{ lat, lon (texto), class, type, addresstype, importance }].
+ *   Política de uso (operations.osmfoundation.org/policies/nominatim): User-Agent que identifique o aplicativo, resultado
+ *   guardado do nosso lado, uma thread numa máquina só e, para rotina em intervalo regular, no máximo 4 consultas por minuto;
+ *   atribuição "© OpenStreetMap"; trocar de serviço se pedirem (NOMINATIM_URL=off desliga). Usamos no máximo 3 por minuto.
  */
 type Fetch = typeof fetch;
 const UA = { 'User-Agent': 'Nutra/1.0 (mapa de vendas)', Accept: 'application/json' };
@@ -78,4 +82,48 @@ export async function ibgeCitiesOf(uf: string, f: Fetch = fetch): Promise<Map<st
     const id = String(m.id ?? ''); if (/^\d{7}$/.test(id) && typeof m.nome === 'string') out.set(normalizeCity(m.nome), id);
   }
   return out;
+}
+
+const UF_NAME: Record<string, string> = {
+  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo',
+  GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná',
+  PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima',
+  SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins',
+};
+const NOMINATIM_UA = { 'User-Agent': 'RenowaNutra/1.0 (mapa de vendas; https://renowa-theta.vercel.app/nutra)', Accept: 'application/json', 'Accept-Language': 'pt-BR' };
+
+/** Distância aproximada em km (suficiente para descartar resultado em outra cidade). */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180; const dLat = (b.lat - a.lat) * rad; const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+export class GeocoderBusy extends Error {}
+
+/**
+ * Ponto de um endereço na rua. 'address' = o imóvel/número; 'street' = a rua. Resultado só de cidade/bairro é descartado
+ * (o CEP já dá isso). `ref` (ponto do CEP ou da cidade) descarta homônimos em outra cidade (mais de 40 km).
+ * 429/403/503 = serviço pedindo para parar: lança GeocoderBusy e a rotina tenta no próximo minuto.
+ */
+export async function nominatimAddress(
+  a: { street: string; number: string | null; city: string | null; state: string | null; ref?: { lat: number; lng: number } | null },
+  f: Fetch = fetch, base = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.org',
+): Promise<{ lat: number; lng: number; precision: 'address' | 'street' } | null> {
+  if (base === 'off') throw new GeocoderBusy('Nominatim desligado (NOMINATIM_URL=off)');
+  const q = new URLSearchParams({ street: [a.number, a.street].filter(Boolean).join(' '), countrycodes: 'br', format: 'jsonv2', limit: '1' });
+  if (a.city) q.set('city', a.city);
+  const uf = (a.state ?? '').toUpperCase(); if (UF_NAME[uf]) q.set('state', UF_NAME[uf]);
+  const res = await f(`${base.replace(/\/$/, '')}/search?${q}`, { headers: NOMINATIM_UA, signal: AbortSignal.timeout(TIMEOUT) });
+  if (res.status === 429 || res.status === 403 || res.status === 503) throw new GeocoderBusy(`Nominatim respondeu ${res.status}`);
+  if (res.status !== 200) throw new Error(`Nominatim respondeu ${res.status}`);
+  const body = (await res.json().catch(() => null)) as { lat?: unknown; lon?: unknown; class?: unknown; type?: unknown; addresstype?: unknown }[] | null;
+  const r = Array.isArray(body) ? body[0] : undefined; if (!r) return null;
+  const lat = num(r.lat); const lng = num(r.lon);
+  if (lat === null || lng === null || !insideBrazil(lat, lng)) return null;
+  if (a.ref && distanceKm(a.ref, { lat, lng }) > 40) return null;
+  const kind = String(r.addresstype ?? ''); const cls = String(r.class ?? ''); const type = String(r.type ?? '');
+  const precision = ['building', 'house', 'amenity', 'shop', 'office'].includes(kind) || cls === 'building' || type === 'house' ? 'address'
+    : kind === 'road' || cls === 'highway' ? 'street' : null;
+  return precision ? { lat, lng, precision } : null;
 }

@@ -73,6 +73,64 @@ export async function connectWhatsappEmbedded(tx: Tx, org: string, c: EmbeddedCo
   await guard(tx.query('select public.whatsapp_connect_embedded($1,$2,$3,$4,$5,$6,$7)', [org, c.token, c.pin, c.phoneNumberId, c.display.slice(0, 40), c.wabaId, c.businessId]));
 }
 
+// ---------------------------------------------------------------------
+// Vários números por empresa (cloud ou coexistência com o app do celular)
+// ---------------------------------------------------------------------
+export type WhatsappMode = 'cloud' | 'coexistence';
+export interface WhatsappNumber {
+  id: string; phoneNumberId: string; wabaId: string; display: string; mode: WhatsappMode; status: string; lastError: string | null;
+  assigneeUserId: string | null; assigneeName: string | null; onboardedAt: Date; contactsSync: string; historySync: string;
+  historyProgress: number; syncError: string | null; syncDeadline: Date | null;
+}
+
+export async function whatsappNumbers(tx: Tx, org: string): Promise<WhatsappNumber[]> {
+  uuid.parse(org);
+  const { rows } = await tx.query(`
+    select n.*, p.full_name as assignee_name from public.whatsapp_numbers n left join public.profiles p on p.id = n.assignee_user_id
+     where n.organization_id = $1 order by n.created_at, n.id`, [org]);
+  return rows.map((r) => ({
+    id: r.id, phoneNumberId: r.phone_number_id, wabaId: r.waba_id, display: r.display, mode: r.mode, status: r.status, lastError: r.last_error,
+    assigneeUserId: r.assignee_user_id, assigneeName: r.assignee_name ?? null, onboardedAt: r.onboarded_at, contactsSync: r.contacts_sync,
+    historySync: r.history_sync, historyProgress: Number(r.history_progress), syncError: r.sync_error,
+    // a Meta só aceita o pedido de sincronização nas primeiras 24 h depois do cadastro
+    syncDeadline: r.mode === 'coexistence' ? new Date(new Date(r.onboarded_at).getTime() + 24 * 3600_000) : null,
+  }));
+}
+
+export interface NumberConnection extends EmbeddedConnection { mode: WhatsappMode }
+
+/** Liga (ou religa) um número; o token vai para o cofre. Devolve o id do número. */
+export async function connectWhatsappNumber(tx: Tx, org: string, c: NumberConnection): Promise<string> {
+  await requirePermission(tx, org, 'integrations.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.whatsapp_number_connect($1,$2,$3,$4,$5,$6,$7,$8) as id',
+    [org, c.token, c.pin, c.phoneNumberId, c.display.slice(0, 40), c.wabaId, c.businessId, c.mode]));
+  return rows[0]!.id;
+}
+
+export async function setWhatsappNumberAssignee(tx: Tx, org: string, numberId: string, userId: string | null): Promise<void> {
+  uuid.parse(numberId); if (userId) uuid.parse(userId);
+  await requirePermission(tx, org, 'integrations.manage');
+  await guard(tx.query('select public.whatsapp_number_set_assignee($1,$2,$3)', [org, numberId, userId]));
+}
+
+export async function disconnectWhatsappNumber(tx: Tx, org: string, numberId: string): Promise<void> {
+  uuid.parse(numberId);
+  await requirePermission(tx, org, 'integrations.manage');
+  await guard(tx.query('select public.whatsapp_number_disconnect($1,$2)', [org, numberId]));
+}
+
+/** Somente serviço: token de um número (no cofre). */
+export async function whatsappNumberToken(tx: Tx, phoneNumberId: string): Promise<string | null> {
+  const { rows } = await tx.query<{ t: string | null }>('select public.whatsapp_number_token($1) as t', [phoneNumberId]);
+  return rows[0]?.t ?? null;
+}
+
+export type SyncKind = 'contacts' | 'history';
+/** Andamento da sincronização da coexistência (serviço, ou quem administra integrações da empresa do número). */
+export async function markWhatsappSync(tx: Tx, phoneNumberId: string, kind: SyncKind, status: string, progress: number | null, error: string | null): Promise<void> {
+  await tx.query('select public.whatsapp_number_sync($1,$2,$3,$4,$5)', [phoneNumberId, kind, status, progress, error]);
+}
+
 /** Somente serviço: token da empresa (no cofre). */
 export async function whatsappOrgToken(tx: Tx, org: string): Promise<string | null> {
   const { rows } = await tx.query<{ t: string | null }>('select public.whatsapp_org_token($1) as t', [org]);

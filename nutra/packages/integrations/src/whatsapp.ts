@@ -292,3 +292,89 @@ export async function waRegister(cfg: WaConfig, phoneId: string, pin: string, f?
   const r = await waFetch(cfg, `${phoneId}/register`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', pin }) }, f);
   if (r.success !== true) throw new WaApiError('O WhatsApp não confirmou o registro do número.', 200, 0, JSON.stringify(r).slice(0, 300));
 }
+
+// =====================================================================
+// Coexistência (app WhatsApp Business no celular + Cloud API) — documentação oficial lida em 2026-12-08
+// (embedded-signup/onboarding-business-app-users, ver INTEGRATIONS.md)
+// - Cadastro: FB.login extras {setup:{}, featureType:'whatsapp_business_app_onboarding', sessionInfoVersion:'3'};
+//   evento FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING com waba_id/phone_number_id. NÃO chamar /register.
+// - Em até 24 h: POST /{phone-number-id}/smb_app_data {messaging_product:'whatsapp', sync_type:'smb_app_state_sync'|'history'}
+//   (cada um só uma vez). Histórico de até 180 dias, sem grupos.
+// - Webhook history: value.history[] {metadata{phase,chunk_order,progress}, threads[]{id, context{wa_id}, messages[]}} ou
+//   errors[] com code 2593109 (a pessoa não quis compartilhar o histórico).
+// - Webhook smb_message_echoes: value.message_echoes[] {from, to, id, timestamp, type, ...} (enviadas pelo app do celular).
+// - Webhook smb_app_state_sync: value.state_sync[] {type:'contact', contact{full_name, first_name, phone_number}, action add|remove}.
+// =====================================================================
+export type SmbSyncType = 'smb_app_state_sync' | 'history';
+
+export async function waSmbAppData(cfg: WaConfig, phoneId: string, syncType: SmbSyncType, f?: typeof fetch): Promise<void> {
+  const r = await waFetch(cfg, `${phoneId}/smb_app_data`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: syncType }) }, f);
+  if (r.success === false) throw new WaApiError('O WhatsApp não aceitou o pedido de sincronização.', 200, 0, JSON.stringify(r).slice(0, 300));
+}
+
+export interface WaEcho { phoneNumberId: string; waId: string; externalId: string; kind: string; body: string | null; at: Date | null }
+export interface WaHistoryMessage { phoneNumberId: string; waId: string; name: string | null; externalId: string; direction: 'in' | 'out'; kind: string; body: string | null; at: Date; status: string | null }
+export interface WaHistoryProgress { phoneNumberId: string; phase: number | null; progress: number | null; declined: boolean; error: string | null }
+export interface WaContactSync { phoneNumberId: string; waId: string; name: string | null; remove: boolean }
+export interface WaCoexistence { echoes: WaEcho[]; history: WaHistoryMessage[]; progress: WaHistoryProgress[]; contacts: WaContactSync[] }
+
+const phoneOf = (v: unknown): string | null => { const d = (str(v) ?? '').replace(/\D/g, ''); return /^[0-9]{8,20}$/.test(d) ? d : null; };
+const tsOf = (v: unknown): Date | null => { const n = Number(typeof v === 'number' ? v : str(v)); return Number.isFinite(n) && n > 0 ? new Date(n * 1000) : null; };
+
+export function parseCoexistence(payload: unknown): WaCoexistence {
+  const out: WaCoexistence = { echoes: [], history: [], progress: [], contacts: [] };
+  const p = obj(payload);
+  if (p.object !== 'whatsapp_business_account') return out;
+  for (const entry of arr(p.entry)) {
+    for (const change of arr(obj(entry).changes)) {
+      const ch = obj(change); const v = obj(ch.value);
+      const md = obj(v.metadata);
+      const phoneNumberId = str(md.phone_number_id);
+      if (!phoneNumberId) continue;
+      const own = phoneOf(md.display_phone_number);
+      if (ch.field === 'smb_message_echoes') {
+        for (const m of arr(v.message_echoes)) {
+          const mo = obj(m); const to = phoneOf(mo.to); const id = str(mo.id); const type = str(mo.type) ?? 'other';
+          if (!to || !id) continue;
+          out.echoes.push({ phoneNumberId, waId: to, externalId: id, kind: type, body: bodyOf(mo, type)?.slice(0, 4096) ?? null, at: tsOf(mo.timestamp) });
+        }
+      } else if (ch.field === 'history') {
+        for (const h of arr(v.history)) {
+          const ho = obj(h);
+          const err = obj(arr(ho.errors)[0]);
+          if (Object.keys(err).length) {
+            const code = Number(err.code ?? 0);
+            out.progress.push({ phoneNumberId, phase: null, progress: null, declined: code === 2593109,
+              error: `code ${code}: ${String(err.title ?? err.message ?? '').slice(0, 300)}` });
+            continue;
+          }
+          const meta = obj(ho.metadata);
+          const phase = Number(meta.phase); const progress = Number(meta.progress);
+          out.progress.push({ phoneNumberId, phase: Number.isFinite(phase) ? phase : null, progress: Number.isFinite(progress) ? progress : null, declined: false, error: null });
+          for (const t of arr(ho.threads)) {
+            const to = obj(t);
+            const waId = phoneOf(obj(to.context).wa_id) ?? phoneOf(to.id);
+            if (!waId) continue;   // grupos e contatos sem telefone não entram
+            for (const m of arr(to.messages)) {
+              const mo = obj(m); const id = str(mo.id); const type = str(mo.type) ?? 'other'; const at = tsOf(mo.timestamp);
+              if (!id || !at) continue;
+              const from = phoneOf(mo.from);
+              const direction: 'in' | 'out' = from === waId ? 'in' : from && own && from === own ? 'out' : from ? 'out' : 'in';
+              out.history.push({ phoneNumberId, waId, name: null, externalId: id, direction, kind: type, body: bodyOf(mo, type)?.slice(0, 4096) ?? null, at,
+                status: str(obj(mo.history_context).status) });
+            }
+          }
+        }
+      } else if (ch.field === 'smb_app_state_sync') {
+        for (const s of arr(v.state_sync)) {
+          const so = obj(s);
+          if (so.type !== 'contact') continue;
+          const c = obj(so.contact); const waId = phoneOf(c.phone_number);
+          if (!waId) continue;
+          out.contacts.push({ phoneNumberId, waId, name: (str(c.full_name) ?? str(c.first_name))?.slice(0, 160) ?? null, remove: so.action === 'remove' });
+        }
+      }
+    }
+  }
+  return out;
+}

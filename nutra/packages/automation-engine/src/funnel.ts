@@ -16,7 +16,7 @@ import { UNIT_SECONDS, type FunnelNode } from '@nutra/validation';
 type QuestionNode = Extract<FunnelNode, { type: 'question' }>;
 export type ServiceRunner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 export interface FunnelDeps {
-  run: ServiceRunner; whatsapp: whatsapp.WaConfig | null | ((org: string) => Promise<whatsapp.WaConfig | null>); fetch?: typeof fetch;
+  run: ServiceRunner; whatsapp: whatsapp.WaConfig | null | ((org: string, phoneNumberId?: string | null) => Promise<whatsapp.WaConfig | null>); fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>; now?: () => number; budgetMs?: number;
 }
 export interface FunnelRunResult { runs: number; sent: number; failed: number }
@@ -66,7 +66,7 @@ async function runOne(deps: FunnelDeps, r: ClaimedRun, started: number, counters
   const log = (n: string, kind: string, st: 'done' | 'skipped' | 'failed', detail: string | null) => deps.run((tx) => funnelStepLog(tx, r.runId, n, kind, st, detail));
   const save = (s: FunnelRunStatus, detail: string | null, wakeAt: Date | null = null) =>
     deps.run((tx) => funnelRunUpdate(tx, r.runId, { node, status: s, wakeAt, attempts, clearReply, detail }));
-  const cfg = typeof deps.whatsapp === 'function' ? await deps.whatsapp(r.org).catch(() => null) : deps.whatsapp;
+  const cfg = typeof deps.whatsapp === 'function' ? await deps.whatsapp(r.org, r.phoneNumberId).catch(() => null) : deps.whatsapp;
 
   const windowOpen = () => !!r.lastInboundAt && r.lastInboundAt.getTime() > now() - 24 * 3600 * 1000;
   const typing = async (seconds: number) => {

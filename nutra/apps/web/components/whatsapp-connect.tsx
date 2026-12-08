@@ -36,11 +36,15 @@ function loadSdk(appId: string): Promise<FbSdk> {
   });
 }
 
-interface Ids { wabaId: string; phoneNumberId: string; businessId: string | null }
+interface Ids { wabaId: string; phoneNumberId: string | null; businessId: string | null }
 
-export function WhatsappConnect({ appId, configId, action, label = 'Conectar WhatsApp' }: {
-  appId: string; configId: string; label?: string;
-  action: (input: { code: string; wabaId: string; phoneNumberId: string; businessId: string | null }) => Promise<Result>;
+/**
+ * coexistence: número que continua no app WhatsApp Business do celular (featureType whatsapp_business_app_onboarding;
+ * evento FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING). O número não é registrado de novo e o histórico é importado.
+ */
+export function WhatsappConnect({ appId, configId, action, label = 'Conectar WhatsApp', coexistence = false }: {
+  appId: string; configId: string; label?: string; coexistence?: boolean;
+  action: (input: { code: string; wabaId: string; phoneNumberId: string | null; businessId: string | null }) => Promise<Result>;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -70,14 +74,15 @@ export function WhatsappConnect({ appId, configId, action, label = 'Conectar Wha
       try { data = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
       if (!data || data.type !== 'WA_EMBEDDED_SIGNUP') return;
       const d = data.data ?? {};
-      if (data.event === 'FINISH') {
+      if (data.event === 'FINISH' || data.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
         const phone = typeof d.phone_number_id === 'string' ? d.phone_number_id : null;
         const waba = typeof d.waba_id === 'string' ? d.waba_id : null;
-        if (!phone || !waba) { setMsg({ ok: false, message: 'A Meta não informou o número. Conecte de novo e conclua o cadastro do número.' }); return; }
+        // coexistência: sem o id do número, o servidor acha o único número da conta
+        if (!waba || (!phone && !coexistence)) { setMsg({ ok: false, message: 'A Meta não informou o número. Conecte de novo e conclua o cadastro do número.' }); return; }
         ids.current = { phoneNumberId: phone, wabaId: waba, businessId: typeof d.business_id === 'string' ? d.business_id : null };
         finish();
       } else if (data.event === 'CANCEL') {
-        setMsg({ ok: false, message: 'Cadastro interrompido antes do fim. Clique em "Conectar WhatsApp" para continuar de onde parou.' });
+        setMsg({ ok: false, message: `Cadastro interrompido antes do fim. Clique em "${label}" para continuar de onde parou.` });
       } else if (data.event === 'ERROR') {
         const m = typeof d.error_message === 'string' ? d.error_message : 'erro na janela da Meta';
         setMsg({ ok: false, message: `A Meta informou: ${m}` });
@@ -85,7 +90,7 @@ export function WhatsappConnect({ appId, configId, action, label = 'Conectar Wha
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [coexistence, label]);
 
   const open = async () => {
     setMsg(null); code.current = null; ids.current = null; sent.current = false;
@@ -98,7 +103,7 @@ export function WhatsappConnect({ appId, configId, action, label = 'Conectar Wha
         if (!c) { if (!ids.current) setMsg((m) => m ?? { ok: false, message: 'A janela da Meta foi fechada sem concluir a conexão.' }); return; }
         code.current = c;
         finish();
-      }, { config_id: configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } });
+      }, { config_id: configId, response_type: 'code', override_default_response_type: true, extras: coexistence ? { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' } : { setup: {} } });
     } catch {
       setOpening(false);
       setMsg({ ok: false, message: 'Não foi possível abrir a janela da Meta. Desative bloqueadores de anúncio/rastreio para este site e tente de novo.' });

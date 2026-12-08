@@ -193,17 +193,42 @@ export async function setConversationAgent(tx: Tx, org: string, raw: unknown): P
 export interface InboundMessage { waId: string; name: string | null; externalId: string; kind: string; body: string | null; at: Date | null }
 export interface StatusUpdate { externalId: string; status: string; error: string | null }
 
-/** Organização dona do número (phone_number_id gravado na conexão da integração). */
+/** Organização dona do número (tabela de números; reserva: conexão antiga da integração). */
 export async function orgForPhoneNumber(tx: Tx, phoneNumberId: string): Promise<string | null> {
+  const n = await tx.query<{ id: string }>('select organization_id as id from public.whatsapp_numbers where phone_number_id = $1', [phoneNumberId]);
+  if (n.rows.length === 1) return n.rows[0]!.id;
   const { rows } = await tx.query<{ id: string }>(
     `select organization_id as id from public.integration_connections where provider = 'whatsapp_cloud' and config->>'phone_number_id' = $1`, [phoneNumberId]);
   return rows.length === 1 ? rows[0]!.id : null;
 }
 
-export async function ingestInbound(tx: Tx, org: string, m: InboundMessage): Promise<number | null> {
-  const { rows } = await tx.query<{ id: string | null }>('select public.conversation_ingest($1,$2,$3,$4,$5,$6,$7) as id',
-    [org, m.waId, m.name, m.externalId, m.kind, m.body, m.at]);
-  return rows[0]?.id === null || rows[0]?.id === undefined ? null : Number(rows[0].id);
+const idOrNull = (rows: { id: string | null }[]) => (rows[0]?.id === null || rows[0]?.id === undefined ? null : Number(rows[0].id));
+
+export async function ingestInbound(tx: Tx, org: string, m: InboundMessage, phoneNumberId: string | null = null): Promise<number | null> {
+  const { rows } = await tx.query<{ id: string | null }>('select public.conversation_ingest($1,$2,$3,$4,$5,$6,$7,$8) as id',
+    [org, m.waId, m.name, m.externalId, m.kind, m.body, m.at, phoneNumberId]);
+  return idOrNull(rows);
+}
+
+/** Coexistência: mensagem enviada pelo app WhatsApp Business do celular. */
+export interface EchoMessage { waId: string; externalId: string; kind: string; body: string | null; at: Date | null }
+export async function ingestEcho(tx: Tx, org: string, phoneNumberId: string, m: EchoMessage): Promise<number | null> {
+  const { rows } = await tx.query<{ id: string | null }>('select public.conversation_ingest_echo($1,$2,$3,$4,$5,$6,$7) as id',
+    [org, phoneNumberId, m.waId, m.externalId, m.kind, m.body, m.at]);
+  return idOrNull(rows);
+}
+
+/** Coexistência: mensagem antiga do histórico do celular (sem automação nem atribuição). */
+export interface HistoryMessage { waId: string; name: string | null; externalId: string; direction: 'in' | 'out'; kind: string; body: string | null; at: Date; status: string | null }
+export async function ingestHistory(tx: Tx, org: string, phoneNumberId: string, m: HistoryMessage): Promise<number | null> {
+  const { rows } = await tx.query<{ id: string | null }>('select public.conversation_ingest_history($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id',
+    [org, phoneNumberId, m.waId, m.name, m.externalId, m.direction, m.kind, m.body, m.at, m.status]);
+  return idOrNull(rows);
+}
+
+/** Coexistência: contato salvo (ou removido) no app do celular. */
+export async function syncContact(tx: Tx, org: string, c: { waId: string; name: string | null; remove: boolean }): Promise<void> {
+  await tx.query('select public.whatsapp_contact_sync($1,$2,$3,$4)', [org, c.waId, c.name, c.remove]);
 }
 
 export async function ingestStatus(tx: Tx, org: string, s: StatusUpdate): Promise<void> {

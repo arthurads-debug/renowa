@@ -13,11 +13,12 @@ import type { InlineConsumer } from '@nutra/events/outbox';
 import { whatsapp } from '@nutra/integrations';
 import { formatBRL } from '@nutra/shared';
 
-/** Configuração do WhatsApp: fixa (testes) ou buscada por organização (token de cada empresa, no cofre). */
-export type WaSource = whatsapp.WaConfig | null | ((org: string) => Promise<whatsapp.WaConfig | null>);
-export const waFor = async (src: WaSource, org: string) => (typeof src === 'function' ? src(org).catch(() => null) : src);
+/** Configuração do WhatsApp: fixa (testes) ou buscada por organização/número (token de cada número ou empresa, no cofre). */
+export type WaSource = whatsapp.WaConfig | null | ((org: string, phoneNumberId?: string | null) => Promise<whatsapp.WaConfig | null>);
+export const waFor = async (src: WaSource, org: string, phoneNumberId?: string | null) =>
+  (typeof src === 'function' ? src(org, phoneNumberId).catch(() => null) : src);
 export interface EngineDeps { whatsapp: WaSource }
-interface OrgDeps { whatsapp: whatsapp.WaConfig | null }
+interface OrgDeps { whatsapp: whatsapp.WaConfig | null; forPhone: (phoneNumberId: string) => Promise<whatsapp.WaConfig | null> }
 
 /** Evento → gatilho da automação. */
 export function triggerOf(e: DomainEvent): { trigger: AutomationTrigger; status: string | null; orderId: string | null; conversationId: string | null } | null {
@@ -105,10 +106,11 @@ async function runOne(tx: Tx, deps: OrgDeps, e: DomainEvent, a: Automation, t: N
   let ticket;
   try { ticket = await sendBegin(tx, org, { conversationId: convId, body }, useTemplate ? 'template' : 'text'); }
   catch (err) { if (err instanceof DomainError) { await log('skipped', err.message, a.name, convId); return; } throw err; }
+  const cfg = (await deps.forPhone(ticket.phoneNumberId)) ?? deps.whatsapp;   // token do número da conversa
   try {
     const wamid = useTemplate
-      ? await whatsapp.waSendTemplate(deps.whatsapp, ticket.phoneNumberId, ticket.waId, a.templateName!, a.templateLang ?? 'pt_BR', params)
-      : await whatsapp.waSendText(deps.whatsapp, ticket.phoneNumberId, ticket.waId, text);
+      ? await whatsapp.waSendTemplate(cfg, ticket.phoneNumberId, ticket.waId, a.templateName!, a.templateLang ?? 'pt_BR', params)
+      : await whatsapp.waSendText(cfg, ticket.phoneNumberId, ticket.waId, text);
     await sendFinish(tx, org, ticket.messageId, wamid, null);
     await log('done', null, a.name, convId);
   } catch (err) {
@@ -133,9 +135,9 @@ async function toSeller(deps: OrgDeps, a: Automation, ctx: AutomationCtx | null,
   try {
     if (a.templateName) {
       const params = a.templateParams.map((k) => templateParam(vars[k] ?? ''));
-      await whatsapp.waSendTemplate(deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, a.templateName, a.templateLang ?? 'pt_BR', params);
+      await whatsapp.waSendTemplate((await deps.forPhone(ctx.phone_number_id)) ?? deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, a.templateName, a.templateLang ?? 'pt_BR', params);
     } else {
-      await whatsapp.waSendText(deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, text);
+      await whatsapp.waSendText((await deps.forPhone(ctx.phone_number_id)) ?? deps.whatsapp, ctx.phone_number_id, ctx.seller_whatsapp, text);
     }
     await log('done', null, `${a.name} → ${who}`);
   } catch (err) {
@@ -157,7 +159,8 @@ export function automationConsumer(deps: EngineDeps): InlineConsumer {
       if (!t) return;
       const list = await automationTargets(tx, e.organizationId, t.trigger, t.status, e.occurredAt);
       if (!list.length) return;
-      const orgDeps: OrgDeps = { whatsapp: await waFor(deps.whatsapp, e.organizationId!) };
+      const org = e.organizationId;
+      const orgDeps: OrgDeps = { whatsapp: await waFor(deps.whatsapp, org), forPhone: (pid) => waFor(deps.whatsapp, org, pid) };
       for (const a of list) await runOne(tx, orgDeps, e, a, t);
     },
   };

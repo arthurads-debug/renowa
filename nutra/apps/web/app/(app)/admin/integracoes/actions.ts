@@ -1,7 +1,7 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, connectWhatsappEmbedded, disconnectWhatsapp, linkAfterpayPerson, savePlatformWhatsappConfig, whatsappConnection } from '@nutra/domain';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
@@ -56,7 +56,7 @@ export async function connectWhatsappEmbeddedAction(raw: unknown): Promise<Actio
   let registered = true;
   try { await whatsapp.waRegister(cfg, phoneNumberId, pin); }
   catch (e) { registered = false; console.error('[whatsapp register]', waDetail(e)); }
-  const saved = await act((tx) => connectWhatsappEmbedded(tx, org, { token: cfg.token, pin: registered ? pin : null, phoneNumberId, display, wabaId, businessId: businessId ?? null }),
+  const saved = await act((tx) => connectWhatsappNumber(tx, org, { token: cfg.token, pin: registered ? pin : null, phoneNumberId, display, wabaId, businessId: businessId ?? null, mode: 'cloud' }),
     'WhatsApp conectado: as mensagens novas chegam em Atendimentos.', PATHS);
   if (saved?.ok && !registered) return { ok: false, message: 'Conta ligada, mas o WhatsApp ainda não confirmou o registro do número. Clique em "Registrar número" em alguns minutos.' };
   return saved;
@@ -107,10 +107,90 @@ export async function connectWhatsappTokenAction(_: ActionState, f: FormData): P
   let registered = true;
   try { await whatsapp.waRegister(cfg, n.id, pin); }
   catch (e) { registered = false; console.error('[whatsapp register]', waDetail(e)); }
-  const saved = await act((tx) => connectWhatsappEmbedded(tx, org, { token, pin: registered ? pin : null, phoneNumberId: n.id, display: n.display, wabaId: n.wabaId, businessId: null }),
+  const saved = await act((tx) => connectWhatsappNumber(tx, org, { token, pin: registered ? pin : null, phoneNumberId: n.id, display: n.display, wabaId: n.wabaId, businessId: null, mode: 'cloud' }),
     `WhatsApp conectado (${n.display}): as mensagens novas chegam em Atendimentos.`, PATHS);
   if (saved?.ok && !registered) return { ok: false, message: `Número ${n.display} ligado, mas o WhatsApp ainda não confirmou o registro. Clique em "Registrar número" em alguns minutos.` };
   return saved;
+}
+
+// ---------------------------------------------------------------------
+// Coexistência: o número continua no app WhatsApp Business do celular e também entra no Nutra
+// ---------------------------------------------------------------------
+const coexInput = z.object({ code: embeddedInput.shape.code, wabaId: digits, phoneNumberId: digits.nullish(), businessId: digits.nullish() });
+
+/** Pede à Meta os contatos e o histórico do celular (cada um só uma vez, em até 24 h do cadastro). */
+async function requestSync(cfg: whatsapp.WaConfig, phoneNumberId: string, kinds: ('contacts' | 'history')[]): Promise<string[]> {
+  const failed: string[] = [];
+  for (const kind of kinds) {
+    let status = 'requested'; let error: string | null = null;
+    try { await whatsapp.waSmbAppData(cfg, phoneNumberId, kind === 'contacts' ? 'smb_app_state_sync' : 'history'); }
+    catch (e) { status = 'failed'; error = waDetail(e).slice(0, 1000); failed.push(kind === 'contacts' ? 'contatos' : 'histórico'); console.error('[whatsapp smb_app_data]', kind, error); }
+    await asCurrentUser((tx) => markWhatsappSync(tx, phoneNumberId, kind, status, null, error));
+  }
+  return failed;
+}
+
+/**
+ * Fim do cadastro de coexistência (featureType whatsapp_business_app_onboarding): troca o código pelo token, confere o
+ * número, liga os webhooks da conta, NÃO registra o número (ele segue no app do celular), guarda o token no cofre e
+ * pede logo em seguida a sincronização dos contatos e do histórico (180 dias). O progresso chega pelo webhook.
+ */
+export async function connectWhatsappCoexistenceAction(raw: unknown): Promise<ActionState> {
+  const ctx = await requirePermission('integrations.manage');
+  if (ctx.org.isDemo) return { ok: false, message: 'A organização de demonstração não se conecta a números reais.' };
+  const parsed = coexInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: 'A Meta devolveu dados incompletos. Clique em "Conectar WhatsApp Business" de novo.' };
+  const { code, wabaId, phoneNumberId, businessId } = parsed.data;
+  const org = ctx.org.organizationId;
+  const app = await asCurrentUser((tx) => adAppCredentials(tx, org, 'meta')).catch(() => null);
+  if (!app) return { ok: false, message: 'O app da Meta da plataforma ainda não está ativo. Fale com a Renowa.' };
+  const cfg: whatsapp.WaConfig = { token: '', version: waVersion() };
+  let n: whatsapp.WaNumber | undefined;
+  try {
+    cfg.token = await whatsapp.waExchangeCode(app.appId, app.secret, code, cfg.version);
+    const list = await whatsapp.waListNumbers(cfg, wabaId);
+    n = phoneNumberId ? list.find((x) => x.id === phoneNumberId) : list.length === 1 ? list[0] : undefined;
+    if (!n) return { ok: false, message: 'O número do app WhatsApp Business não apareceu na conta. Tente conectar de novo.' };
+    await whatsapp.waSubscribeApp(cfg, wabaId);
+  } catch (e) {
+    console.error('[whatsapp coexistence]', waDetail(e));
+    return { ok: false, message: e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com a Meta agora. Tente de novo.' };
+  }
+  const num = n;
+  const saved = await act((tx) => connectWhatsappNumber(tx, org, { token: cfg.token, pin: null, phoneNumberId: num.id, display: num.display, wabaId, businessId: businessId ?? null, mode: 'coexistence' }),
+    `WhatsApp Business conectado (${num.display}): continua no celular e as conversas novas já chegam em Atendimentos.`, PATHS);
+  if (!saved?.ok) return saved;
+  const failed = await requestSync(cfg, num.id, ['contacts', 'history']);
+  if (failed.length) return { ok: false, message: `Número ligado, mas a Meta não aceitou o pedido de ${failed.join(' e ')}. Use "Sincronizar de novo" em até 24 h.` };
+  return { ok: true, message: `${saved.message} Contatos e histórico de até 180 dias estão sendo importados (aceite o compartilhamento no celular, se o app pedir).` };
+}
+
+/** Repete o pedido de sincronização que falhou (só dentro das 24 h após o cadastro). */
+export async function resyncWhatsappNumberAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const numberId = String(f.get('numberId') ?? '');
+  const ctx = await requirePermission('integrations.manage');
+  const org = ctx.org.organizationId;
+  const n = (await asCurrentUser((tx) => whatsappNumbers(tx, org))).find((x) => x.id === numberId);
+  if (!n || n.mode !== 'coexistence') return { ok: false, message: 'Número não encontrado.' };
+  if (!n.syncDeadline || n.syncDeadline.getTime() < Date.now()) return { ok: false, message: 'Passaram as 24 h depois do cadastro: a Meta não aceita mais o pedido de histórico.' };
+  const kinds = [...(['pending', 'failed'].includes(n.contactsSync) ? ['contacts' as const] : []), ...(['pending', 'failed'].includes(n.historySync) ? ['history' as const] : [])];
+  if (!kinds.length) return { ok: true, message: 'A sincronização já foi pedida.' };
+  const cfg = await waConfigFor(org, n.phoneNumberId);
+  if (!cfg) return { ok: false, message: 'Conecte o número de novo.' };
+  const failed = await requestSync(cfg, n.phoneNumberId, kinds);
+  return failed.length ? { ok: false, message: `A Meta não aceitou o pedido de ${failed.join(' e ')}. Tente de novo em alguns minutos.` }
+    : { ok: true, message: 'Sincronização pedida: o histórico chega aos poucos.' };
+}
+
+export async function setWhatsappNumberAssigneeAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const numberId = String(f.get('numberId') ?? ''); const user = String(f.get('userId') ?? '');
+  return act((tx, ctx) => setWhatsappNumberAssignee(tx, ctx.org.organizationId, numberId, user || null),
+    user ? 'Atendente responsável salva: as conversas novas desse número vão para ela.' : 'Número sem atendente fixa: as conversas seguem a distribuição normal.', PATHS);
+}
+
+export async function disconnectWhatsappNumberAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const numberId = String(f.get('numberId') ?? '');
+  return act((tx, ctx) => disconnectWhatsappNumber(tx, ctx.org.organizationId, numberId), 'Número desconectado do Nutra. As conversas já recebidas continuam aqui.', PATHS);
 }
 
 /** Repete o registro do número na Cloud API (quando falhou no fim do cadastro). Novo PIN, guardado no cofre. */
@@ -121,13 +201,15 @@ export async function registerWhatsappAction(): Promise<ActionState> {
   const r = await asCurrentUser((tx) => whatsappConnection(tx, org));
   if (!cfg || !r.phoneNumberId || !r.wabaId) return { ok: false, message: 'Conecte o WhatsApp primeiro.' };
   const phone = r.phoneNumberId; const waba = r.wabaId;
+  const own = (await asCurrentUser((tx) => whatsappNumbers(tx, org))).find((x) => x.phoneNumberId === phone);
+  if (own?.mode === 'coexistence') return { ok: false, message: 'Esse número fica no app WhatsApp Business do celular (coexistência) e não precisa de registro.' };
   const pin = newPin();
   try { await whatsapp.waRegister(cfg, phone, pin); }
   catch (e) {
     console.error('[whatsapp register]', waDetail(e));
     return { ok: false, message: e instanceof whatsapp.WaApiError && e.code === 133016 ? 'Limite de tentativas de registro atingido (10 em 72 h). Tente de novo mais tarde.' : e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com a Meta agora.' };
   }
-  return act((tx) => connectWhatsappEmbedded(tx, org, { token: cfg.token, pin, phoneNumberId: phone, display: r.display ?? phone, wabaId: waba, businessId: null }),
+  return act((tx) => connectWhatsappNumber(tx, org, { token: cfg.token, pin, phoneNumberId: phone, display: r.display ?? phone, wabaId: waba, businessId: null, mode: 'cloud' }),
     'Número registrado: o WhatsApp já pode enviar e receber.', PATHS);
 }
 

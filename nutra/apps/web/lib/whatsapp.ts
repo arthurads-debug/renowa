@@ -26,7 +26,8 @@ export async function sendReply(run: Runner, org: string, conversationId: string
     return { ok: false, message: 'O cliente não escreve há mais de 24 h. O WhatsApp só aceita modelos aprovados nesse caso (use uma automação com modelo ou o aplicativo).' };
   }
   try {
-    const id = await whatsapp.waSendText(cfg, ticket.phoneNumberId, ticket.waId, body.trim());
+    const numCfg = (await waConfigFor(org, ticket.phoneNumberId)) ?? cfg;   // token do número por onde a conversa sai
+    const id = await whatsapp.waSendText(numCfg, ticket.phoneNumberId, ticket.waId, body.trim());
     await run((tx) => sendFinish(tx, org, ticket.messageId, id, null));
     // a atendente assumiu a conversa: o robô para de mandar mensagens
     await run((tx) => stopConversationFunnel(tx, org, conversationId, 'A atendente respondeu e assumiu a conversa')).catch(() => undefined);

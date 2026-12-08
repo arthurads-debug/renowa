@@ -1,6 +1,6 @@
 import 'server-only';
 import { getDb, withService } from '@nutra/database';
-import { platformMetaSecret, whatsappOrgToken } from '@nutra/domain';
+import { platformMetaSecret, whatsappNumberToken, whatsappOrgToken } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { webhookVerifyToken, whatsappEnv, whatsappWebhookEnv } from './env';
 
@@ -11,11 +11,12 @@ export function waConfig(): whatsapp.WaConfig | null {
 }
 
 /**
- * Configuração da empresa: o token do cadastro incorporado (Supabase Vault) e, sem ele, o token antigo do servidor.
- * Lido pelo serviço (o banco recusa outros papéis); o token nunca vai para a tela.
+ * Configuração da empresa: o token do número (quando informado), senão o da empresa (Supabase Vault) e, sem eles,
+ * o token antigo do servidor. Lido pelo serviço (o banco recusa outros papéis); o token nunca vai para a tela.
  */
-export async function waConfigFor(org: string): Promise<whatsapp.WaConfig | null> {
-  const token = await withService(getDb(), (tx) => whatsappOrgToken(tx, org)).catch(() => null);
+export async function waConfigFor(org: string, phoneNumberId?: string | null): Promise<whatsapp.WaConfig | null> {
+  const token = await withService(getDb(), async (tx) =>
+    (phoneNumberId ? await whatsappNumberToken(tx, phoneNumberId) : null) ?? whatsappOrgToken(tx, org)).catch(() => null);
   if (token) return { token, version: whatsapp.WA_VERSION(process.env.WHATSAPP_API_VERSION || null) };
   return waConfig();
 }

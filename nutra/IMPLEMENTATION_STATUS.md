@@ -295,3 +295,18 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Webhook do app na Meta (URL `/nutra/api/webhooks/whatsapp`, campos `messages` e `account_update`) | ✅ salvo no Painel de Apps e conferido após recarregar (08/12/2026) · 🟡 só webhooks de teste até o app ser publicado | INTEGRATIONS.md |
 | Token da empresa com validade de 60 dias (modelo da Meta escolhido) | 🟡 sem renovação automática: a empresa reconecta pelo botão | INTEGRATIONS.md |
 | Clientes externos (fora do app) | ⏳ exige app em modo ativo com acesso avançado e portfólio verificado | INTEGRATIONS.md |
+
+## WhatsApp: vários números e coexistência com o app WhatsApp Business do celular (08/12/2026) — ✅ código e testes · ⏳ migration `20261218000100_whatsapp_numbers_coexistence` ainda não aplicada em produção · 🟡 nunca executado contra a Meta real
+
+| Item | Situação | Evidência |
+|---|---|---|
+| Vários números por empresa (`whatsapp_numbers`: modo cloud/coexistência, token e PIN de cada número no Vault, atendente responsável, andamento da sincronização); conexões antigas viram o primeiro número na migration; a conexão antiga continua como reserva | ✅ | `whatsapp-coexistence.test.ts` |
+| Botão "Conectar WhatsApp Business (manter no celular)" (featureType `whatsapp_business_app_onboarding`): troca o código, confere o número, liga os webhooks, **não registra** o número e pede contatos e histórico (`smb_app_data`) logo em seguida; "Sincronizar de novo" dentro das 24 h se o pedido falhar | ✅ código · chamadas testadas com Meta falsa · 🟡 depende da Meta liberar o cadastro incorporado do portfólio (verificação da empresa, acesso avançado, app publicado) e do número estar num portfólio diferente do dono do app (3441128) | `admin/integracoes/actions.ts` (`connectWhatsappCoexistenceAction`) |
+| Mensagens enviadas pelo celular (`smb_message_echoes`) entram na conversa como enviadas, zeram as não lidas, idempotentes | ✅ | idem |
+| Histórico de até 180 dias (`history`): conversas antigas entram fechadas, sem automação, sem notificação e sem atribuição de campanha; chunks fora de ordem não trocam a prévia; barra de progresso; recusa no celular (2593109) aparece na tela | ✅ | idem |
+| Contatos do celular (`smb_app_state_sync`) dão nome às conversas; não criam clientes | ✅ | idem |
+| Conversa guarda o número por onde chegou; resposta, funis, automações e aviso à atendente saem por esse número com o token dele | ✅ código · testes existentes verdes | `whatsapp-coexistence.test.ts`, `funnels.test.ts`, `whatsapp-automations.test.ts` |
+| Conversa nova de um número vai para a atendente responsável dele (só quem pode responder atendimentos) | ✅ | `whatsapp-coexistence.test.ts` |
+| Limite: uma conversa por cliente na empresa (se o mesmo cliente falar com dois números, a conversa segue pelo último número usado) | 🟡 conhecido | — |
+| Assinar no app RENOWA IMOB os campos `history`, `smb_message_echoes`, `smb_app_state_sync` | ⏳ pede autorização do usuário (painel da Meta) | INTEGRATIONS.md |
+| Mídia (fotos/áudios) do histórico e dos echoes: registradas pelo tipo e legenda, sem baixar o arquivo | 🟡 | — |

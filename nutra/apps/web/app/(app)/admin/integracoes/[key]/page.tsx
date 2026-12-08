@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { afterpayStatus, focusStatus, listAfterpayPeople, listMembers, platformWhatsappStatus, whatsappConnection } from '@nutra/domain';
+import { afterpayStatus, conversationSettings, focusStatus, listAfterpayPeople, listMembers, platformWhatsappStatus, whatsappConnection, whatsappNumbers, type WhatsappNumber } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
@@ -13,7 +13,7 @@ import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
+import { connectWhatsappAction, connectWhatsappCoexistenceAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, disconnectWhatsappNumberAction, resyncWhatsappNumberAction, setWhatsappNumberAssigneeAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,11 +48,32 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     const hint = sp.waba && /^[0-9]{5,30}$/.test(sp.waba) ? sp.waba : wa.wabaId;
     const discovery = canManage && legacyToken && !ctx.org.isDemo ? await discoverNumbers(org, hint) : null;
     const embedded = !!(waApp?.appId && waApp.configId);
-    whatsapp = (
+    const numbers = await asCurrentUser((tx) => whatsappNumbers(tx, org));
+    const agents = canManage ? (await asCurrentUser((tx) => conversationSettings(tx, org)).catch(() => null))?.agents ?? [] : [];
+    whatsapp = (<>
+      <section id="numeros" className="card scroll-mt-24 space-y-4">
+        <div>
+          <h2 className="font-semibold text-forest-900">Números de atendimento</h2>
+          <p className="mt-0.5 text-sm text-forest-500">Cada número tem a atendente responsável: as conversas novas dele vão direto para ela. Sem atendente fixa, segue a distribuição de Atendimentos.</p>
+        </div>
+        {numbers.length === 0 ? <p className="text-sm text-forest-500">Nenhum número ligado ainda.</p> : (
+          <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">
+            {numbers.map((n) => <NumberRow key={n.id} n={n} agents={agents} canManage={canManage} />)}
+          </ul>
+        )}
+        {canManage && !ctx.org.isDemo && embedded && (
+          <div className="space-y-2 rounded-xl border border-forest-100 bg-gradient-to-br from-white to-leaf-50/40 p-4">
+            <p className="text-sm font-semibold text-forest-800">Número que já está no app WhatsApp Business do celular</p>
+            <p className="text-sm text-forest-600">O número continua no celular (a atendente pode responder pelos dois) e todas as conversas aparecem no Nutra, inclusive as enviadas pelo celular. Os contatos e até 180 dias de histórico são importados. Precisa do app WhatsApp Business atualizado (2.24.17 ou mais novo); abra o app no celular para ler o QR code da Meta.</p>
+            <WhatsappConnect appId={waApp!.appId!} configId={waApp!.configId!} action={connectWhatsappCoexistenceAction} coexistence
+              label={numbers.length ? 'Adicionar outro número do WhatsApp Business' : 'Conectar WhatsApp Business (manter no celular)'} />
+          </div>
+        )}
+      </section>
       <section id="numero" className="card scroll-mt-24 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold text-forest-900">Número da empresa</h2>
+            <h2 className="font-semibold text-forest-900">Número principal e outras formas de conectar</h2>
             <p className="mt-0.5 text-sm text-forest-500">{wa.phoneNumberId ? <>Ligado a <b className="text-forest-800">{wa.display || wa.phoneNumberId}</b>{wa.lastTestedAt && <> · desde {formatDateTime(wa.lastTestedAt)}</>}</> : 'Nenhum número ligado ainda.'}</p>
             {wa.lastError && <p className="mt-1 text-sm text-red-600">{wa.lastError}</p>}
           </div>
@@ -67,7 +88,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações conecta o número.</p>
           : embedded ? (
             <div className="space-y-2 rounded-xl border border-forest-100 bg-gradient-to-br from-white to-leaf-50/40 p-4">
-              <p className="text-sm text-forest-600">{wa.phoneNumberId ? 'Para trocar de número, conecte de novo: o número novo substitui o atual.' : 'Tenha em mãos o número novo (fora de qualquer app do WhatsApp) para receber o código por SMS ou ligação.'}</p>
+              <p className="text-sm text-forest-600">Número novo, só no Nutra (fora de qualquer app do WhatsApp): tenha-o em mãos para receber o código por SMS ou ligação. Cada número conectado se soma aos que já estão na lista acima.</p>
               <WhatsappConnect appId={waApp!.appId!} configId={waApp!.configId!} action={connectWhatsappEmbeddedAction} label={wa.phoneNumberId ? 'Conectar outro número' : 'Conectar WhatsApp'} />
             </div>
           )
@@ -120,7 +141,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </ActionForm>
         )}
       </section>
-    );
+    </>);
   }
 
   let afterpay: React.ReactNode = null;
@@ -272,5 +293,63 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       )}
       <SetupGuide guide={g} page connected={item.state === 'connected'} />
     </div>
+  );
+}
+
+const SYNC: Record<string, string> = {
+  not_applicable: '', pending: 'aguardando pedido', requested: 'pedido à Meta', running: 'importando', done: 'concluído',
+  declined: 'recusado no celular', failed: 'falhou',
+};
+
+function NumberRow({ n, agents, canManage }: { n: WhatsappNumber; agents: { userId: string; name: string }[]; canManage: boolean }) {
+  const coex = n.mode === 'coexistence';
+  const canResync = coex && canManage && !!n.syncDeadline && n.syncDeadline.getTime() > Date.now()
+    && (['pending', 'failed'].includes(n.contactsSync) || ['pending', 'failed'].includes(n.historySync));
+  return (
+    <li className="space-y-3 p-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <span className="block font-semibold text-forest-900">{n.display}</span>
+          <span className="block text-xs text-forest-400">
+            {coex ? 'App do celular + Nutra (coexistência)' : 'Só pelo Nutra (Cloud API)'} · {n.status === 'connected' ? 'conectado' : 'com erro'} · desde {formatDateTime(n.onboardedAt)}
+          </span>
+          {n.lastError && <span className="block text-sm text-red-600">{n.lastError}</span>}
+        </div>
+        {canManage && (
+          <ActionForm action={disconnectWhatsappNumberAction} submit="Desconectar" submitClass="btn-secondary text-sm text-red-600"
+            confirm={`Desconectar ${n.display}? Mensagens novas deixam de entrar no Nutra e o token do número é apagado do cofre.`}>
+            <input type="hidden" name="numberId" value={n.id} />
+          </ActionForm>
+        )}
+      </div>
+      {coex && (
+        <div className="space-y-1 rounded-lg bg-forest-50/60 px-3 py-2 text-sm text-forest-600">
+          <p>Contatos: <b>{SYNC[n.contactsSync]}</b> · Histórico: <b>{SYNC[n.historySync]}</b>{n.historySync === 'running' && <> ({n.historyProgress}%)</>}</p>
+          {n.historySync !== 'not_applicable' && n.historySync !== 'declined' && (
+            <div className="h-1.5 overflow-hidden rounded-full bg-forest-100" role="progressbar" aria-valuenow={n.historySync === 'done' ? 100 : n.historyProgress} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-leaf-500 transition-all" style={{ width: `${n.historySync === 'done' ? 100 : n.historyProgress}%` }} />
+            </div>
+          )}
+          {n.syncError && <p className="text-red-600">{n.syncError}</p>}
+          {canResync && (
+            <ActionForm action={resyncWhatsappNumberAction} submit="Sincronizar de novo" submitClass="btn-secondary text-sm">
+              <input type="hidden" name="numberId" value={n.id} />
+              <p className="text-xs text-forest-500">A Meta só aceita até {formatDateTime(n.syncDeadline!)}.</p>
+            </ActionForm>
+          )}
+        </div>
+      )}
+      {canManage ? (
+        <ActionForm action={setWhatsappNumberAssigneeAction} submit="Salvar" submitClass="btn-secondary text-sm" className="flex flex-wrap items-end gap-2" inline>
+          <input type="hidden" name="numberId" value={n.id} />
+          <label className="label min-w-[14rem] flex-1">Atendente responsável
+            <select name="userId" defaultValue={n.assigneeUserId ?? ''} className="input mt-1">
+              <option value="">Distribuição normal de Atendimentos</option>
+              {agents.map((a) => <option key={a.userId} value={a.userId}>{a.name}</option>)}
+            </select>
+          </label>
+        </ActionForm>
+      ) : <p className="text-sm text-forest-500">Atendente responsável: <b>{n.assigneeName ?? 'distribuição normal'}</b></p>}
+    </li>
   );
 }

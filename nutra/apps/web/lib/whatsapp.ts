@@ -7,22 +7,19 @@ import { integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConver
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
-import { whatsappEnv } from './env';
 import type { Runner } from './ads';
 import { capiConsumer, capiOrderEventsConsumer, sendPendingOrderEvents, sendPendingPurchases } from './capi';
 import { pushConsumer } from './push';
 
-export function waConfig(): whatsapp.WaConfig | null {
-  const e = whatsappEnv();
-  return e ? { token: e.token, version: whatsapp.WA_VERSION(e.version), appId: e.appId, appSecret: e.appSecret } : null;
-}
+export { waConfig, waConfigFor, waReady } from './wa-config';
+import { waConfigFor } from './wa-config';
 
 const detail = (e: unknown) => (e instanceof whatsapp.WaApiError ? `${e.message} (${e.detail})` : String((e as Error)?.message ?? e));
 
 /** Envia a resposta digitada no atendimento. A gravação e o envio ficam em passos separados (HTTP fora da transação). */
 export async function sendReply(run: Runner, org: string, conversationId: string, body: string): Promise<{ ok: boolean; message: string }> {
-  const cfg = waConfig();
-  if (!cfg) return { ok: false, message: 'WhatsApp ainda não configurado no servidor: veja Administração › Integrações.' };
+  const cfg = await waConfigFor(org);
+  if (!cfg) return { ok: false, message: 'WhatsApp ainda não conectado: veja Administração › Integrações.' };
   const ticket = await run((tx) => sendBegin(tx, org, { conversationId, body }));
   if (!ticket.windowOpen) {
     await run((tx) => sendFinish(tx, org, ticket.messageId, null, 'Fora da janela de 24 h: só modelos aprovados podem ser enviados.'));
@@ -44,8 +41,8 @@ export async function sendReply(run: Runner, org: string, conversationId: string
 }
 
 /** Números que o token enxerga (contas descobertas pelo token ou a informada). */
-export async function discoverNumbers(wabaHint?: string | null): Promise<{ numbers: whatsapp.WaNumber[]; error: string | null; wabas: string[] }> {
-  const cfg = waConfig();
+export async function discoverNumbers(org: string, wabaHint?: string | null): Promise<{ numbers: whatsapp.WaNumber[]; error: string | null; wabas: string[] }> {
+  const cfg = await waConfigFor(org);
   if (!cfg) return { numbers: [], error: null, wabas: [] };
   try {
     const wabas = new Set(await whatsapp.waDiscoverWabas(cfg).catch(() => [] as string[]));
@@ -60,9 +57,9 @@ export async function discoverNumbers(wabaHint?: string | null): Promise<{ numbe
 }
 
 /** Liga os webhooks do app à conta e confere o número (teste real antes de marcar como conectado). */
-export async function prepareNumber(wabaId: string, phoneId: string): Promise<{ ok: boolean; message: string; display?: string }> {
-  const cfg = waConfig();
-  if (!cfg) return { ok: false, message: 'Falta o WHATSAPP_ACCESS_TOKEN no servidor.' };
+export async function prepareNumber(org: string, wabaId: string, phoneId: string): Promise<{ ok: boolean; message: string; display?: string }> {
+  const cfg = await waConfigFor(org);
+  if (!cfg) return { ok: false, message: 'Conecte o WhatsApp pelo botão "Conectar WhatsApp".' };
   try {
     const list = await whatsapp.waListNumbers(cfg, wabaId);
     const n = list.find((x) => x.id === phoneId);
@@ -75,8 +72,8 @@ export async function prepareNumber(wabaId: string, phoneId: string): Promise<{ 
   }
 }
 
-export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaTemplate[]> {
-  const cfg = waConfig();
+export async function listTemplates(org: string, wabaId: string | null): Promise<whatsapp.WaTemplate[]> {
+  const cfg = await waConfigFor(org);
   if (!cfg || !wabaId) return [];
   try { return (await whatsapp.waListTemplates(cfg, wabaId)).filter((t) => t.status === 'APPROVED'); }
   catch (e) { console.error('[whatsapp templates]', detail(e)); return []; }
@@ -84,7 +81,7 @@ export async function listTemplates(wabaId: string | null): Promise<whatsapp.WaT
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
 export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number } }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfig() }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfigFor }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);
@@ -98,7 +95,7 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   // funis: mensagens do robô (fora das transações; esperas longas voltam no próximo minuto)
   // mapa de vendas: CEPs dos pedidos enviados viram pontos (serviços públicos, poucos por rodada)
   const geo = await geocodePending(serviceRun).catch((e) => { console.error('[geo]', (e as Error).message); return undefined; });
-  const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfig() }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
+  const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfigFor }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
   // faixas de faturamento: quem passou de uma faixa vira conquista e recebe o aviso
   const tiers = await serviceRun((tx) => revenueTiersCheck(tx)).catch((e) => { console.error('[faixas]', (e as Error).message); return undefined; });
   // AfterPay: histórico na primeira vez e conferência periódica do que mudou (cobre avisos perdidos do webhook)

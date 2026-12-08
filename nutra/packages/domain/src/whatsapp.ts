@@ -53,3 +53,34 @@ export async function conversationText(tx: Tx, org: string, conversationId: stri
        order by m.occurred_at desc, m.id desc limit $3) x order by occurred_at, id`, [org, conversationId, limit]);
   return rows.map((r) => ({ who: r.direction === 'in' ? 'Cliente' : r.direction === 'out' ? 'Atendente' : 'Nota interna', text: String(r.body) }));
 }
+
+// ---------------------------------------------------------------------
+// Cadastro incorporado da Meta (botão "Conectar WhatsApp")
+// ---------------------------------------------------------------------
+export async function platformWhatsappStatus(tx: Tx): Promise<{ appId: string | null; configId: string | null }> {
+  const { rows } = await tx.query<{ app_id: string; config_id: string | null }>('select * from public.platform_whatsapp_status()');
+  return { appId: rows[0]?.app_id ?? null, configId: rows[0]?.config_id ?? null };
+}
+
+export async function savePlatformWhatsappConfig(tx: Tx, configId: string): Promise<void> {
+  await guard(tx.query('select public.platform_whatsapp_config_save($1)', [configId.trim()]));
+}
+
+export interface EmbeddedConnection { token: string; pin: string | null; phoneNumberId: string; display: string; wabaId: string; businessId: string | null }
+
+export async function connectWhatsappEmbedded(tx: Tx, org: string, c: EmbeddedConnection): Promise<void> {
+  await requirePermission(tx, org, 'integrations.manage');
+  await guard(tx.query('select public.whatsapp_connect_embedded($1,$2,$3,$4,$5,$6,$7)', [org, c.token, c.pin, c.phoneNumberId, c.display.slice(0, 40), c.wabaId, c.businessId]));
+}
+
+/** Somente serviço: token da empresa (no cofre). */
+export async function whatsappOrgToken(tx: Tx, org: string): Promise<string | null> {
+  const { rows } = await tx.query<{ t: string | null }>('select public.whatsapp_org_token($1) as t', [org]);
+  return rows[0]?.t ?? null;
+}
+
+/** Somente serviço: segredo do app da Meta da plataforma (assinatura dos webhooks). */
+export async function platformMetaSecret(tx: Tx): Promise<string | null> {
+  const { rows } = await tx.query<{ s: string | null }>('select public.platform_meta_secret() as s');
+  return rows[0]?.s ?? null;
+}

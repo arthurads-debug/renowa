@@ -4,7 +4,7 @@ import { FINANCIAL_STATUS, LOGISTICS_STATUS, formatDateTime } from '@nutra/share
 import { SELLER_DELIVERED_MESSAGE } from '@nutra/automation-engine';
 import { AUTOMATION_VARS } from '@nutra/validation';
 import { asCurrentUser, requirePermission } from '@/lib/session';
-import { listTemplates, waConfig } from '@/lib/whatsapp';
+import { listTemplates, waReady } from '@/lib/whatsapp';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
@@ -34,8 +34,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('automations.manage');
   const [list, runs, wa] = await asCurrentUser((tx) => Promise.all([listAutomations(tx, org), listAutomationRuns(tx, org, 40), whatsappConnection(tx, org)]));
-  const waOn = wa.status === 'connected' && !!wa.phoneNumberId && waConfig() !== null;
-  const templates = canManage && waOn ? await listTemplates(wa.wabaId) : [];
+  const waOn = wa.status === 'connected' && !!wa.phoneNumberId && await waReady(org);
+  const templates = canManage && waOn ? await listTemplates(org, wa.wabaId) : [];
   const editing = list.find((a) => a.id === sp.editar);
   const e = editing;
   return (

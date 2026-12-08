@@ -265,3 +265,30 @@ export async function waUploadMedia(cfg: WaConfig, phoneId: string, data: Uint8A
 export async function waTyping(cfg: WaConfig, phoneId: string, inboundMessageId: string, f?: typeof fetch): Promise<void> {
   await waFetch(cfg, `${phoneId}/messages`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: inboundMessageId, typing_indicator: { type: 'text' } }) }, f);
 }
+
+// =====================================================================
+// Cadastro incorporado (Embedded Signup) — documentação oficial lida em 2026-12-08 (ver INTEGRATIONS.md)
+// - Troca do código (vale 5 min): GET /{v}/oauth/access_token?client_id&client_secret&code → {access_token, token_type}
+//   (token de negócio: business integration system user).
+// - Registro do número (Cloud API): POST /{v}/{phone-number-id}/register {messaging_product:'whatsapp', pin:'6 dígitos'};
+//   limite de 10 tentativas por número em 72 h (erro 133016).
+// =====================================================================
+export async function waExchangeCode(appId: string, appSecret: string, code: string, version: string, f: typeof fetch = fetch): Promise<string> {
+  const q = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
+  let res: Response;
+  try { res = await f(`${G(version)}/oauth/access_token?${q}`, { signal: AbortSignal.timeout(20_000) }); }
+  catch (e) { throw new WaApiError('Não foi possível falar com a Meta agora. Tente de novo.', 0, 0, String((e as Error).message)); }
+  let body: Record<string, unknown> = {};
+  try { body = obj(await res.json()); } catch { /* corpo vazio */ }
+  const token = str(body.access_token);
+  if (!res.ok || !token) {
+    const e = obj(body.error);
+    throw new WaApiError('A Meta não aceitou a conexão (o código expira em 5 minutos). Clique em "Conectar WhatsApp" de novo.', res.status, Number(e.code ?? 0), `code ${String(e.code ?? '')}: ${String(e.message ?? '').slice(0, 300)}`);
+  }
+  return token;
+}
+
+export async function waRegister(cfg: WaConfig, phoneId: string, pin: string, f?: typeof fetch): Promise<void> {
+  const r = await waFetch(cfg, `${phoneId}/register`, { method: 'POST', body: JSON.stringify({ messaging_product: 'whatsapp', pin }) }, f);
+  if (r.success !== true) throw new WaApiError('O WhatsApp não confirmou o registro do número.', 200, 0, JSON.stringify(r).slice(0, 300));
+}

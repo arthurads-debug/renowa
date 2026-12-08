@@ -13,7 +13,11 @@ import type { InlineConsumer } from '@nutra/events/outbox';
 import { whatsapp } from '@nutra/integrations';
 import { formatBRL } from '@nutra/shared';
 
-export interface EngineDeps { whatsapp: whatsapp.WaConfig | null }
+/** Configuração do WhatsApp: fixa (testes) ou buscada por organização (token de cada empresa, no cofre). */
+export type WaSource = whatsapp.WaConfig | null | ((org: string) => Promise<whatsapp.WaConfig | null>);
+export const waFor = async (src: WaSource, org: string) => (typeof src === 'function' ? src(org).catch(() => null) : src);
+export interface EngineDeps { whatsapp: WaSource }
+interface OrgDeps { whatsapp: whatsapp.WaConfig | null }
 
 /** Evento → gatilho da automação. */
 export function triggerOf(e: DomainEvent): { trigger: AutomationTrigger; status: string | null; orderId: string | null; conversationId: string | null } | null {
@@ -77,7 +81,7 @@ export function render(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\s*([a-z_]+)\s*\}/g, (m, k: string) => (k in vars ? vars[k]! : m)).trim();
 }
 
-async function runOne(tx: Tx, deps: EngineDeps, e: DomainEvent, a: Automation, t: NonNullable<ReturnType<typeof triggerOf>>): Promise<void> {
+async function runOne(tx: Tx, deps: OrgDeps, e: DomainEvent, a: Automation, t: NonNullable<ReturnType<typeof triggerOf>>): Promise<void> {
   const org = e.organizationId!;
   const ctx = await automationContext(tx, org, t.orderId, t.conversationId);
   const vars = variables(ctx);
@@ -119,7 +123,7 @@ async function runOne(tx: Tx, deps: EngineDeps, e: DomainEvent, a: Automation, t
 type Log = (status: 'done' | 'skipped' | 'failed', detail: string | null, text?: string) => Promise<unknown>;
 
 /** Mensagem no WhatsApp da atendente do pedido (direto para o número dela, sem abrir conversa no atendimento). */
-async function toSeller(deps: EngineDeps, a: Automation, ctx: AutomationCtx | null, vars: Record<string, string>, log: Log): Promise<void> {
+async function toSeller(deps: OrgDeps, a: Automation, ctx: AutomationCtx | null, vars: Record<string, string>, log: Log): Promise<void> {
   if (!deps.whatsapp) { await log('skipped', 'WhatsApp não conectado (falta o token no servidor).'); return; }
   if (!ctx?.phone_number_id) { await log('skipped', 'Número de WhatsApp da empresa não conectado.'); return; }
   const who = (ctx.seller_name ?? '').trim() || 'A vendedora';
@@ -152,7 +156,9 @@ export function automationConsumer(deps: EngineDeps): InlineConsumer {
       const t = triggerOf(e);
       if (!t) return;
       const list = await automationTargets(tx, e.organizationId, t.trigger, t.status, e.occurredAt);
-      for (const a of list) await runOne(tx, deps, e, a, t);
+      if (!list.length) return;
+      const orgDeps: OrgDeps = { whatsapp: await waFor(deps.whatsapp, e.organizationId!) };
+      for (const a of list) await runOne(tx, orgDeps, e, a, t);
     },
   };
 }

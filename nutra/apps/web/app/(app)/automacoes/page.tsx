@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { listFunnelRuns, listFunnels, whatsappConnection, type Funnel, type FunnelRunRow } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
-import { waConfig } from '@/lib/whatsapp';
+import { waReady } from '@/lib/whatsapp';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { AutomationsNav } from './nav';
@@ -29,7 +29,7 @@ export default async function Page() {
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('automations.manage');
   const [funnels, runs, wa] = await asCurrentUser((tx) => Promise.all([listFunnels(tx, org), listFunnelRuns(tx, org, { limit: 12 }), whatsappConnection(tx, org)]));
-  const waOn = wa.status === 'connected' && !!wa.phoneNumberId && waConfig() !== null;
+  const waOn = wa.status === 'connected' && !!wa.phoneNumberId && await waReady(org);
 
   return (
     <div className="space-y-6">

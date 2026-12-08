@@ -3,7 +3,7 @@ import { getDb, withService, type Tx } from '@nutra/database';
 import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets } from '@nutra/domain';
 import type { InlineConsumer } from '@nutra/events/outbox';
 import { metaCapi, whatsapp } from '@nutra/integrations';
-import { whatsappEnv } from './env';
+import { waConfigFor } from './wa-config';
 
 const MAX_AGE_S = 7 * 24 * 3600; // a atribuição pelo clique vale para interações dos últimos 7 dias
 
@@ -45,13 +45,14 @@ export async function sendPendingPurchases(limit = 30): Promise<{ sent: number; 
   const out = { sent: 0, waiting: 0, failed: 0 };
   const targets = await run((tx) => capiRetryTargets(tx, limit));
   if (targets.length === 0) return out;
-  const env = whatsappEnv();
-  const cfg = env ? { token: env.token, version: whatsapp.WA_VERSION(env.version) } : null;
+  const cfgs = new Map<string, whatsapp.WaConfig | null>();
   for (const t of targets) {
+    if (!cfgs.has(t.org)) cfgs.set(t.org, await waConfigFor(t.org));
+    const cfg = cfgs.get(t.org) ?? null;
     const p = await run((tx) => capiPrepare(tx, t.org, t.orderId));
     const set = (status: 'sent' | 'waiting' | 'failed' | 'skipped', reason: string | null) => run((tx) => capiResult(tx, t.org, t.orderId, status, reason));
     if (p.skip) { if (p.skip !== 'já enviado') await set('skipped', p.skip); continue; }
-    if (!cfg) { await set('waiting', 'Aguardando o token do WhatsApp no servidor (WHATSAPP_ACCESS_TOKEN).'); out.waiting++; continue; }
+    if (!cfg) { await set('waiting', 'Aguardando a conexão do WhatsApp (Integrações › WhatsApp).'); out.waiting++; continue; }
     if (!p.wabaId) { await set('waiting', 'Conecte o número do WhatsApp em Integrações.'); out.waiting++; continue; }
     if (Date.now() / 1000 - (p.eventTime ?? 0) > MAX_AGE_S) { await set('skipped', 'Venda confirmada há mais de 7 dias.'); continue; }
     try {
@@ -77,14 +78,15 @@ export async function sendPendingOrderEvents(limit = 30): Promise<{ sent: number
   const out = { sent: 0, waiting: 0, failed: 0 };
   const targets = await run((tx) => capiOrderEventTargets(tx, limit));
   if (targets.length === 0) return out;
-  const env = whatsappEnv();
-  const cfg = env ? { token: env.token, version: whatsapp.WA_VERSION(env.version) } : null;
+  const cfgs = new Map<string, whatsapp.WaConfig | null>();
   for (const t of targets) {
+    if (!cfgs.has(t.org)) cfgs.set(t.org, await waConfigFor(t.org));
+    const cfg = cfgs.get(t.org) ?? null;
     const p = await run((tx) => capiOrderEventPrepare(tx, t.org, t.orderId, t.eventName));
     const set = (status: 'sent' | 'waiting' | 'failed' | 'skipped', reason: string | null) => run((tx) => capiOrderEventResult(tx, t.org, t.orderId, t.eventName, status, reason));
     if (p.skip) { if (p.skip !== 'já enviado') await set('skipped', p.skip); continue; }
     if (p.hold) { await set('waiting', p.hold); out.waiting++; continue; }
-    if (!cfg) { await set('waiting', 'Aguardando o token do WhatsApp no servidor (WHATSAPP_ACCESS_TOKEN).'); out.waiting++; continue; }
+    if (!cfg) { await set('waiting', 'Aguardando a conexão do WhatsApp (Integrações › WhatsApp).'); out.waiting++; continue; }
     if (!p.wabaId || !p.datasetId) { await set('waiting', 'Conecte o número do WhatsApp em Integrações.'); out.waiting++; continue; }
     if (Date.now() / 1000 - (p.eventTime ?? 0) > MAX_AGE_S) { await set('skipped', 'Etapa aconteceu há mais de 7 dias.'); continue; }
     try {

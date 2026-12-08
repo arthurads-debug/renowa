@@ -2,7 +2,7 @@ import { after } from 'next/server';
 import { getDb, withService } from '@nutra/database';
 import { attributeInbound, ingestInbound, ingestStatus, orgForPhoneNumber, recordReplyId } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
-import { whatsappWebhookEnv } from '@/lib/env';
+import { waWebhookSecrets } from '@/lib/wa-config';
 import { drainEvents } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
 
 /** Verificação do endpoint pelo painel da Meta. */
 export async function GET(req: Request) {
-  const token = whatsappWebhookEnv().verifyToken;
+  const token = (await waWebhookSecrets()).verifyToken;
   if (!token) return text('Aguardando credenciais', 503);
   const challenge = whatsapp.verifyChallenge(new URL(req.url).searchParams, token);
   return challenge ? text(challenge, 200) : text('forbidden', 403);
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
  * Erro interno → 500, para a Meta reenviar.
  */
 export async function POST(req: Request) {
-  const secret = whatsappWebhookEnv().appSecret;
+  const secret = (await waWebhookSecrets()).appSecret;
   if (!secret) return text('Aguardando credenciais', 503);
   const raw = await req.text();
   if (raw.length > 3_000_000) return text('payload too large', 413);

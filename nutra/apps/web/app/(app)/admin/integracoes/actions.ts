@@ -1,20 +1,88 @@
 'use server';
-import { afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, disconnectWhatsapp, linkAfterpayPerson } from '@nutra/domain';
+import { randomInt } from 'node:crypto';
+import { z } from 'zod';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, connectWhatsappEmbedded, disconnectWhatsapp, linkAfterpayPerson, savePlatformWhatsappConfig, whatsappConnection } from '@nutra/domain';
+import { whatsapp } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
-import { prepareNumber } from '@/lib/whatsapp';
-import { requirePermission } from '@/lib/session';
+import { prepareNumber, waConfigFor } from '@/lib/whatsapp';
+import { asCurrentUser, requirePermission } from '@/lib/session';
 
 const PATHS = ['/admin/integracoes', '/admin/integracoes/whatsapp', '/atendimentos'];
 
 export async function connectWhatsappAction(_: ActionState, f: FormData): Promise<ActionState> {
-  await requirePermission('integrations.manage');
   const parsed = waConnectInput.safeParse(fields(f));
   if (!parsed.success) return { ok: false, message: 'Número inválido.' };
-  const check = await prepareNumber(parsed.data.wabaId, parsed.data.phoneNumberId);
+  const ctx = await requirePermission('integrations.manage');
+  const check = await prepareNumber(ctx.org.organizationId, parsed.data.wabaId, parsed.data.phoneNumberId);
   if (!check.ok) return { ok: false, message: check.message };
   return act((tx, ctx) => connectWhatsapp(tx, ctx.org.organizationId, { ...parsed.data, display: check.display ?? parsed.data.display }),
     'WhatsApp conectado: as mensagens novas chegam em Atendimentos.', PATHS);
+}
+
+const digits = z.string().regex(/^[0-9]{5,30}$/);
+const embeddedInput = z.object({ code: z.string().min(10).max(2000).regex(/^[A-Za-z0-9_\-.#|]+$/), wabaId: digits, phoneNumberId: digits, businessId: digits.nullish() });
+const waDetail = (e: unknown) => (e instanceof whatsapp.WaApiError ? `${e.message} (${e.detail})` : String((e as Error)?.message ?? e));
+const waVersion = () => whatsapp.WA_VERSION(process.env.WHATSAPP_API_VERSION || null);
+const newPin = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+/**
+ * Fim do cadastro incorporado da Meta: o navegador manda o código (vale 5 min) e os IDs da conta e do número.
+ * Aqui o código vira o token da empresa, o número é conferido, os avisos do app são ligados à conta e o número é
+ * registrado na Cloud API com um PIN de duas etapas gerado aqui. Token e PIN vão direto para o cofre do banco.
+ */
+export async function connectWhatsappEmbeddedAction(raw: unknown): Promise<ActionState> {
+  const ctx = await requirePermission('integrations.manage');
+  if (ctx.org.isDemo) return { ok: false, message: 'A organização de demonstração não se conecta a números reais.' };
+  const parsed = embeddedInput.safeParse(raw);
+  if (!parsed.success) return { ok: false, message: 'A Meta devolveu dados incompletos. Clique em "Conectar WhatsApp" de novo.' };
+  const { code, wabaId, phoneNumberId, businessId } = parsed.data;
+  const org = ctx.org.organizationId;
+  const app = await asCurrentUser((tx) => adAppCredentials(tx, org, 'meta')).catch(() => null);
+  if (!app) return { ok: false, message: 'O app da Meta da plataforma ainda não está ativo. Fale com a Renowa.' };
+  const cfg: whatsapp.WaConfig = { token: '', version: waVersion() };
+  let display = phoneNumberId;
+  try {
+    cfg.token = await whatsapp.waExchangeCode(app.appId, app.secret, code, cfg.version);
+    const n = (await whatsapp.waListNumbers(cfg, wabaId)).find((x) => x.id === phoneNumberId);
+    if (!n) return { ok: false, message: 'O número escolhido não apareceu na conta do WhatsApp. Tente conectar de novo.' };
+    display = n.display;
+    await whatsapp.waSubscribeApp(cfg, wabaId);
+  } catch (e) {
+    console.error('[whatsapp embedded]', waDetail(e));
+    return { ok: false, message: e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com a Meta agora. Tente de novo.' };
+  }
+  const pin = newPin();
+  let registered = true;
+  try { await whatsapp.waRegister(cfg, phoneNumberId, pin); }
+  catch (e) { registered = false; console.error('[whatsapp register]', waDetail(e)); }
+  const saved = await act((tx) => connectWhatsappEmbedded(tx, org, { token: cfg.token, pin: registered ? pin : null, phoneNumberId, display, wabaId, businessId: businessId ?? null }),
+    'WhatsApp conectado: as mensagens novas chegam em Atendimentos.', PATHS);
+  if (saved?.ok && !registered) return { ok: false, message: 'Conta ligada, mas o WhatsApp ainda não confirmou o registro do número. Clique em "Registrar número" em alguns minutos.' };
+  return saved;
+}
+
+/** Repete o registro do número na Cloud API (quando falhou no fim do cadastro). Novo PIN, guardado no cofre. */
+export async function registerWhatsappAction(): Promise<ActionState> {
+  const ctx = await requirePermission('integrations.manage');
+  const org = ctx.org.organizationId;
+  const cfg = await waConfigFor(org);
+  const r = await asCurrentUser((tx) => whatsappConnection(tx, org));
+  if (!cfg || !r.phoneNumberId || !r.wabaId) return { ok: false, message: 'Conecte o WhatsApp primeiro.' };
+  const phone = r.phoneNumberId; const waba = r.wabaId;
+  const pin = newPin();
+  try { await whatsapp.waRegister(cfg, phone, pin); }
+  catch (e) {
+    console.error('[whatsapp register]', waDetail(e));
+    return { ok: false, message: e instanceof whatsapp.WaApiError && e.code === 133016 ? 'Limite de tentativas de registro atingido (10 em 72 h). Tente de novo mais tarde.' : e instanceof whatsapp.WaApiError ? e.message : 'Não foi possível falar com a Meta agora.' };
+  }
+  return act((tx) => connectWhatsappEmbedded(tx, org, { token: cfg.token, pin, phoneNumberId: phone, display: r.display ?? phone, wabaId: waba, businessId: null }),
+    'Número registrado: o WhatsApp já pode enviar e receber.', PATHS);
+}
+
+/** Administrador da plataforma: ID da configuração do cadastro incorporado (Facebook Login for Business). */
+export async function saveWhatsappConfigIdAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return act((tx) => savePlatformWhatsappConfig(tx, String(f.get('configId') ?? '')), 'Configuração salva: o botão "Conectar WhatsApp" já aparece para as empresas.', PATHS);
 }
 
 export async function disconnectWhatsappAction(): Promise<ActionState> {

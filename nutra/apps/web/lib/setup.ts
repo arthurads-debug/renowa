@@ -20,7 +20,7 @@ const vercelStep = (names: string[]): GuideStep => ({
   link: { href: VERCEL_ENV_URL, label: 'Abrir variáveis na Vercel' },
 });
 
-export function guides(origin: string, opts: { showSecrets?: boolean; org?: string; adApps?: { meta: boolean; google: boolean }; platformAdmin?: boolean } = {}): Record<GuideKey, Guide> {
+export function guides(origin: string, opts: { showSecrets?: boolean; org?: string; adApps?: { meta: boolean; google: boolean }; platformAdmin?: boolean; wa?: { ready: boolean; verifyToken: string | null } } = {}): Record<GuideKey, Guide> {
   const base = `${origin}/nutra`;
   const metaVars = [v('META_APP_ID', 'ID do app da Meta'), v('META_APP_SECRET', 'Chave secreta do app da Meta')];
   const metaReady = opts.adApps?.meta ?? metaVars.every((x) => x.set);
@@ -37,7 +37,7 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       { text: 'Marque as contas de anúncio que entram no relatório e clique em "Salvar e importar". O investimento chega sozinho todo dia.' },
     ],
   });
-  const verify = whatsappWebhookEnv().verifyToken;
+  const verify = opts.wa?.verifyToken ?? whatsappWebhookEnv().verifyToken;
   const g: Record<GuideKey, Guide> = {
     meta: opts.platformAdmin ? {
       key: 'meta', title: 'Meta Ads (Facebook e Instagram) · app da plataforma', summary: 'Feito uma vez pela Renowa. Depois disso, todas as empresas só clicam em "Conectar com o Facebook", fazem login e marcam as contas.',
@@ -71,21 +71,20 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       after: 'Pronto: o botão "Conectar com o Google" aparece em Marketing › Conexões de todas as empresas.',
     } : clientGuide('google', 'Google Ads', 'Google', googleReady),
     whatsapp: {
-      key: 'whatsapp', title: 'WhatsApp (Cloud API oficial)', summary: 'Usa o mesmo app da Meta dos anúncios. Com ele, as mensagens chegam no Nutra, a equipe responde por aqui e as automações enviam mensagens.',
-      ready: metaVars.every((x) => x.set) && hasEnv('WHATSAPP_ACCESS_TOKEN'),
+      key: 'whatsapp', title: 'WhatsApp (Cloud API oficial)', summary: 'Conexão oficial da Meta, sem chaves para copiar: as mensagens chegam em Atendimentos, a equipe responde por aqui e as automações enviam mensagens.',
+      ready: opts.wa?.ready ?? hasEnv('WHATSAPP_ACCESS_TOKEN'),
       steps: [
-        { text: 'Siga primeiro o guia da Meta Ads (é o mesmo app). No painel do app, adicione o produto "WhatsApp" e, em WhatsApp › Configuração da API, ligue a conta do WhatsApp Business e o número da empresa.', link: { href: 'https://developers.facebook.com/apps', label: 'Abrir Meta for Developers' } },
-        { text: 'No Business Manager, abra Configurações › Usuários do sistema › Adicionar (função Admin). Em "Atribuir ativos", dê Controle total do app e da conta do WhatsApp a esse usuário.', link: { href: 'https://business.facebook.com/latest/settings/system_users', label: 'Abrir usuários do sistema' } },
-        { text: 'Ainda no usuário do sistema, clique em "Gerar token", escolha o app, validade "Nunca" e marque business_management, whatsapp_business_messaging e whatsapp_business_management. Copie o token.' },
-        vercelStep(['WHATSAPP_ACCESS_TOKEN (e META_APP_ID / META_APP_SECRET, se ainda não estiverem)']),
-        { text: 'No app da Meta, em WhatsApp › Configuração › Webhook, clique em Editar, cole a URL de retorno e o token de verificação abaixo, clique em "Verificar e salvar" e assine o campo "messages".' },
-        { text: 'Volte a esta página e clique em "Usar este número" no número da empresa.' },
+        { text: 'Separe um número novo, que não esteja em nenhum aplicativo do WhatsApp (nem no WhatsApp Business do celular), e que receba SMS ou ligação para o código de confirmação.' },
+        { text: 'Clique em "Conectar WhatsApp" e entre com o Facebook de quem administra a empresa. Na janela da Meta, escolha (ou crie) o portfólio e a conta do WhatsApp Business, informe o nome que aparece para os clientes, cadastre o número e digite o código recebido.' },
+        { text: 'Ao fechar a janela, o Nutra liga o número sozinho: confere a conta, ativa o recebimento das mensagens e registra o número. O token fica cifrado no cofre do banco.' },
+        { text: 'No WhatsApp Manager, em Configurações da conta › Pagamentos, adicione uma forma de pagamento. Sem ela a Meta não libera mensagens iniciadas pela empresa (modelos).', link: { href: 'https://business.facebook.com/wa/manage/home/', label: 'Abrir WhatsApp Manager' } },
+        ...(opts.platformAdmin ? [{ text: 'Só administrador da plataforma (uma vez): no app da Meta, em WhatsApp › Configuração › Webhook, cole a URL de retorno e o token de verificação abaixo, clique em "Verificar e salvar" e assine os campos "messages" e "account_update". Em Facebook Login for Business › Configurações, crie a configuração do cadastro incorporado e cole o ID dela no campo abaixo.', link: { href: 'https://developers.facebook.com/apps', label: 'Abrir Meta for Developers' } }] : []),
       ],
-      vars: [...metaVars, v('WHATSAPP_ACCESS_TOKEN', 'Token permanente do usuário do sistema')],
-      copy: [
+      vars: [],
+      copy: opts.platformAdmin ? [
         { label: 'URL de retorno (webhook)', value: `${base}/api/webhooks/whatsapp` },
         ...(verify ? [{ label: 'Token de verificação', value: opts.showSecrets ? verify : 'visível para quem administra integrações', secret: true }] : []),
-      ],
+      ] : [],
       after: 'Pronto: as mensagens novas entram em Atendimentos e a resposta sai pelo número da empresa.',
     },
     ai: {

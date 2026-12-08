@@ -13,7 +13,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { StatusBadge, Tone } from '@/components/ui/status-badge';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { aiSuggestAction, aiSummaryAction, assignAction, claimAction, createCustomerAction, linkCustomerAction, noteAction, replyAction, statusAction } from '../actions';
-import { waConfig } from '@/lib/whatsapp';
+import { waReady } from '@/lib/whatsapp';
 import { aiReady } from '@/lib/ai';
 import { setConversationCampaignAction } from '../../trafego/actions';
 import { startFunnelAction, stopFunnelAction } from '../../automacoes/actions';
@@ -52,7 +52,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const name = c.customerName ?? c.contactName ?? formatWa(c.waId);
   const lastIn = c.lastInboundAt ? new Date(c.lastInboundAt).getTime() : 0;
   const windowOpen = Date.now() - lastIn < 24 * 3600 * 1000;
-  const waReady = data.wa.status === 'connected' && data.wa.phoneNumberId !== null && waConfig() !== null;
+  const canSend = data.wa.status === 'connected' && data.wa.phoneNumberId !== null && await waReady(org);
   const canReply = p.has('conversations.reply') && c.status !== 'closed' && (mine || canAssign);
   const aiOn = aiReady() && data.ai.status === 'connected';
   return (
@@ -88,7 +88,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             ))}
           </ol>
           <div className="space-y-3 border-t border-forest-50 p-4">
-            {canReply && waReady ? (
+            {canReply && canSend ? (
               <ActionForm action={replyAction} submit="Enviar pelo WhatsApp" reset className="space-y-2">
                 <input type="hidden" name="conversationId" value={c.id} />
                 <label className="label">Responder ao cliente
@@ -97,7 +97,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </ActionForm>
             ) : (
               <p className="rounded-xl bg-forest-50 px-3 py-2 text-xs text-forest-500">
-                {!waReady ? <>Para responder por aqui, conecte o WhatsApp da empresa (<Link href="/admin/integracoes/whatsapp" className="font-semibold text-brand-700 hover:underline">passo a passo</Link>). Enquanto isso, use &quot;Abrir no WhatsApp&quot;.</>
+                {!canSend ? <>Para responder por aqui, conecte o WhatsApp da empresa (<Link href="/admin/integracoes/whatsapp" className="font-semibold text-brand-700 hover:underline">passo a passo</Link>). Enquanto isso, use &quot;Abrir no WhatsApp&quot;.</>
                   : !mine && c.assigneeId ? 'Este atendimento está com outra pessoa.' : 'Assuma o atendimento para responder.'}
               </p>
             )}

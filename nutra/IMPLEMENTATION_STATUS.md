@@ -26,7 +26,7 @@ Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 |---|---|
 | Supabase (Auth + Postgres) | Projeto "Nutra" criado (org ads, sa-east-1, ref jxbcnwozlquawgiprsvs) com as 4 migrations aplicadas e advisors revisados; app local conectado pelo usuário de banco `nutra_app` (pooler de transação, São Paulo) |
 | Redis (BullMQ) | Aguardando credenciais (o Upstash do site é REST/KV; BullMQ precisa de TCP `rediss://`) |
-| WhatsApp Cloud API | Código pronto (receber, responder, escolher o número, automações) · **Aguardando `WHATSAPP_ACCESS_TOKEN`** (passo a passo em Administração › Integrações) · nunca executado contra a API real |
+| WhatsApp Cloud API | Código pronto (receber, responder, automações) · conexão sem chaves pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, token por empresa no Vault) · ⏳ migration `20261217000100` não aplicada · falta a configuração no app da Meta · nunca executado contra a API real |
 | Paylog | Webhook v2 pronto (`/nutra/api/webhooks/paylog/{organização}`) · **Aguardando `PAYLOG_WEBHOOK_SECRET`** e o cadastro do webhook no painel da Paylog · nunca recebeu evento real |
 | Meta Ads / Google Ads | Código pronto (ativar o app pela tela → clicar → entrar → marcar contas → importação diária) · **Meta: app RENOWA IMOB ativado em 06/12/2026 e testado de verdade** (login do administrador + 2 contas importadas) · Google: aguardando o app · contas de clientes sem função no app só depois da verificação do portfólio e do acesso avançado a `ads_read` |
 | Emissor de NF | Focus NFe escolhida (08/12/2026): emissão pelo pedido pronta no código · falta contratar, cadastrar a empresa com o certificado A1 e colar o token |
@@ -268,7 +268,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Restrição de membro por operação | ⏳ | a tabela `membership_operations` existe, mas pedidos, clientes e negócios ainda não têm operação; uma tela agora não teria efeito real. Decisão pendente com o usuário |
 | Páginas públicas exigidas pela Meta (06/12/2026): `/privacidade` (Política de Privacidade, LGPD, dados de anúncios lidos com `ads_read`, token no Vault) e `/exclusao-de-dados` (desconectar, remover o app no Facebook ou pedir por e-mail em até 15 dias); abertas sem login e sem banco | ✅ | `foundation.spec.ts` (e2e) |
 
-## Notas fiscais pela Focus NFe (08/12/2026) — ✅ código e testes · ⏳ migration `20261216000100_focus_nfe` não aplicada em produção · 🟡 sem teste real com a Focus
+## Notas fiscais pela Focus NFe (08/12/2026) — ✅ código, testes e migration `20261216000100_focus_nfe` aplicada em produção (08/12/2026, autorizado) · 🟡 sem teste real com a Focus
 
 | Item | Situação | Prova |
 |---|---|---|
@@ -280,3 +280,15 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Cancelamento na SEFAZ pela Focus (motivo 15–255); recusa mostra o motivo; nota emitida fica cancelada | ✅ com Focus falsa | idem |
 | Gatilhos (webhooks) da Focus | ⏳ não usados de propósito (a rotina consulta a cada minuto) | INTEGRATIONS.md |
 | Regime normal (CST com base/alíquota de ICMS), notas por produto com NCM diferente, emissão automática ao confirmar/enviar | ⏳ não implementado | — |
+
+## WhatsApp pelo botão "Conectar WhatsApp" (cadastro incorporado da Meta, 08/12/2026) — ✅ código e testes · ⏳ migration `20261217000100_whatsapp_embedded_signup` não aplicada em produção · 🟡 nunca executado contra a Meta real
+
+| Item | Situação | Evidência |
+|---|---|---|
+| Botão abre a janela oficial da Meta (SDK do Facebook, configuração do Facebook Login for Business); a empresa cria/escolhe a conta, cadastra o número novo e confirma o código | ✅ código · 🟡 depende do ID da configuração no app da Meta | `components/whatsapp-connect.tsx` |
+| Servidor troca o código pelo token, confere o número, liga os webhooks e registra o número com PIN gerado na hora; token e PIN no Vault; "Registrar número" repete o registro | ✅ com Meta falsa | `whatsapp-embedded.test.ts` |
+| Só quem administra integrações conecta; demonstração recusada; token nunca volta para a tela; reconectar não acumula segredos; desconectar apaga token e PIN | ✅ | idem |
+| Envio, modelos, funis, automações e API de Conversões usam o token de cada empresa (reserva: `WHATSAPP_ACCESS_TOKEN`) | ✅ código · testes existentes verdes | `whatsapp-automations.test.ts`, `funnels.test.ts` |
+| Webhook assinado com o segredo do app da plataforma (cofre) quando a Vercel não tem `META_APP_SECRET` | ✅ código | `api/webhooks/whatsapp/route.ts` |
+| ID da configuração gravado só pelo administrador da plataforma | ✅ | `whatsapp-embedded.test.ts` |
+| Clientes externos (fora do app) | ⏳ exige app em modo ativo com acesso avançado e portfólio verificado | INTEGRATIONS.md |

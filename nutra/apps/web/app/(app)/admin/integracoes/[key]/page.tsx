@@ -1,17 +1,19 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { afterpayStatus, focusStatus, listAfterpayPeople, listMembers, whatsappConnection } from '@nutra/domain';
+import { afterpayStatus, focusStatus, listAfterpayPeople, listMembers, platformWhatsappStatus, whatsappConnection } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
 import { guides } from '@/lib/setup';
-import { discoverNumbers } from '@/lib/whatsapp';
+import { discoverNumbers, waConfig } from '@/lib/whatsapp';
+import { waWebhookSecrets } from '@/lib/wa-config';
+import { WhatsappConnect } from '@/components/whatsapp-connect';
 import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
+import { connectWhatsappAction, connectWhatsappEmbeddedAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,13 +37,17 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const canManage = ctx.permissions.has('integrations.manage');
   const { items, platformAdmin } = await integrationHub(ctx);
   const item = items.find((i) => i.key === key)!;
-  const g = guides(publicOrigin(await headers()), { showSecrets: canManage, org, platformAdmin })[key];
+  const waApp = key === 'whatsapp' ? await asCurrentUser((tx) => platformWhatsappStatus(tx)).catch(() => ({ appId: null, configId: null })) : null;
+  const legacyToken = key === 'whatsapp' && waConfig() !== null;
+  const waVerify = key === 'whatsapp' && platformAdmin ? (await waWebhookSecrets()).verifyToken : null;
+  const g = guides(publicOrigin(await headers()), { showSecrets: canManage, org, platformAdmin, wa: { ready: !!(waApp?.appId && waApp.configId) || legacyToken, verifyToken: waVerify } })[key];
 
   let whatsapp: React.ReactNode = null;
   if (key === 'whatsapp') {
     const wa = await asCurrentUser((tx) => whatsappConnection(tx, org));
     const hint = sp.waba && /^[0-9]{5,30}$/.test(sp.waba) ? sp.waba : wa.wabaId;
-    const discovery = canManage && g.ready && !ctx.org.isDemo ? await discoverNumbers(hint) : null;
+    const discovery = canManage && legacyToken && !ctx.org.isDemo ? await discoverNumbers(org, hint) : null;
+    const embedded = !!(waApp?.appId && waApp.configId);
     whatsapp = (
       <section id="numero" className="card scroll-mt-24 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -50,34 +56,53 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <p className="mt-0.5 text-sm text-forest-500">{wa.phoneNumberId ? <>Ligado a <b className="text-forest-800">{wa.display || wa.phoneNumberId}</b>{wa.lastTestedAt && <> · desde {formatDateTime(wa.lastTestedAt)}</>}</> : 'Nenhum número ligado ainda.'}</p>
             {wa.lastError && <p className="mt-1 text-sm text-red-600">{wa.lastError}</p>}
           </div>
-          {canManage && wa.phoneNumberId && <ActionForm action={disconnectWhatsappAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar o número? Mensagens novas deixam de entrar no Nutra." />}
-        </div>
-        {ctx.org.isDemo ? <p className="rounded-xl bg-forest-50 px-3 py-2.5 text-sm text-forest-600">A organização de demonstração não se conecta a números reais.</p>
-          : !g.ready ? <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">Siga o passo a passo abaixo. Assim que o token estiver no servidor, os números da empresa aparecem aqui para escolher.</p>
-          : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações escolhe o número.</p>
-          : (
-            <div className="space-y-3">
-              {discovery?.error && <p role="alert" className="text-sm text-red-600">{discovery.error}</p>}
-              {discovery && discovery.numbers.length > 0 ? (
-                <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">{discovery.numbers.map((n) => (
-                  <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                    <span><span className="block font-semibold text-forest-900">{n.display}</span>
-                      <span className="block text-xs text-forest-400">{n.name ?? 'Sem nome verificado'}{n.quality ? ` · qualidade ${n.quality}` : ''}</span></span>
-                    {wa.phoneNumberId === n.id ? <span className="text-sm font-semibold text-leaf-700">Em uso</span> : (
-                      <ActionForm action={connectWhatsappAction} submit="Usar este número" submitClass="btn text-sm">
-                        <input type="hidden" name="phoneNumberId" value={n.id} /><input type="hidden" name="wabaId" value={n.wabaId} /><input type="hidden" name="display" value={n.display} />
-                      </ActionForm>
-                    )}
-                  </li>))}
-                </ul>
-              ) : !discovery?.error && <p className="text-sm text-forest-500">O token não mostrou nenhum número. Informe o ID da conta do WhatsApp (aparece em WhatsApp › Configuração da API, no app da Meta).</p>}
-              <form className="flex flex-wrap items-end gap-2" method="get">
-                <label className="label min-w-[16rem] flex-1">ID da conta do WhatsApp Business (só se o número não apareceu)
-                  <input name="waba" inputMode="numeric" defaultValue={sp.waba ?? ''} className="input mt-1" placeholder="Ex.: 102290129340398" /></label>
-                <button className="btn-secondary">Buscar números</button>
-              </form>
+          {canManage && wa.phoneNumberId && (
+            <div className="flex flex-wrap gap-2">
+              {embedded && <ActionForm action={registerWhatsappAction} submit="Registrar número" submitClass="btn-secondary" />}
+              <ActionForm action={disconnectWhatsappAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar o número? Mensagens novas deixam de entrar no Nutra e o token é apagado do cofre." />
             </div>
           )}
+        </div>
+        {ctx.org.isDemo ? <p className="rounded-xl bg-forest-50 px-3 py-2.5 text-sm text-forest-600">A organização de demonstração não se conecta a números reais.</p>
+          : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações conecta o número.</p>
+          : embedded ? (
+            <div className="space-y-2 rounded-xl border border-forest-100 bg-gradient-to-br from-white to-leaf-50/40 p-4">
+              <p className="text-sm text-forest-600">{wa.phoneNumberId ? 'Para trocar de número, conecte de novo: o número novo substitui o atual.' : 'Tenha em mãos o número novo (fora de qualquer app do WhatsApp) para receber o código por SMS ou ligação.'}</p>
+              <WhatsappConnect appId={waApp!.appId!} configId={waApp!.configId!} action={connectWhatsappEmbeddedAction} label={wa.phoneNumberId ? 'Conectar outro número' : 'Conectar WhatsApp'} />
+            </div>
+          )
+          : !legacyToken ? <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">{platformAdmin ? 'Falta o ID da configuração do cadastro incorporado (campo abaixo). Assim que for salvo, o botão "Conectar WhatsApp" aparece aqui.' : 'A Renowa está liberando a conexão do WhatsApp. Quando estiver pronta, o botão "Conectar WhatsApp" aparece aqui.'}</p>
+          : null}
+        {canManage && !ctx.org.isDemo && legacyToken && (
+          <div className="space-y-3">
+            {embedded && <p className="text-xs font-semibold uppercase tracking-wide text-forest-400">Ou escolha um número que o token do servidor já enxerga</p>}
+            {discovery?.error && <p role="alert" className="text-sm text-red-600">{discovery.error}</p>}
+            {discovery && discovery.numbers.length > 0 ? (
+              <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">{discovery.numbers.map((n) => (
+                <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                  <span><span className="block font-semibold text-forest-900">{n.display}</span>
+                    <span className="block text-xs text-forest-400">{n.name ?? 'Sem nome verificado'}{n.quality ? ` · qualidade ${n.quality}` : ''}</span></span>
+                  {wa.phoneNumberId === n.id ? <span className="text-sm font-semibold text-leaf-700">Em uso</span> : (
+                    <ActionForm action={connectWhatsappAction} submit="Usar este número" submitClass="btn text-sm">
+                      <input type="hidden" name="phoneNumberId" value={n.id} /><input type="hidden" name="wabaId" value={n.wabaId} /><input type="hidden" name="display" value={n.display} />
+                    </ActionForm>
+                  )}
+                </li>))}
+              </ul>
+            ) : !discovery?.error && <p className="text-sm text-forest-500">O token não mostrou nenhum número. Informe o ID da conta do WhatsApp (aparece em WhatsApp › Configuração da API, no app da Meta).</p>}
+            <form className="flex flex-wrap items-end gap-2" method="get">
+              <label className="label min-w-[16rem] flex-1">ID da conta do WhatsApp Business (só se o número não apareceu)
+                <input name="waba" inputMode="numeric" defaultValue={sp.waba ?? ''} className="input mt-1" placeholder="Ex.: 102290129340398" /></label>
+              <button className="btn-secondary">Buscar números</button>
+            </form>
+          </div>
+        )}
+        {platformAdmin && (
+          <ActionForm action={saveWhatsappConfigIdAction} submit="Salvar" className="flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-forest-200 p-3">
+            <label className="label min-w-[16rem] flex-1">ID da configuração do cadastro incorporado (Facebook Login for Business) · só plataforma
+              <input name="configId" inputMode="numeric" defaultValue={waApp?.configId ?? ''} className="input mt-1" placeholder="Ex.: 1234567890123456" /></label>
+          </ActionForm>
+        )}
       </section>
     );
   }

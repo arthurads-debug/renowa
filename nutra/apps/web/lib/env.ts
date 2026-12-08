@@ -44,10 +44,12 @@ export function safeNext(v: string | null | undefined, fallback = '/'): string {
  */
 export function whatsappWebhookEnv() {
   const appSecret = process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || null;
-  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN
-    || (appSecret ? createHmac('sha256', appSecret).update('nutra-whatsapp-webhook').digest('hex').slice(0, 32) : null);
+  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN || (appSecret ? webhookVerifyToken(appSecret) : null);
   return { verifyToken, appSecret };
 }
+
+/** Token de verificação do webhook derivado do segredo do app (não revela o segredo). */
+export const webhookVerifyToken = (appSecret: string) => createHmac('sha256', appSecret).update('nutra-whatsapp-webhook').digest('hex').slice(0, 32);
 
 /** Envio pela Cloud API: token permanente de usuário do sistema (WHATSAPP_ACCESS_TOKEN). */
 export function whatsappEnv() {

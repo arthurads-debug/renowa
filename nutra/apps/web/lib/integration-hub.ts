@@ -1,5 +1,5 @@
 import 'server-only';
-import { adAppStatus, amPlatformAdmin, listAdLogins, listIntegrations, whatsappConnection, type AdLogin } from '@nutra/domain';
+import { adAppStatus, amPlatformAdmin, listAdLogins, listIntegrations, platformWhatsappStatus, whatsappConnection, type AdLogin } from '@nutra/domain';
 import { adsReady } from './ads';
 import { hasEnv } from './env';
 import { asCurrentUser, type AppContext } from './session';
@@ -30,13 +30,14 @@ export const HUB_HREF: Record<HubKey, string> = {
 export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[]; platformAdmin: boolean }> {
   const org = ctx.org.organizationId;
   const canAds = ctx.permissions.has('marketing.read');
-  const { rows, wa, apps, logins, platformAdmin } = await asCurrentUser(async (tx) => {
+  const { rows, wa, apps, logins, platformAdmin, waApp } = await asCurrentUser(async (tx) => {
     const rows = ctx.permissions.has('integrations.read') ? await listIntegrations(tx, org) : [];
     const wa = await whatsappConnection(tx, org);
     const apps = await adAppStatus(tx);
     const logins: AdLogin[] = canAds ? await listAdLogins(tx, org) : [];
     const platformAdmin = await amPlatformAdmin(tx);
-    return { rows, wa, apps, logins, platformAdmin };
+    const waApp = await platformWhatsappStatus(tx).catch(() => ({ appId: null, configId: null }));
+    return { rows, wa, apps, logins, platformAdmin, waApp };
   });
   const status = new Map(rows.map((r) => [r.provider, r]));
   const ready = adsReady(apps);
@@ -52,16 +53,18 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
   const waState = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
     if (wa.lastError) return { state: 'error', detail: wa.lastError, cta: 'Resolver' };
     if (wa.phoneNumberId) return { state: 'connected', detail: `Número ${wa.display || wa.phoneNumberId}`, cta: 'Gerenciar' };
+    if (waApp.appId && waApp.configId) return { state: 'ready', detail: 'Pronto: é só clicar em Conectar WhatsApp', cta: 'Conectar WhatsApp' };
     const tokenOk = hasEnv('WHATSAPP_ACCESS_TOKEN') && hasEnv('META_APP_ID') && hasEnv('META_APP_SECRET');
-    return tokenOk ? { state: 'ready', detail: 'Escolha o número da empresa', cta: 'Escolher número' } : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
+    if (tokenOk) return { state: 'ready', detail: 'Escolha o número da empresa', cta: 'Escolher número' };
+    return platformAdmin ? { state: 'pending', detail: 'Falta o ID da configuração da Meta', cta: 'Configurar' } : { state: 'pending', detail: 'Em liberação pela Renowa', cta: 'Ver detalhes' };
   };
 
   const invoiceState = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
     const r = status.get('invoice_provider');
     const env = r?.config?.environment === 'producao' ? 'produção' : 'homologação (teste)';
-    if (r?.status === 'connected' && r.last_error) return { state: 'error', detail: r.last_error, cta: 'Resolver' };
+    if (r?.config?.mode === 'focus' && r.status === 'connected' && r.last_error) return { state: 'error', detail: r.last_error, cta: 'Resolver' };
     if (r?.status === 'connected') return { state: 'connected', detail: `Focus NFe em ${env}`, cta: 'Ver detalhes' };
-    if (r) return { state: 'ready', detail: `Token salvo (${env}); falta a primeira nota`, cta: 'Ver detalhes' };
+    if (r?.config?.mode === 'focus') return { state: 'ready', detail: `Token salvo (${env}); falta a primeira nota`, cta: 'Ver detalhes' };
     return { state: 'pending', detail: 'Registro manual; emissão pela Focus a conectar', cta: 'Conectar' };
   };
 

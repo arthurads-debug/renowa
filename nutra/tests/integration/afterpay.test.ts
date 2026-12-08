@@ -208,6 +208,18 @@ d('AfterPay: pedidos importados e situação acompanhada (Postgres real)', () =>
     expect((await db.pool.query('select count(*)::int n from public.stock_movements where organization_id = $1', [org]).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n).toBe(stock);
   });
 
+  it('endereço do webhook completa pedido já importado sem endereço; endereço existente não muda', async () => {
+    await apply(null, 'em_transito', { code: 'ORDNOADDR1', customer: { name: 'Sem Endereço', email: 'semend@teste.local' },
+      items: [{ product: { code: 'PRDX', name: 'Produto X' }, offer: { price_cents: 1000 } }] }, {}, true);
+    expect((await row('ORDNOADDR1')).shipping_address).toBeNull();
+    await apply('idem-addr-0001', 'rota_entrega', order('ORDNOADDR1'));
+    expect((await row('ORDNOADDR1')).shipping_address).toMatchObject({ street: 'Rua das Flores', number: '120', zip: '66010000', city: 'Belém' });
+    const other = order('ORDNOADDR1'); (other.customer.address as Record<string, string>).line = 'Avenida Outra, 9';
+    await apply('idem-addr-0002', 'entregue', other);
+    expect((await row('ORDNOADDR1')).shipping_address).toMatchObject({ street: 'Rua das Flores', number: '120' });
+    expect((await row('ORDNOADDR1')).items).toBe(1);
+  });
+
   it('token recusado e formato desconhecido viram aviso claro, sem valores', async () => {
     const run: ServiceRun = (fn) => asService(db, fn);
     const due = () => db.pool.query("update private.afterpay_links set last_sync_at = now() - interval '1 hour' where organization_id = $1", [org]);

@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import type { Db } from '@nutra/database';
 import { createOrganization } from '@nutra/domain';
 import { bullPublisher, consumeOnce, relayOnce, startConsumers, type DomainEvent } from '@nutra/events';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -18,6 +18,7 @@ d('outbox transacional e consumidores idempotentes', () => {
 
   it('rollback da transação não deixa evento órfão', async () => {
     const u = await createUser(db, 'rb');
+    await allowOrgCreation(db, u.id);
     const slug = uniqueSlug('rb');
     await expect(asUser(db, u.id, async (tx) => { await createOrganization(tx, { name: 'Rollback', slug }); throw new Error('falha depois'); })).rejects.toThrow('falha depois');
     const r = await asService(db, (tx) => tx.query(`select 1 from public.outbox_events where payload->'after'->>'slug' = $1`, [slug]));
@@ -26,6 +27,7 @@ d('outbox transacional e consumidores idempotentes', () => {
 
   it('relay publica cada evento uma vez; falha reagenda com backoff', async () => {
     const u = await createUser(db, 'relay');
+    await allowOrgCreation(db, u.id);
     await asUser(db, u.id, (tx) => createOrganization(tx, { name: 'Relay', slug: uniqueSlug('relay') }));
     const seen: DomainEvent[] = [];
     let fail = true;
@@ -44,6 +46,7 @@ d('outbox transacional e consumidores idempotentes', () => {
 
   it('relays concorrentes não publicam o mesmo evento duas vezes', async () => {
     const u = await createUser(db, 'conc');
+    await allowOrgCreation(db, u.id);
     for (let i = 0; i < 5; i++) await asUser(db, u.id, (tx) => createOrganization(tx, { name: `Conc ${i}`, slug: uniqueSlug('conc') }));
     const seen: string[] = [];
     const slow = async (e: DomainEvent) => { await new Promise((r) => setTimeout(r, 5)); seen.push(e.id); };

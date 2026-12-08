@@ -24,3 +24,4 @@ export * from './claudia';
 export * from './claudia-areas';
 export * from './executive';
 export * from './sales-map';
+export * from './seller-panel';

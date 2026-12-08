@@ -6,7 +6,7 @@ import {
   getOrder, listIncidents, listReturns, listShipments, logisticsSummary, myMemberships, openIncident, openReturn, orderLogistics, realtimeSnapshot,
   saveProduct, setTracking, transitionOrder, updateIncident,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -23,6 +23,7 @@ d('Fase 5 · Logística (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'log-dono'); seller = await createUser(db, 'log-vend'); logi = await createUser(db, 'log-logi');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Logística', slug: uniqueSlug('lg') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: logi.email, role: 'logistics' }));
@@ -95,6 +96,7 @@ d('Organização de demonstração (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     user = await createUser(db, 'demo-user'); other = await createUser(db, 'demo-outro');
+    await allowOrgCreation(db, user.id);
     realOrg = await asUser(db, user.id, (tx) => createOrganization(tx, { name: 'Real', slug: uniqueSlug('real') }));
   });
   afterAll(() => db.end());

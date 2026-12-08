@@ -4,7 +4,7 @@ import {
   addMember, cancelPayable, createCustomer, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
   listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, transitionOrder,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -24,6 +24,7 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'fin-dono'); fin = await createUser(db, 'fin-fin'); seller = await createUser(db, 'fin-vend'); analyst = await createUser(db, 'fin-anal');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Financeiro', slug: uniqueSlug('fn') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: fin.email, role: 'finance' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));

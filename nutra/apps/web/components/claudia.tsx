@@ -97,6 +97,14 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
     setV((cur) => cur && { ...cur, error: undefined, timeline: [...cur.timeline, { role: 'user', text: msg, at: new Date().toISOString() }] });
     start(async () => setV(await claudiaSendAction(msg)));
   };
+  // Outras telas abrem a Cláudia já com uma pergunta (ex.: cartões do painel do vendedor).
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t.trim()) { asked.current = t; setOpen(true); } };
+    window.addEventListener('claudia:ask', on);
+    return () => window.removeEventListener('claudia:ask', on);
+  }, []);
+  useEffect(() => { if (open && v && !busy && asked.current) { const t = asked.current; asked.current = null; send(t); } }, [open, v, busy]);
   const okCount = (x: ClaudiaView | null) => x?.timeline.filter((t) => t.role === 'action' && t.ok).length ?? 0;
   const confirm = (ok: boolean) => start(async () => {
     const before = okCount(v); const next = await claudiaConfirmAction(ok);

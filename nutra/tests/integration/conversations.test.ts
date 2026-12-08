@@ -5,7 +5,7 @@ import {
   createCustomer, createCustomerFromConversation, createDemoOrganization, createOrder, createOrganization, getConversation, ingestInbound,
   ingestStatus, listConversations, listNotifications, saveProduct, setConversationAgent, setConversationStatus, transitionOrder,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 let seq = 0;
@@ -23,6 +23,7 @@ d('Fase 3 · Atendimentos (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'at-dono'); sup = await createUser(db, 'at-sup'); s1 = await createUser(db, 'at-v1'); s2 = await createUser(db, 'at-v2');
+    await allowOrgCreation(db, owner.id);
     fin = await createUser(db, 'at-fin');
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Atendimento', slug: uniqueSlug('at') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: sup.email, role: 'supervisor' }));

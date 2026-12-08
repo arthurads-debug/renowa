@@ -7,7 +7,7 @@ import {
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { funnelConsumer, runFunnels } from '@nutra/automation-engine';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 const day = (offset: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date(Date.now() - offset * 86400_000));
@@ -27,6 +27,7 @@ d('Jornada do cliente: anúncio → funil → atendente → venda (Postgres real
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'jr-dono'); seller = await createUser(db, 'jr-vend'); outsider = await createUser(db, 'jr-fora');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Jornada', slug: uniqueSlug('jr') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => connectWhatsapp(tx, org, { phoneNumberId: String(700000000000 + Math.floor(Math.random() * 1e9)), wabaId: '123456789', display: '+55 91 0000-0000' }));

@@ -56,7 +56,7 @@ function Sidebar({ ctx, menu, unread }: { ctx: AppContext; menu: MenuSection[]; 
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ctx = await appContext();
-  const menu = buildMenu(ctx.permissions);
+  const menu = buildMenu(ctx.permissions, ctx.org.role);
   const real = ctx.memberships.find((m) => !m.isDemo);
   const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const tasks = ctx.permissions.has('tasks.read') ? await asCurrentUser((tx) => myOpenTasks(tx, ctx.org.organizationId)).catch(() => null) : null;

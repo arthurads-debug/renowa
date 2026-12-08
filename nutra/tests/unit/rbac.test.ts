@@ -43,6 +43,15 @@ describe('Menu por permissão', () => {
     expect(keys).not.toContain('administracao');
   });
 
+  it('cargo vendedor recebe o menu enxuto, começando pelo Meu painel', () => {
+    const items = buildMenu(permissionsOf('seller'), 'seller').flatMap((s) => s.items).map((i) => i.key);
+    expect(items[0]).toBe('meu-painel');
+    expect(items).toEqual(expect.arrayContaining(['atendimentos', 'pedidos', 'clientes', 'tarefas']));
+    expect(items).not.toContain('crm');
+    expect(items).not.toContain('estoque');
+    expect(buildMenu(permissionsOf('owner'), 'owner').flatMap((s) => s.items).map((i) => i.key)).toContain('mapa');
+  });
+
   it('financeiro vê conciliação; marketing não', () => {
     const has = (role: 'finance' | 'marketing') => buildMenu(permissionsOf(role)).flatMap((s) => s.items).some((i) => i.key === 'conciliacao');
     expect(has('finance')).toBe(true);

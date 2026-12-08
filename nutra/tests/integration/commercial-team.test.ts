@@ -7,7 +7,7 @@ import {
   listNotifications, listOrders, listTasks, markNotificationsRead, moveDeal, realtimeSnapshot, receiveOrder, salesReport, saveCustomerPrivate,
   saveKit, saveProduct, setTaskStatus, teamPerformance, transitionOrder, unreadCount,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
@@ -26,7 +26,9 @@ d('Fases 2, 8 e 9 · comercial, equipe e painéis (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'dono2'); seller = await createUser(db, 'vend2'); analyst = await createUser(db, 'anal');
+    await allowOrgCreation(db, owner.id);
     tv = await createUser(db, 'tv'); mkt = await createUser(db, 'mkt'); stranger = await createUser(db, 'fora');
+    await allowOrgCreation(db, stranger.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Nutra Comercial', slug: uniqueSlug('c') }));
     await asUser(db, stranger.id, (tx) => createOrganization(tx, { name: 'Outra', slug: uniqueSlug('o') }));
     for (const [u, role] of [[seller, 'seller'], [analyst, 'analyst'], [tv, 'tv'], [mkt, 'marketing']] as const)

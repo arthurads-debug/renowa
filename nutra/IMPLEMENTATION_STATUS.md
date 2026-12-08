@@ -234,6 +234,17 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Localização pelo CEP do endereço de entrega: BrasilAPI (ponto) → centro oficial do município no IBGE → ViaCEP → nome da cidade no IBGE; rotina de minuto em minuto, cache permanente, sem dado pessoal | ✅ com APIs simuladas nos testes · 🟡 chamadas reais só depois da migration em produção | `geo-core.ts`, `sales-map.test.ts`, INTEGRATIONS.md |
 | Entram os pedidos confirmados e já enviados no período; frustrado = financeiro frustrado/estornado ou devolvendo/devolvido; rastreio das integrações atualiza a situação sozinho | ✅ | `sales_map` |
 
+## Painel do vendedor, metas por vendedor, faixas de faturamento e cadastro só de vendedor — ✅ código e testes · ⏳ migrations `20261214000100_seller_panel` e `20261214000200_seller_only_signup` ainda NÃO aplicadas em produção (aguardando autorização)
+
+| Item | Estado | Onde |
+|---|---|---|
+| Meu painel (`/vendedor`): leads de atendimento urgente (passaram por todo o funil de automação e ninguém da equipe respondeu; só fila e as próprias conversas, mais antigos primeiro, com tempo de espera), vendas de hoje/mês, recebido no mês, metas, faixas de faturamento, pendências dos próprios pedidos, posição no ranking do mês e cartão da Cláudia com perguntas prontas | ✅ testes de integração · 🟡 tela não conferida no navegador (sessão local deslogada) | `seller_panel`, `vendedor/page.tsx` |
+| Vendedor entra direto no Meu painel e vê o menu enxuto (Meu painel, Notificações, Atendimentos, Pedidos, Clientes, Tarefas, Produtos, Comissões); demais rotas continuam protegidas pelas permissões | ✅ teste unitário | `buildMenu(perms, role)`, `SELLER_MENU_KEYS` |
+| Metas diária, semanal (segunda a domingo) e mensal de cada vendedor, definidas em Equipe › Metas; campo vazio remove; vendedor só vê as próprias | ✅ | `seller_targets`, `seller_targets_overview` |
+| Faixas de faturamento (placas, como nos gateways): valor, prêmio, acumulado ou mensal, recebido ou vendido; botão de faixas sugeridas 10K a 1 milhão; conquista gravada uma vez pela rotina de minuto em minuto, com aviso ao vendedor e a quem gerencia metas | ✅ | `revenue_tiers`, `revenue_tier_achievements`, `revenue_tiers_check` (em `drainEvents`) |
+| Cláudia: nova área `meu_painel`; cartões do painel abrem a Cláudia já com a pergunta | ✅ | `claudia-areas.ts`, evento `claudia:ask` |
+| Cadastro aberto cria só conta de vendedor: conta nova não abre organização (tela "Aguardando liberação"); abre organização só quem já é proprietário de organização real (proprietários atuais liberados em `private.org_creators`); só o proprietário convida proprietário; convite começa em Vendedor | ✅ testes de integração | `create_organization`, `can_create_organization`, `invitations_owner_only` |
+
 ## Pendências da Fase 1
 | Item | Estado | Evidência |
 |---|---|---|

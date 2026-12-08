@@ -5,7 +5,7 @@ import {
   getConversation, ingestInbound, linkAdToCampaign, listAdSpend, listCampaigns, marketingReport, trafficDashboard, receiveOrder, recordAdSpend, saveProduct,
   setConversationCampaign, setOrderCampaign, trackingSummary, transitionOrder, updateCampaign, campaignUtmLink, campaignWhatsAppLink,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 let seq = 0;
@@ -27,6 +27,7 @@ d('Fase 6 · Marketing (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'mk-dono'); mkt = await createUser(db, 'mk-mkt'); seller = await createUser(db, 'mk-vend');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Marketing', slug: uniqueSlug('mk') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: mkt.email, role: 'marketing' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));

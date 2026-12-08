@@ -5,7 +5,7 @@ import {
 } from '@nutra/domain';
 import { businessDate, ROLES } from '@nutra/shared';
 import { geocodeAddresses, geocodePending, type ServiceRun } from '../../apps/web/lib/geo-core';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -55,6 +55,7 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'map-owner'); seller = await createUser(db, 'map-seller'); mkt = await createUser(db, 'map-mkt');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Mapa', slug: uniqueSlug('m') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: mkt.email, role: 'marketing' }));

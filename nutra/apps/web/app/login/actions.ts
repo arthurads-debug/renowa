@@ -29,7 +29,7 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
     emailRedirectTo: `${publicOrigin(await headers())}/nutra/auth/callback?next=/`, // confirmou o e-mail → já entra
   } });
   if (error) return { ok: false, message: 'Não foi possível criar a conta. Verifique os dados.' };
-  return { ok: true, message: 'Conta criada. Confirme o e-mail recebido e depois entre.' };
+  return { ok: true, message: 'Conta de vendedor criada. Confirme o e-mail recebido e peça ao proprietário para liberar seu acesso.' };
 }
 
 export async function signOut() {

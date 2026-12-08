@@ -118,3 +118,9 @@ export async function deleteDemoOrganization(tx: Tx, orgId: string): Promise<voi
   uuid.parse(orgId);
   await guard(tx.query('select public.delete_demo_organization($1)', [orgId]));
 }
+
+/** Cadastro aberto é só de vendedor: abre organização quem já é proprietário (ou foi liberado pela plataforma). */
+export async function canCreateOrganization(tx: Tx): Promise<boolean> {
+  const { rows } = await tx.query<{ ok: boolean }>('select public.can_create_organization() as ok');
+  return rows[0]?.ok === true;
+}

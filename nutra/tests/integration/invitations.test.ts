@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '@nutra/database';
 import { acceptMyInvitations, addMember, createOrganization, inviteMember, listInvitations, listMembers, revokeInvitation } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -17,6 +17,7 @@ d('Convites para quem ainda não tem conta (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'conv-dono'); manager = await createUser(db, 'conv-adm');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Convites', slug: uniqueSlug('cv') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: manager.email, role: 'admin' }));
   });
@@ -41,6 +42,20 @@ d('Convites para quem ainda não tem conta (Postgres real)', () => {
     const u = await createUser(db, 'conv-existe');
     expect((await asUser(db, owner.id, (tx) => inviteMember(tx, org, { email: u.email, role: 'analyst' }))).kind).toBe('member');
     await expect(asUser(db, owner.id, (tx) => inviteMember(tx, org, { email: u.email, role: 'analyst' }))).rejects.toThrow(/já é membro/);
+  });
+
+  it('cadastro aberto é só de vendedor: conta nova não abre organização; proprietário convida proprietário', async () => {
+    const uid = await signUp(db, `aberto-${randomUUID().slice(0, 6)}@teste.local`);
+    await expect(asUser(db, uid, (tx) => createOrganization(tx, { name: 'Minha', slug: uniqueSlug('x') }))).rejects.toThrow(/conta é de vendedor/);
+    expect((await asUser(db, uid, (tx) => tx.query<{ ok: boolean }>('select public.can_create_organization() as ok'))).rows[0]!.ok).toBe(false);
+    expect((await asUser(db, owner.id, (tx) => tx.query<{ ok: boolean }>('select public.can_create_organization() as ok'))).rows[0]!.ok).toBe(true);
+    const email = `novo-dono-${randomUUID().slice(0, 6)}@teste.local`;
+    expect((await asUser(db, owner.id, (tx) => inviteMember(tx, org, { email, role: 'owner' }))).kind).toBe('invited');
+    const nd = await signUp(db, email);
+    expect(await asUser(db, nd, (tx) => acceptMyInvitations(tx))).toBe(1);
+    expect((await asUser(db, owner.id, (tx) => listMembers(tx, org))).find((x) => x.userId === nd)?.role).toBe('owner');
+    // virou proprietário de organização real: pode abrir outra
+    expect(await asUser(db, nd, (tx) => createOrganization(tx, { name: 'Segunda', slug: uniqueSlug('y') }))).toBeTruthy();
   });
 
   it('anti-escalonamento: administrador não convida proprietário; sem permissão não convida', async () => {

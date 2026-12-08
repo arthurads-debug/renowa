@@ -10,7 +10,7 @@ export function AddMember({ roles }: { roles: RoleOpt[] }) {
   return (
     <form action={a} className="flex flex-wrap items-end gap-2">
       <div className="min-w-64 flex-1"><label className="label" htmlFor="email">E-mail (com ou sem conta no Nutra)</label><input className="input" id="email" name="email" type="email" required /></div>
-      <div><label className="label" htmlFor="role">Cargo</label><select className="input" id="role" name="role">{roles.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</select></div>
+      <div><label className="label" htmlFor="role">Cargo</label><select className="input" id="role" name="role" defaultValue={roles.some((r) => r.key === 'seller') ? 'seller' : undefined}>{roles.map((r) => <option key={r.key} value={r.key}>{r.name}</option>)}</select></div>
       <button className="btn" disabled={p}>Convidar</button><Msg s={s} />
     </form>
   );

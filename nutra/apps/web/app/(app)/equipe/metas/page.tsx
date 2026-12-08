@@ -1,4 +1,4 @@
-import { goalProgress, listActiveMembers } from '@nutra/domain';
+import { goalProgress, listActiveMembers, sellerTargetsOverview } from '@nutra/domain';
 import { GOAL_METRICS, businessDate, formatBRL, type GoalMetric } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, isoDay } from '@/lib/period';
@@ -6,14 +6,16 @@ import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { Progress } from '@/components/ui/bars';
 import { TeamNav } from '../nav';
-import { createGoalAction, deleteGoalAction } from '../actions';
+import { createGoalAction, deleteGoalAction, saveSellerTargetsAction } from '../actions';
 
 export const metadata = { title: 'Metas' };
 
 export default async function Page() {
   const ctx = await requirePermission('goals.manage');
   const org = ctx.org.organizationId;
-  const [goals, members] = await asCurrentUser((tx) => Promise.all([goalProgress(tx, org), listActiveMembers(tx, org)]));
+  const [goals, members, targets] = await asCurrentUser((tx) => Promise.all([goalProgress(tx, org), listActiveMembers(tx, org), sellerTargetsOverview(tx, org)]));
+  const withTargets = new Set(targets.map((t) => t.userId));
+  const sellers = members.filter((m) => m.role === 'seller' || withTargets.has(m.userId));
   const today = businessDate();
   const fmt = (metric: string, v: number) => (GOAL_METRICS[metric as GoalMetric]?.money ? formatBRL(v) : v.toLocaleString('pt-BR'));
   return (
@@ -21,8 +23,35 @@ export default async function Page() {
       <PageHeader eyebrow="Equipe" title="Metas" description="O progresso é medido ao vivo pelo banco a partir dos pedidos. Meta sem colaborador vale para a equipe toda.">
         <TeamNav current="/equipe/metas" perms={ctx.permissions} />
       </PageHeader>
+      <section className="card">
+        <h2 className="text-lg font-bold text-forest-900">Metas de cada vendedor</h2>
+        <p className="mb-4 mt-1 text-sm text-forest-400">Diária, semanal (segunda a domingo) e mensal. Valem todo dia, semana e mês e aparecem no painel do vendedor. Campo vazio = sem meta.</p>
+        {sellers.length === 0 ? <p className="text-sm text-forest-400">Nenhum vendedor ativo. Convide em Permissões com o cargo Vendedor.</p> : (
+          <ul className="space-y-3">{sellers.map((m) => {
+            const mine = targets.filter((t) => t.userId === m.userId);
+            const metric = (mine[0]?.metric ?? 'orders_confirmed_cents') as GoalMetric;
+            const val = (p: string) => { const t = mine.find((x) => x.period === p); return t ? (GOAL_METRICS[metric].money ? formatBRL(t.target) : String(t.target)) : ''; };
+            return (
+              <li key={m.userId} className="rounded-2xl border border-forest-100 p-4">
+                <ActionForm action={saveSellerTargetsAction} submit="Salvar metas" className="grid items-end gap-3 sm:grid-cols-12">
+                  <input type="hidden" name="userId" value={m.userId} />
+                  <p className="font-semibold text-forest-900 sm:col-span-12">{m.name}</p>
+                  <label className="label sm:col-span-3">Indicador<select name="metric" defaultValue={metric} className="input mt-1">{Object.entries(GOAL_METRICS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
+                  {(['day', 'week', 'month'] as const).map((p) => {
+                    const t = mine.find((x) => x.period === p);
+                    return (
+                      <label key={p} className="label sm:col-span-3">{p === 'day' ? 'Meta diária' : p === 'week' ? 'Meta semanal' : 'Meta mensal'}
+                        <input name={p} defaultValue={val(p)} inputMode="decimal" placeholder="—" className="input mt-1" />
+                        {t && <span className="mt-1 block text-[11px] font-normal text-forest-400">agora: {fmt(t.metric, t.actual)} ({Math.round((t.actual / Math.max(1, t.target)) * 100)}%)</span>}
+                      </label>);
+                  })}
+                </ActionForm>
+              </li>);
+          })}</ul>
+        )}
+      </section>
       <details className="card group">
-        <summary className="flex cursor-pointer list-none items-center justify-between font-bold text-forest-900">Nova meta <span className="text-leaf-500 transition group-open:rotate-45">＋</span></summary>
+        <summary className="flex cursor-pointer list-none items-center justify-between font-bold text-forest-900">Nova meta de período (campanha) <span className="text-leaf-500 transition group-open:rotate-45">＋</span></summary>
         <ActionForm action={createGoalAction} submit="Criar meta" reset className="mt-4 grid gap-3 sm:grid-cols-6">
           <label className="label sm:col-span-3">Nome<input name="name" required minLength={2} className="input mt-1" /></label>
           <label className="label sm:col-span-3">Indicador<select name="metric" className="input mt-1">{Object.entries(GOAL_METRICS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>

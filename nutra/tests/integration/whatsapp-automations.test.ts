@@ -7,7 +7,7 @@ import {
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, render, variables } from '@nutra/automation-engine';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 let seq = 0;
@@ -31,6 +31,7 @@ d('WhatsApp, automações, notas fiscais, Paylog e IA (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'wa-dono'); seller = await createUser(db, 'wa-vend'); fin = await createUser(db, 'wa-fin');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'WhatsApp', slug: uniqueSlug('wa') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: fin.email, role: 'finance' }));

@@ -7,7 +7,7 @@ import {
 import { drainOnce } from '@nutra/events/outbox';
 import { funnelConsumer, matchOption, runFunnels } from '@nutra/automation-engine';
 import type { FunnelFlow } from '@nutra/validation';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 let seq = 0;
@@ -56,6 +56,7 @@ d('Funis de WhatsApp (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'fu-dono'); seller = await createUser(db, 'fu-vend');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Funis', slug: uniqueSlug('fu') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     phoneId = num();

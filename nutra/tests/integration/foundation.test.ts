@@ -5,7 +5,7 @@ import {
   addMember, changeMemberRole, createOperation, createOrganization, DomainError, listAudit, listMembers,
   listIntegrations, monitoringSummary, myMemberships, myPermissions, setMemberStatus, updateOrganization, verifyAuditChain,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -20,7 +20,9 @@ d('Fase 1 · organizações, RBAC, RLS e auditoria (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'dono');
+    await allowOrgCreation(db, owner.id);
     other = await createUser(db, 'outro');
+    await allowOrgCreation(db, other.id);
     seller = await createUser(db, 'vend');
     adminU = await createUser(db, 'adm');
     orgA = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Nutra A', slug: uniqueSlug('a') }));

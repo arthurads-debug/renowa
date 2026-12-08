@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@nutra/database';
 import { MENU, ROLE_KEYS, ROLES, type RoleKey } from '@nutra/shared';
 import {
-  addMember, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
+  addMember, sellerPanel, sellerTargetsOverview, listRevenueTiers, listTierAchievements, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
   listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot, flowSnapshot,
   salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
@@ -11,7 +11,7 @@ import {
   executiveSummary, salesMap,
   listAutomations, listAutomationRuns, whatsappConnection, listInvoices, ordersWithoutInvoice, stockOverview, stockMovements, stockReport,
 } from '@nutra/domain';
-import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
@@ -25,6 +25,7 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
   const users = {} as Record<RoleKey, { id: string; email: string }>;
   const period = () => ({ from: `${day().slice(0, 8)}01`, to: day() });
   const LOADERS: Record<string, (tx: Tx, perms: Set<string>) => Promise<unknown>> = {
+    'meu-painel': (tx) => sellerPanel(tx, org),
     'visao-geral': (tx) => dashboardSummary(tx, org),
     mapa: (tx) => salesMap(tx, org, period()),
     'tempo-real': async (tx) => { await realtimeSnapshot(tx, org); return flowSnapshot(tx, org); },
@@ -42,8 +43,8 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
     colaboradores: async (tx) => { await listActiveMembers(tx, org); await teamPerformance(tx, org, period()); },
     desempenho: (tx) => teamPerformance(tx, org, period()),
     comissoes: async (tx) => { await commissionReport(tx, org, period()); await listCommissionPlans(tx, org); },
-    metas: async (tx) => { await goalProgress(tx, org); await listActiveMembers(tx, org); },
-    premiacoes: async (tx) => { await listAwards(tx, org); await goalProgress(tx, org); },
+    metas: async (tx) => { await goalProgress(tx, org); await listActiveMembers(tx, org); await sellerTargetsOverview(tx, org); },
+    premiacoes: async (tx) => { await listAwards(tx, org); await goalProgress(tx, org); await listRevenueTiers(tx, org); await listTierAchievements(tx, org); },
     'fin-visao': (tx) => financeSummary(tx, org),
     receber: async (tx) => { await listReceivables(tx, org, { bucket: 'overdue', q: 'Teste' }); await listReceivables(tx, org, { bucket: 'all' }); },
     pagamentos: (tx) => listPayments(tx, org, { ...period(), method: 'pix', reconciled: 'all' }),
@@ -69,6 +70,7 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     users.owner = await createUser(db, 'smoke-owner');
+    await allowOrgCreation(db, users.owner.id);
     org = await asUser(db, users.owner.id, (tx) => createOrganization(tx, { name: 'Smoke', slug: uniqueSlug('s') }));
     for (const r of ROLE_KEYS.filter((r) => r !== 'owner')) {
       users[r] = await createUser(db, `smoke-${r}`);

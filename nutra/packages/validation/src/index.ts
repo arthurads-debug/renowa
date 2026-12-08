@@ -149,6 +149,29 @@ export const awardInput = z.object({
   userId: uuid, goalId: opt(uuid), title: z.string().trim().min(2).max(160), description: opt(z.string().trim().max(2000)),
   valueCents: opt(brl),
 });
+/** Metas do vendedor: diária, semanal e mensal no mesmo indicador. Campo vazio = sem meta naquele período. */
+export const sellerTargetsInput = z.object({
+  userId: uuid,
+  metric: z.enum(Object.keys(GOAL_METRICS) as [GoalMetric, ...GoalMetric[]]).default('orders_confirmed_cents'),
+  day: z.string().trim().max(30).optional(), week: z.string().trim().max(30).optional(), month: z.string().trim().max(30).optional(),
+}).transform((g, ctx) => {
+  const parse = (v: string | undefined, path: string): number | null => {
+    if (!v) return null;
+    let t: number;
+    try { t = GOAL_METRICS[g.metric].money ? parseBRL(v) : Number(v.replace(/\D/g, '')); } catch { t = NaN; }
+    if (!Number.isSafeInteger(t) || t < 0) { ctx.addIssue({ code: 'custom', message: 'valor inválido', path: [path] }); return null; }
+    return t === 0 ? null : t;
+  };
+  return { userId: g.userId, metric: g.metric, day: parse(g.day, 'day'), week: parse(g.week, 'week'), month: parse(g.month, 'month') };
+});
+/** Faixa de faturamento (placa): ao atingir o valor, o vendedor conquista a faixa e o prêmio. */
+export const revenueTierInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  threshold: brl.refine((v) => v > 0, 'informe um valor maior que zero'),
+  reward: opt(z.string().trim().max(300)),
+  scope: z.enum(['month', 'all']).default('all'),
+  metric: z.enum(['orders_confirmed_cents', 'orders_received_cents']).default('orders_received_cents'),
+});
 export const commissionPlanInput = z.object({ name: z.string().trim().min(2).max(120), userId: opt(uuid) });
 export const commissionVersionInput = z.object({
   planId: uuid, effectiveFrom: day,

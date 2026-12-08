@@ -9,7 +9,7 @@ import { businessDate } from '@nutra/shared';
 import { claudiaTurn, type ClaudiaDeps, type ClaudiaState } from '../../apps/web/lib/claudia-core';
 
 const asThread = (s: ClaudiaState) => ({ ...s, id: s.id ?? '' });
-import { asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -53,6 +53,7 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'cl-dono'); seller = await createUser(db, 'cl-vend'); logi = await createUser(db, 'cl-logi');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Loja Cláudia', slug: uniqueSlug('cl') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: logi.email, role: 'logistics' }));

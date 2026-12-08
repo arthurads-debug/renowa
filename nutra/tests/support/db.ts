@@ -14,6 +14,11 @@ export async function createUser(db: Db, label = 'u'): Promise<{ id: string; ema
   return { id: rows[0]!.id, email };
 }
 
+/** Libera a pessoa para abrir organização (cadastro aberto é só de vendedor). */
+export async function allowOrgCreation(db: Db, userId: string): Promise<void> {
+  await withService(db, (tx) => tx.query('insert into private.org_creators (user_id) values ($1) on conflict do nothing', [userId]));
+}
+
 export const asUser = withUser;
 export const asService = withService;
 export const uniqueSlug = (p = 'org') => `${p}-${randomUUID().slice(0, 8)}`;

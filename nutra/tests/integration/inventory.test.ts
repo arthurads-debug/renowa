@@ -4,7 +4,7 @@ import {
   addMember, advanceReturn, createCustomer, createDemoOrganization, createOrder, createOrganization, openReturn, saveKit, saveProduct,
   stockCount, stockEntry, stockMovements, stockOverview, stockReport, stockSettings, transitionOrder,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 
@@ -22,6 +22,7 @@ d('Estoque inteligente (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'est-dono'); seller = await createUser(db, 'est-vend'); logi = await createUser(db, 'est-logi');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Estoque', slug: uniqueSlug('es') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: logi.email, role: 'logistics' }));

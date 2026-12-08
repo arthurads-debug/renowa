@@ -13,6 +13,7 @@ import { financeSummary, listFrustrated, listPayables, listPayments, listReceiva
 import { capiSummary, trackingSummary, trafficDashboard } from './marketing';
 import { monitoringSummary } from './monitoring';
 import { salesMap } from './sales-map';
+import { sellerPanel } from './seller-panel';
 import { listMembers } from './organizations';
 import { commissionReport, listAwards, listNotifications, listTasks } from './team';
 
@@ -25,6 +26,7 @@ export interface ClaudiaPeriod { de: string; ate: string; agrupar: 'day' | 'sell
 const top = <T>(rows: T[], n = 15) => rows.slice(0, n);
 
 export const CLAUDIA_AREAS: Record<string, { tab: string; run: (tx: Tx, org: string, p: ClaudiaPeriod) => Promise<unknown> }> = {
+  meu_painel: { tab: 'Meu painel (do vendedor logado: vendas de hoje e do mês, metas diária/semanal/mensal, leads urgentes, pendências, faixas de faturamento e posição no ranking; valores em centavos)', run: (tx, org) => sellerPanel(tx, org) },
   visao_geral: { tab: 'Visão geral', run: (tx, org) => dashboardSummary(tx, org) },
   mapa_vendas: { tab: 'Mapa de vendas (pedidos enviados por cidade/estado: entregues, a caminho, frustrados)', run: async (tx, org, p) => { const m = await salesMap(tx, org, { from: p.de, to: p.ate }); return { totais: m.totals, cidades: top(m.cities, 30), estados: m.states }; } },
   relatorio_vendas: { tab: 'Relatórios', run: (tx, org, p) => salesReport(tx, org, { from: p.de, to: p.ate, group: p.agrupar }) },

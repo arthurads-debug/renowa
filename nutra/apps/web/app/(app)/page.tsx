@@ -96,6 +96,8 @@ export default async function Home() {
   const ctx = await appContext();
   // Conta só de TV (sem nenhuma outra tela) vai direto para o painel.
   if (ctx.permissions.size === 1 && ctx.permissions.has('realtime.tv')) redirect('/tv');
+  // Vendedor tem o painel dele: só o que precisa para vender e a Cláudia.
+  if (ctx.org.role === 'seller') redirect('/vendedor');
   const items = buildMenu(ctx.permissions).flatMap((s) => s.items).filter((i) => i.status === 'available');
   const byKey = new Map(items.map((i) => [i.key, i]));
   const shortcuts = SHORTCUTS.filter((s) => byKey.has(s.key)).map((s) => ({ ...s, href: byKey.get(s.key)!.href }));

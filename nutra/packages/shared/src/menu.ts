@@ -22,6 +22,7 @@ const i = (key: string, label: string, href: string, permission: Permission, pha
  */
 export const MENU: MenuSection[] = [
   { key: 'painel', label: 'Painel', items: [
+    i('meu-painel', 'Meu painel', '/vendedor', 'conversations.reply', 8, 'available'),
     i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9, 'available'),
     i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9, 'available'),
     i('mapa', 'Mapa de vendas', '/mapa', 'reports.read', 11, 'available'),
@@ -75,9 +76,12 @@ export const MENU: MenuSection[] = [
   ] },
 ];
 
-/** Menu visível para um conjunto de permissões (seções vazias somem). */
-export function buildMenu(perms: ReadonlySet<string>): MenuSection[] {
-  return MENU.map((s) => ({ ...s, items: s.items.filter((it) => perms.has(it.permission)) }))
+/** Vendedor vê só o que usa no dia a dia (o resto continua protegido pelas permissões). */
+export const SELLER_MENU_KEYS: ReadonlySet<string> = new Set(['meu-painel', 'notificacoes', 'atendimentos', 'pedidos', 'clientes', 'tarefas', 'produtos', 'comissoes']);
+
+/** Menu visível para um conjunto de permissões (seções vazias somem). Com o cargo vendedor, o menu enxuto. */
+export function buildMenu(perms: ReadonlySet<string>, role?: string): MenuSection[] {
+  return MENU.map((s) => ({ ...s, items: s.items.filter((it) => perms.has(it.permission) && (role !== 'seller' || SELLER_MENU_KEYS.has(it.key))) }))
     .filter((s) => s.items.length > 0);
 }
 

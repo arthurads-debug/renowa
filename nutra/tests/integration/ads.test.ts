@@ -5,7 +5,7 @@ import {
   attributeInbound, createOrganization, finishAdOAuth, ingestInbound, trafficDashboard, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
   listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
@@ -17,6 +17,7 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'ads-dono'); seller = await createUser(db, 'ads-vend');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Ads', slug: uniqueSlug('ads') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
   });
@@ -148,6 +149,7 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     expect(await asService(db, (tx) => adAppCredentials(tx, org, 'meta'))).toMatchObject({ secret: 'segredo-do-app-123' });
     await expect(asUser(db, seller.id, (tx) => adAppCredentials(tx, org, 'meta'))).rejects.toThrow();
     const other = await createUser(db, 'ads-outra');
+    await allowOrgCreation(db, other.id);
     const org2 = await asUser(db, other.id, (tx) => createOrganization(tx, { name: 'Outra', slug: uniqueSlug('ads2') }));
     expect(await asUser(db, other.id, (tx) => adAppCredentials(tx, org2, 'meta'))).toMatchObject({ appId: '1234567890123' }); // mesmo app para todas
     await expect(asUser(db, other.id, (tx) => adAppCredentials(tx, org, 'meta'))).rejects.toThrow(); // mas não age por empresa alheia

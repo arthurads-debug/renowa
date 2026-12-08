@@ -7,7 +7,7 @@ import {
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer } from '@nutra/automation-engine';
-import { asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
+import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
 let seq = 0;
@@ -30,6 +30,7 @@ d('Notificações no celular e WhatsApp da atendente (Postgres real)', () => {
   beforeAll(async () => {
     db = testDb();
     owner = await createUser(db, 'np-dono'); manager = await createUser(db, 'np-ger'); seller = await createUser(db, 'np-vend'); fin = await createUser(db, 'np-fin');
+    await allowOrgCreation(db, owner.id);
     org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Push', slug: uniqueSlug('np') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: manager.email, role: 'manager' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));

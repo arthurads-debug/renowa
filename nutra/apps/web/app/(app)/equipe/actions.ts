@@ -1,5 +1,5 @@
 'use server';
-import { addCommissionVersion, createCommissionPlan, createGoal, deleteGoal, grantAward, setCommissionPlanActive } from '@nutra/domain';
+import { addCommissionVersion, createCommissionPlan, createGoal, createRevenueTier, createSuggestedTiers, deleteGoal, grantAward, saveSellerTargets, setCommissionPlanActive, setRevenueTierActive } from '@nutra/domain';
 import { act, fields, type ActionState } from '@/lib/actions';
 
 export async function createGoalAction(_: ActionState, f: FormData) {
@@ -19,4 +19,16 @@ export async function addVersionAction(_: ActionState, f: FormData) {
 }
 export async function planActiveAction(_: ActionState, f: FormData) {
   return act((tx, c) => setCommissionPlanActive(tx, c.org.organizationId, String(f.get('planId')), f.get('active') === '1'), 'Plano atualizado.', ['/equipe/comissoes']);
+}
+export async function saveSellerTargetsAction(_: ActionState, f: FormData) {
+  return act((tx, c) => saveSellerTargets(tx, c.org.organizationId, fields(f)), 'Metas do vendedor salvas.', ['/equipe/metas', '/vendedor']);
+}
+export async function createTierAction(_: ActionState, f: FormData) {
+  return act((tx, c) => createRevenueTier(tx, c.org.organizationId, fields(f)), 'Faixa criada.', ['/equipe/premiacoes', '/vendedor']);
+}
+export async function suggestedTiersAction(_: ActionState, _f: FormData) {
+  return act((tx, c) => createSuggestedTiers(tx, c.org.organizationId), 'Faixas sugeridas criadas.', ['/equipe/premiacoes', '/vendedor']);
+}
+export async function tierActiveAction(_: ActionState, f: FormData) {
+  return act((tx, c) => setRevenueTierActive(tx, c.org.organizationId, String(f.get('id')), f.get('active') === '1'), 'Faixa atualizada.', ['/equipe/premiacoes', '/vendedor']);
 }

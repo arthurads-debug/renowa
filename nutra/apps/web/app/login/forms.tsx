@@ -18,13 +18,13 @@ export function AuthForms() {
         {(['in', 'up'] as const).map((m) => (
           <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
             className={`relative z-10 rounded-lg py-2 font-semibold transition-colors ${mode === m ? 'text-forest-900' : 'text-white/60 hover:text-white'}`}>
-            {m === 'in' ? 'Entrar' : 'Criar conta'}
+            {m === 'in' ? 'Entrar' : 'Sou vendedor'}
           </button>
         ))}
       </div>
 
-      <h2 className="text-2xl font-bold" style={{ fontStretch: '112%' }}>{mode === 'in' ? 'Bem-vindo de volta' : 'Comece agora'}</h2>
-      <p className="mb-7 mt-1 text-sm text-white/50">{mode === 'in' ? 'Entre com sua conta' : 'Criar conta'}</p>
+      <h2 className="text-2xl font-bold" style={{ fontStretch: '112%' }}>{mode === 'in' ? 'Bem-vindo de volta' : 'Conta de vendedor'}</h2>
+      <p className="mb-7 mt-1 text-sm text-white/50">{mode === 'in' ? 'Entre com sua conta' : 'Crie sua conta e o proprietário libera seu acesso. Conta de proprietário só por convite do proprietário.'}</p>
 
       <form key={mode} action={mode === 'in' ? inAction : upAction} className="space-y-4">
         {mode === 'up' && (<div className="reveal"><label className="label-dark" htmlFor="fullName">Nome</label><input className="input-dark" id="fullName" name="fullName" autoComplete="name" required /></div>)}
@@ -36,7 +36,7 @@ export function AuthForms() {
         )}
         <button className="btn w-full !py-3 text-[15px]" disabled={pending}>
           {pending ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-forest-900/30 border-t-forest-900" /> : null}
-          {mode === 'in' ? 'Entrar' : 'Criar conta'}
+          {mode === 'in' ? 'Entrar' : 'Criar conta de vendedor'}
           {!pending && <Icon name="arrow" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
         </button>
       </form>

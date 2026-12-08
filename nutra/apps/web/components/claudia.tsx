@@ -20,6 +20,9 @@ const speechCtor = (): (new () => Speech) | null => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
+/** Se a IA escapar alguma marcação (negrito, título, crase), mostra só o texto. */
+const plainText = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*]\s+/gm, '• ');
+
 export interface ClaudiaTasks { count: number; overdue: number; next: string | null }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -152,7 +155,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             ) : (
               <div key={i} className={m.role === 'user' ? 'flex justify-end' : 'flex items-end justify-start gap-2'}>
                 {m.role === 'claudia' && <Face size={24} />}
-                <p className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${m.role === 'user' ? 'rounded-br-md bg-[#0F241D] text-white' : 'rounded-bl-md border border-forest-100 bg-white text-forest-800'}`}>{m.text}</p>
+                <p className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 ${m.role === 'user' ? 'rounded-br-md bg-[#0F241D] text-white' : 'rounded-bl-md border border-forest-100 bg-white text-forest-800'}`}>{m.role === 'claudia' ? plainText(m.text) : m.text}</p>
               </div>
             ))}
             {v?.pending && v.pending.length > 0 && (

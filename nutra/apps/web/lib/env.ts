@@ -62,15 +62,15 @@ export function aiEnv() {
   return apiKey ? { apiKey, model: process.env.NUTRA_AI_MODEL || 'claude-opus-5-5' } : null;
 }
 
-/** Diz o que há de errado no formato da chave, sem revelar a chave. null = formato certo. */
+/** Aponta erros claros de chave (de outro serviço ou de outro tipo), sem revelar a chave. null = nada evidente. */
 export function aiKeyProblem(): string | null {
   const k = aiEnv()?.apiKey;
   if (!k) return null;
-  if (/^sk-ant-api\d+-/.test(k)) return null;
   if (/^sk-ant-admin/.test(k)) return 'é uma chave de administrador (sk-ant-admin…); crie uma chave de API comum em Settings › API keys';
   if (/^sk-ant-oat/.test(k)) return 'é um token de login do Claude (sk-ant-oat…), não uma chave de API';
   if (/^sk-(proj-)?[A-Za-z0-9]/.test(k) && !k.startsWith('sk-ant')) return 'parece ser uma chave da OpenAI (ChatGPT), não da Anthropic';
-  return 'não começa com sk-ant-api, como toda chave de API da Anthropic';
+  // o formato das chaves da Anthropic muda com o tempo: fora desses casos claros, só a própria API diz se vale
+  return null;
 }
 
 /** Segredo de assinatura dos webhooks v2 da Paylog. */

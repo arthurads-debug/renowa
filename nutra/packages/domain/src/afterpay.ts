@@ -57,7 +57,7 @@ export async function listAfterpayPeople(tx: Tx, orgId: string): Promise<Afterpa
 /** Liga (ou desliga, com userId vazio) uma pessoa da AfterPay a um membro; devolve quantos pedidos mudaram de vendedor. */
 export async function linkAfterpayPerson(tx: Tx, orgId: string, code: string, userId: string | null): Promise<number> {
   await requirePermission(tx, orgId, 'integrations.manage');
-  if (!/^[A-Za-z]{2,4}-[A-Za-z0-9-]{2,40}$/.test(code)) throw new DomainError('invalid', 'Código inválido.');
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{2,40}$/.test(code)) throw new DomainError('invalid', 'Código inválido.');
   const user = userId ? uuid.parse(userId) : null;
   const { rows } = await guard(tx.query<{ n: number }>('select public.afterpay_person_link($1,$2,$3) as n', [orgId, code, user]));
   return Number(rows[0]?.n ?? 0);

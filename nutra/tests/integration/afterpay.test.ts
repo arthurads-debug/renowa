@@ -63,6 +63,13 @@ d('AfterPay: pedidos importados e situação acompanhada (Postgres real)', () =>
     expect(n.rows[0].n).toBe(0);
   });
 
+  it('códigos reais sem hífen (ORDKS75YC, USRAB12) são aceitos', async () => {
+    const real = order('ORDKS75YC', { author: { code: 'USRPROD9', role: 'producer' }, sub_author: null });
+    expect(await apply('idem-real-0001', 'rota_entrega', real)).toContain('pedido importado');
+    expect(await row('ORDKS75YC')).toMatchObject({ logistics_status: 'out_for_delivery', external_seller_code: 'USRPROD9' });
+    expect(await apply('idem-real-0002', 'aprovado', order('???'))).toBe('código de pedido inválido');
+  });
+
   it('pedido novo vira pedido do Nutra com cliente, endereço, itens e total; repetido não duplica', async () => {
     expect(await apply('idem-0001-aaaa', 'aprovado', order('ORD-AP0001'), { label: 'Aprovado' })).toBe('pedido importado');
     expect(await apply('idem-0001-aaaa', 'aprovado', order('ORD-AP0001'))).toBe('repetido');

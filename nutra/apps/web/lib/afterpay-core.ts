@@ -111,14 +111,16 @@ export async function syncAfterpay(run: ServiceRun, f: typeof fetch = fetch, max
         if (res.status !== 200) throw new Error(httpError(res.status));
         const orders = parseOrderPage(res.body);
         if (!orders) throw new Error(`Formato da listagem da AfterPay não reconhecido (campos: ${keysOf(res.body)}).`);
-        let last: Date | null = null;
+        let last: Date | null = null; let refused = 0;
         for (const it of orders) {
           try {
-            await run((tx) => afterpayApply(tx, t.orgId, { ...it.input, quiet: t.history }));
-            applied++;
+            const r = await run((tx) => afterpayApply(tx, t.orgId, { ...it.input, quiet: t.history }));
+            if (r.startsWith('código')) refused++; else applied++;
           } catch (e) { failed++; console.error('[afterpay sync]', (e as Error).message); }
           if (it.updatedAt && (!last || it.updatedAt > last)) last = it.updatedAt;
         }
+        // pedido recusado não passa em silêncio: o aviso aparece na tela e o histórico não é dado como concluído
+        if (refused) throw new Error(`${refused} pedido(s) da AfterPay com código não reconhecido; avise o suporte do Nutra.`);
         if (orders.length < PER_PAGE) { done = true; if (last && (!cursor || last > cursor)) cursor = last; page = 1; break; }
         // página cheia: avança o cursor; se todos têm o mesmo horário, vai para a próxima página
         if (last && (!cursor || last > cursor)) { cursor = last; page = 1; } else page += 1;

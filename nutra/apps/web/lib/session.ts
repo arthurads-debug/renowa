@@ -4,11 +4,13 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getDb, withUser, type Tx } from '@nutra/database';
 import { acceptMyInvitations, myMemberships, myPermissions, type MembershipSummary } from '@nutra/domain';
-import type { Permission } from '@nutra/shared';
+import { viewRole, type Permission } from '@nutra/shared';
 import { missingConfig } from './env';
 import { supabaseServer } from './supabase';
 
 export const ORG_COOKIE = 'nutra_org';
+/** Proprietário vendo como vendedor (só tela; ignorado para outros cargos). */
+export const VIEW_COOKIE = 'nutra_view';
 
 /** Usuário validado no servidor de Auth (getUser revalida o JWT; nunca confiar só no cookie). */
 export const currentUser = cache(async () => {
@@ -54,4 +56,9 @@ export async function requirePermission(perm: Permission): Promise<AppContext> {
 export async function asCurrentUser<T>(fn: (tx: Tx, ctx: AppContext) => Promise<T>): Promise<T> {
   const ctx = await appContext();
   return withUser(getDb(), ctx.user.id, (tx) => fn(tx, ctx));
+}
+
+/** Perfil da tela atual: 'seller' para vendedor ou proprietário vendo como vendedor; senão o cargo. */
+export async function screenRole(ctx: AppContext): Promise<string> {
+  return viewRole(ctx.org.role, (await cookies()).get(VIEW_COOKIE)?.value);
 }

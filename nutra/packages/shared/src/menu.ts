@@ -79,6 +79,12 @@ export const MENU: MenuSection[] = [
 /** Vendedor vê só o que usa no dia a dia (o resto continua protegido pelas permissões). */
 export const SELLER_MENU_KEYS: ReadonlySet<string> = new Set(['meu-painel', 'notificacoes', 'atendimentos', 'pedidos', 'clientes', 'tarefas', 'produtos', 'comissoes']);
 
+/** Perfil da tela: o proprietário pode alternar para ver como vendedor (só muda a tela; as permissões seguem as do cargo). */
+export type ViewMode = 'owner' | 'seller';
+export function viewRole(role: string, view: string | undefined): string {
+  return role === 'owner' && view === 'seller' ? 'seller' : role;
+}
+
 /** Menu visível para um conjunto de permissões (seções vazias somem). Com o cargo vendedor, o menu enxuto. */
 export function buildMenu(perms: ReadonlySet<string>, role?: string): MenuSection[] {
   return MENU.map((s) => ({ ...s, items: s.items.filter((it) => perms.has(it.permission) && (role !== 'seller' || SELLER_MENU_KEYS.has(it.key))) }))

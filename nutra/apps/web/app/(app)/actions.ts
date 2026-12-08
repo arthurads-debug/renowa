@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getDb, withUser } from '@nutra/database';
 import { createDemoOrganization, deleteDemoOrganization } from '@nutra/domain';
-import { appContext, currentUser, ORG_COOKIE } from '@/lib/session';
+import { appContext, currentUser, ORG_COOKIE, VIEW_COOKIE } from '@/lib/session';
 import { toState, type ActionState } from '@/lib/actions';
 
 export async function switchOrg(form: FormData) {
@@ -37,4 +37,15 @@ export async function deleteDemoAction(_: ActionState, f: FormData): Promise<Act
   try { await withUser(getDb(), user.id, (tx) => deleteDemoOrganization(tx, String(f.get('organizationId') ?? ''))); } catch (e) { return toState(e); }
   (await cookies()).delete({ name: ORG_COOKIE, path: '/nutra' });
   redirect('/');
+}
+
+/** Só o proprietário alterna entre o perfil de proprietário e o de vendedor (a troca muda a tela, não o cargo). */
+export async function switchView(form: FormData) {
+  const ctx = await appContext();
+  if (ctx.org.role !== 'owner') redirect('/sem-acesso');
+  const to = String(form.get('view') ?? '') === 'seller' ? 'seller' : 'owner';
+  const store = await cookies();
+  if (to === 'seller') store.set(VIEW_COOKIE, 'seller', orgCookie); else store.delete({ name: VIEW_COOKIE, path: '/nutra' });
+  revalidatePath('/', 'layout');
+  redirect(to === 'seller' ? '/vendedor' : '/');
 }

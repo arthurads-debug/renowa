@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALL_PERMISSIONS, MENU, ROLE_KEYS, ROLES, buildMenu, canAssignRole, permissionsOf, rbacSeedSql, routePermission } from '@nutra/shared';
+import { ALL_PERMISSIONS, MENU, ROLE_KEYS, ROLES, buildMenu, viewRole, canAssignRole, permissionsOf, rbacSeedSql, routePermission } from '@nutra/shared';
 
 describe('RBAC', () => {
   it('tem exatamente 10 cargos', () => expect(ROLE_KEYS).toHaveLength(10));
@@ -50,6 +50,17 @@ describe('Menu por permissão', () => {
     expect(items).not.toContain('crm');
     expect(items).not.toContain('estoque');
     expect(buildMenu(permissionsOf('owner'), 'owner').flatMap((s) => s.items).map((i) => i.key)).toContain('mapa');
+  });
+
+  it('só o proprietário alterna para o perfil de vendedor', () => {
+    expect(viewRole('owner', 'seller')).toBe('seller');
+    expect(viewRole('owner', undefined)).toBe('owner');
+    expect(viewRole('admin', 'seller')).toBe('admin');
+    expect(viewRole('manager', 'seller')).toBe('manager');
+    expect(viewRole('seller', undefined)).toBe('seller');
+    const items = buildMenu(permissionsOf('owner'), viewRole('owner', 'seller')).flatMap((s) => s.items).map((i) => i.key);
+    expect(items[0]).toBe('meu-painel');
+    expect(items).not.toContain('fin-visao');
   });
 
   it('financeiro vê conciliação; marketing não', () => {

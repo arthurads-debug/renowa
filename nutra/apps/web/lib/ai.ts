@@ -1,6 +1,6 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { aiEnv } from './env';
+import { aiEnv, aiKeyProblem } from './env';
 
 /**
  * IA do Nutra (Claude, da Anthropic). Usada para resumir atendimentos e sugerir respostas.
@@ -32,7 +32,12 @@ export class AiError extends Error {}
 
 export function aiErrorMessage(e: unknown): string {
   if (e instanceof AiError) return e.message;
-  if (e instanceof Anthropic.AuthenticationError) return 'A chave da Anthropic é inválida ou foi revogada.';
+  if (e instanceof Anthropic.AuthenticationError) {
+    const why = aiKeyProblem();
+    return why
+      ? `A chave cadastrada na Vercel (ANTHROPIC_API_KEY) ${why}. Troque o valor e publique de novo.`
+      : 'A Anthropic recusou a chave (ANTHROPIC_API_KEY): ela foi apagada, desativada ou copiada pela metade. Crie uma nova em console.anthropic.com › API keys, troque na Vercel e publique de novo.';
+  }
   if (e instanceof Anthropic.PermissionDeniedError) return 'A chave da Anthropic não tem permissão para esse modelo.';
   if (e instanceof Anthropic.RateLimitError) return 'Limite de uso da Anthropic atingido. Tente de novo em instantes.';
   if (e instanceof Anthropic.BadRequestError) return /credit/i.test(e.message) ? 'Sem créditos na conta da Anthropic.' : 'A Anthropic recusou o pedido.';

@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHmac } from 'node:crypto';
 import { parseDatabaseUrl } from '@nutra/database';
+import { cleanApiKey } from './api-key';
 
 /** Variáveis exigidas pela Fase 1 (lidas só no servidor; nada vai para o bundle do navegador). */
 export const REQUIRED = ['NUTRA_SUPABASE_URL', 'NUTRA_SUPABASE_ANON_KEY', 'DATABASE_URL'] as const;
@@ -57,7 +58,19 @@ export function whatsappEnv() {
 
 /** IA (Claude, da Anthropic). Sem ANTHROPIC_API_KEY, os botões de IA ficam desativados com as instruções. */
 export function aiEnv() {
-  return process.env.ANTHROPIC_API_KEY ? { apiKey: process.env.ANTHROPIC_API_KEY, model: process.env.NUTRA_AI_MODEL || 'claude-opus-5-5' } : null;
+  const apiKey = cleanApiKey(process.env.ANTHROPIC_API_KEY);
+  return apiKey ? { apiKey, model: process.env.NUTRA_AI_MODEL || 'claude-opus-5-5' } : null;
+}
+
+/** Diz o que há de errado no formato da chave, sem revelar a chave. null = formato certo. */
+export function aiKeyProblem(): string | null {
+  const k = aiEnv()?.apiKey;
+  if (!k) return null;
+  if (/^sk-ant-api\d+-/.test(k)) return null;
+  if (/^sk-ant-admin/.test(k)) return 'é uma chave de administrador (sk-ant-admin…); crie uma chave de API comum em Settings › API keys';
+  if (/^sk-ant-oat/.test(k)) return 'é um token de login do Claude (sk-ant-oat…), não uma chave de API';
+  if (/^sk-(proj-)?[A-Za-z0-9]/.test(k) && !k.startsWith('sk-ant')) return 'parece ser uma chave da OpenAI (ChatGPT), não da Anthropic';
+  return 'não começa com sk-ant-api, como toda chave de API da Anthropic';
 }
 
 /** Segredo de assinatura dos webhooks v2 da Paylog. */

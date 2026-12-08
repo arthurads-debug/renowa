@@ -4,6 +4,7 @@ import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
 import { aiReady } from '@/lib/ai';
+import { aiKeyProblem } from '@/lib/env';
 import { guides } from '@/lib/setup';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
@@ -19,6 +20,7 @@ export default async function Page() {
   const st = await asCurrentUser((tx) => aiStatus(tx, ctx.org.organizationId));
   const g = guides(publicOrigin(await headers())).ai;
   const ready = aiReady();
+  const keyProblem = aiKeyProblem();
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Administração" title="IA"
@@ -34,6 +36,7 @@ export default async function Page() {
                 : st.status === 'error' ? 'O último teste falhou.' : ready ? 'Chave configurada no servidor. Falta testar.' : 'Falta configurar a chave no servidor.'}
             </p>
             {st.lastError && <p className="text-sm text-red-600">{st.lastError}</p>}
+            {keyProblem && <p className="text-sm text-red-600">A chave cadastrada na Vercel (ANTHROPIC_API_KEY) {keyProblem}.</p>}
           </div>
           {st.status === 'connected' ? <Tone tone="ok">Ativa</Tone> : <Tone tone={ready ? 'info' : 'warn'}>{ready ? 'Pronta para testar' : 'Falta configurar'}</Tone>}
         </div>

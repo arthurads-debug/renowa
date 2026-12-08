@@ -1,12 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import avatarImg from '@/public/claudia/avatar.webp';
-import olaImg from '@/public/claudia/ola.webp';
-import digitandoImg from '@/public/claudia/digitando.webp';
-import felizImg from '@/public/claudia/feliz.webp';
-import aprovandoImg from '@/public/claudia/aprovando.webp';
+import { ClaudiaFace as Face, ClaudiaMascot } from '@/components/claudia-mascot';
 import { Icon } from '@/components/ui/icons';
 import {
   claudiaConfirmAction, claudiaLoadAction, claudiaResetAction, claudiaSendAction, type ClaudiaView,
@@ -24,24 +19,6 @@ const speechCtor = (): (new () => Speech) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => Speech; webkitSpeechRecognition?: new () => Speech };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
-
-/** Rostinho da mascote (o roxo fica só na ilustração; a interface segue verde). `live`: pisca e sorri de vez em quando. */
-function Face({ size, live = false }: { size: number; live?: boolean }) {
-  const [smile, setSmile] = useState(false);
-  useEffect(() => {
-    if (!live) return;
-    let t: ReturnType<typeof setTimeout>;
-    const loop = () => { t = setTimeout(() => { setSmile(true); t = setTimeout(() => { setSmile(false); loop(); }, 450); }, 3500 + Math.random() * 5000); };
-    loop();
-    return () => clearTimeout(t);
-  }, [live]);
-  return (
-    <span className="relative block shrink-0 overflow-hidden rounded-full bg-[#F4F1FA] ring-1 ring-lime-300/40" style={{ width: size, height: size }}>
-      <Image src={avatarImg} alt="" fill sizes={`${size}px`} className="object-cover" />
-      {live && <Image src={felizImg} alt="" fill sizes={`${size}px`} className={`object-cover transition-opacity duration-150 ${smile ? 'opacity-100' : 'opacity-0'}`} />}
-    </span>
-  );
-}
 
 export interface ClaudiaTasks { count: number; overdue: number; next: string | null }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -71,10 +48,13 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   const [seen, setSeen] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [cheer, setCheer] = useState(0);
+  const [leaving, setLeaving] = useState(false);
   const peek = !!nudge && !open && ready && seen !== nudge.key;
+  // saída suave do aviso (desce e some) antes de tirar da tela
+  const dismiss = (k: string) => { setLeaving(true); setTimeout(() => { setSeen(k); setLeaving(false); }, 240); };
   useEffect(() => { const t = setTimeout(() => setReady(true), 1500); return () => clearTimeout(t); }, []);
   // aviso some sozinho depois de um tempo; volta quando aparecer coisa nova
-  useEffect(() => { if (!peek || !nudge) return; const k = nudge.key; const t = setTimeout(() => setSeen(k), 15000); return () => clearTimeout(t); }, [peek, nudge?.key]);
+  useEffect(() => { if (!peek || !nudge) return; const k = nudge.key; const t = setTimeout(() => dismiss(k), 15000); return () => clearTimeout(t); }, [peek, nudge?.key]);
   useEffect(() => { if (!cheer) return; const t = setTimeout(() => setCheer(0), 2600); return () => clearTimeout(t); }, [cheer]);
 
   useEffect(() => { if (open && !v) start(async () => setV(await claudiaLoadAction())); }, [open, v]);
@@ -108,24 +88,25 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   return (
     <>
       {peek && nudge && (
-        <div className="fixed bottom-20 right-4 z-40 flex items-end gap-1" role="status">
-          <div className="claudia-bubble relative mb-10 max-w-[230px] rounded-2xl rounded-br-md border border-forest-100 bg-white p-3 pr-7 text-xs shadow-[0_16px_40px_-18px_rgba(15,36,29,.5)]">
-            <button type="button" onClick={() => setSeen(nudge.key)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-5 w-5 place-items-center rounded-full text-forest-400 hover:bg-forest-50 hover:text-forest-800">×</button>
-            <Link href={nudge.href} onClick={() => setSeen(nudge.key)} className="block">
-              <p className="font-semibold text-forest-900">{nudge.title}</p>
+        <div className={`fixed bottom-[76px] right-3 z-40 flex items-end ${leaving ? 'claudia-leave' : ''}`} role="status">
+          <div className="claudia-bubble relative mb-14 mr-[-6px] max-w-[236px] rounded-2xl border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)]">
+            <button type="button" onClick={() => dismiss(nudge.key)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
+            <Link href={nudge.href} onClick={() => dismiss(nudge.key)} className="block">
+              <p className="text-[13px] font-semibold leading-snug text-forest-900">{nudge.title}</p>
               <p className="mt-0.5 line-clamp-2 text-forest-500">{nudge.sub}</p>
-              <p className="mt-1.5 font-semibold text-leaf-600">Ver agora →</p>
+              <p className="mt-2 inline-flex items-center gap-1 font-semibold text-leaf-600">Ver agora <Icon name="arrow" className="h-3 w-3" /></p>
             </Link>
+            <span aria-hidden className="absolute -right-[7px] bottom-4 h-3.5 w-3.5 rotate-45 border-r border-t border-forest-100 bg-white" />
           </div>
-          <Link href={nudge.href} onClick={() => setSeen(nudge.key)} aria-label={nudge.title} className="claudia-peek block">
-            <Image src={olaImg} alt="Cláudia acenando" className="claudia-wave h-28 w-auto drop-shadow-[0_10px_14px_rgba(15,36,29,.25)]" style={{ maskImage: 'radial-gradient(ellipse 70% 75% at 50% 50%, #000 70%, transparent 100%)' }} />
+          <Link href={nudge.href} onClick={() => dismiss(nudge.key)} aria-label={nudge.title} className="block">
+            <ClaudiaMascot pose="notificando" height={128} motion="hop" enter alt="Cláudia com um aviso" />
           </Link>
         </div>
       )}
 
       <button type="button" onClick={() => { setOpen((o) => !o); if (nudge) setSeen(nudge.key); }} aria-expanded={open} aria-label={open ? 'Fechar a Cláudia' : 'Falar com a Cláudia'}
         className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70">
-        <span className="claudia-float relative block"><Face size={34} live />
+        <span className="relative block"><Face size={34} live />
           {nudge && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{nudge.badge > 9 ? '9+' : nudge.badge}</span>}
         </span>
         Cláudia
@@ -155,7 +136,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             )}
             {v && v.availability === 'ready' && v.timeline.length === 0 && (
               <div className="space-y-2">
-                <Image src={olaImg} alt="Cláudia acenando" className="claudia-wave mx-auto h-28 w-auto rounded-2xl" />
+                <div className="flex justify-center pt-1"><ClaudiaMascot pose="saudando" height={124} enter alt="Cláudia acenando" /></div>
                 <p className="text-forest-700">Oi! Me conte o que aconteceu com um pedido, cliente ou produto que eu atualizo o Nutra para você. Antes de mudar qualquer coisa, eu mostro o que vou fazer e espero você confirmar.</p>
                 <div className="flex flex-col gap-1.5 pt-1">
                   {SUGGESTIONS.map((s) => (
@@ -188,7 +169,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             )}
             {busy && v && (
               <p className="flex items-center gap-2 text-xs text-forest-400">
-                <Image src={digitandoImg} alt="" className="h-10 w-auto animate-pulse rounded-lg" />Cláudia está trabalhando…
+                <ClaudiaMascot pose="digitando" height={48} motion="type" />Cláudia está trabalhando…
               </p>
             )}
             {v?.error && <p className="text-xs text-amber-700">{v.error}</p>}
@@ -196,7 +177,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
           </div>
           {cheer > 0 && (
             <div key={cheer} className="claudia-cheer pointer-events-none absolute bottom-20 right-4 flex items-center gap-2 rounded-2xl bg-white/95 p-1.5 pr-3 text-xs font-semibold text-forest-800 shadow-lg ring-1 ring-lime-300">
-              <Image src={aprovandoImg} alt="" className="h-14 w-auto rounded-xl" />Feito!
+              <ClaudiaMascot pose="aprovando" height={60} motion="cheer" enter />Feito!
             </div>
           )}
 

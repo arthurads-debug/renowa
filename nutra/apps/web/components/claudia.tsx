@@ -4,20 +4,21 @@ import Link from 'next/link';
 import { ClaudiaFace as Face, ClaudiaMascot } from '@/components/claudia-mascot';
 import { Icon } from '@/components/ui/icons';
 import {
-  claudiaConfirmAction, claudiaLoadAction, claudiaResetAction, claudiaSendAction, type ClaudiaView,
+  claudiaConfirmAction, claudiaLoadAction, claudiaNotificationsAction, claudiaResetAction, claudiaSendAction,
+  type ClaudiaNotification, type ClaudiaView,
 } from '@/app/(app)/claudia/actions';
 
 const SUGGESTIONS_ACT = [
-  'Quais as metas de hoje? Se não tiver nenhuma, crie uma de R$ 1.000 em pedidos agendados',
-  'O cliente Fernando devolveu o pedido, a mercadoria já voltou',
-  'A cliente Maria sumiu e não pagou, o pedido foi frustrado',
-  'Como estão as vendas do mês por vendedora?',
+  'Como estão as vendas do mês?',
+  'O cliente sumiu e não pagou, o pedido foi frustrado',
+  'O cliente devolveu o pedido',
+  'Quais minhas tarefas do dia?',
 ];
 const SUGGESTIONS_ASK = [
-  'Quais as metas de hoje e quanto já fizemos?',
-  'Quanto tem no estoque de cada produto?',
-  'Qual a situação do pedido da cliente Maria?',
-  'Onde eu vejo os pedidos frustrados?',
+  'Como estão as vendas do mês?',
+  'Quais minhas tarefas do dia?',
+  'Quais as metas de hoje?',
+  'Qual a situação de um pedido?',
 ];
 
 type Speech = { lang: string; interimResults: boolean; onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void; onend: () => void; start: () => void; stop: () => void };
@@ -29,6 +30,17 @@ const speechCtor = (): (new () => Speech) | null => {
 
 /** Se a IA escapar alguma marcação (negrito, título, crase), mostra só o texto. */
 const plainText = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/`([^`]+)`/g, '$1').replace(/^\s*[-*]\s+/gm, '• ');
+
+/** "há 5 min", "há 2 h", "ontem"… */
+function ago(iso: string): string {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (m < 1) return 'agora';
+  if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'ontem' : `há ${d} dias`;
+}
 
 export interface ClaudiaTasks { count: number; overdue: number; next: string | null }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -59,6 +71,13 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   const [ready, setReady] = useState(false);
   const [cheer, setCheer] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  // notificações na abertura: pergunta → lista (ou nova conversa)
+  const [notifStep, setNotifStep] = useState<'ask' | 'list' | null>(null);
+  const [notifAnswered, setNotifAnswered] = useState<number | null>(null);
+  const [notifs, setNotifs] = useState<ClaudiaNotification[]>([]);
+  useEffect(() => { if (open && unread > 0 && notifAnswered !== unread && notifStep === null) setNotifStep('ask'); }, [open, unread, notifAnswered, notifStep]);
+  const showNotifs = () => { setNotifAnswered(unread); start(async () => { setNotifs(await claudiaNotificationsAction()); setNotifStep('list'); }); };
+  const skipNotifs = () => { setNotifAnswered(unread); setNotifStep(null); start(async () => setV(await claudiaResetAction())); };
   const peek = !!nudge && !open && ready && seen !== nudge.key;
   // saída suave do aviso (desce e some) antes de tirar da tela
   const dismiss = (k: string) => { setLeaving(true); setTimeout(() => { setSeen(k); setLeaving(false); }, 240); };
@@ -74,7 +93,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   const send = (t: string) => {
     const msg = t.trim();
     if (!msg || busy) return;
-    setText('');
+    setText(''); setNotifStep(null);
     setV((cur) => cur && { ...cur, error: undefined, timeline: [...cur.timeline, { role: 'user', text: msg, at: new Date().toISOString() }] });
     start(async () => setV(await claudiaSendAction(msg)));
   };
@@ -136,6 +155,48 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
           </header>
 
           <div className="flex-1 space-y-3 overflow-y-auto bg-forest-50/40 px-4 py-4 text-sm">
+            {notifStep === 'ask' && (
+              <div className="flex flex-col items-center gap-3 py-2 text-center">
+                <ClaudiaMascot pose="notificando" height={104} enter alt="" />
+                <p className="font-semibold text-forest-900">Você tem {unread === 1 ? 'uma nova notificação' : `${unread > 99 ? '99+' : unread} novas notificações`}. Deseja visualizar?</p>
+                <div className="flex gap-2">
+                  <button type="button" onClick={showNotifs} disabled={busy} className="rounded-xl bg-[#0F241D] px-5 py-2 text-sm font-semibold text-white transition hover:bg-forest-800 disabled:opacity-50">Sim</button>
+                  <button type="button" onClick={skipNotifs} disabled={busy} className="rounded-xl border border-forest-200 px-5 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50 disabled:opacity-50">Não</button>
+                </div>
+              </div>
+            )}
+            {notifStep === 'list' && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-forest-500">Notificações</p>
+                  <Link href="/notificacoes" onClick={() => setOpen(false)} className="text-xs font-semibold text-leaf-600 hover:underline">Ver todas</Link>
+                </div>
+                {notifs.length === 0 && <p className="text-forest-500">Nada novo por aqui.</p>}
+                <ul className="divide-y divide-forest-100 overflow-hidden rounded-xl border border-forest-100 bg-white">
+                  {notifs.map((n) => {
+                    const row = (
+                      <>
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-lime-400" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-medium text-forest-900">{n.title}</span>
+                          {n.body && <span className="block line-clamp-2 text-xs text-forest-500">{n.body}</span>}
+                        </span>
+                        <span className="shrink-0 text-[11px] text-forest-400">{ago(n.at)}</span>
+                      </>
+                    );
+                    return (
+                      <li key={n.id}>
+                        {n.link
+                          ? <Link href={n.link} onClick={() => setOpen(false)} className="flex gap-2.5 px-3 py-2.5 transition hover:bg-forest-50">{row}</Link>
+                          : <div className="flex gap-2.5 px-3 py-2.5">{row}</div>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <button type="button" onClick={() => setNotifStep(null)} className="w-full rounded-xl border border-forest-200 px-3 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50">Falar com a Cláudia</button>
+              </div>
+            )}
+            {notifStep === null && <>
             {!v && <p className="text-forest-400">Carregando…</p>}
             {v && v.availability !== 'ready' && (
               <div className="rounded-xl border border-forest-100 bg-white p-3 text-forest-700">
@@ -147,9 +208,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             {v && v.availability === 'ready' && v.timeline.length === 0 && (
               <div className="space-y-2">
                 <div className="flex justify-center pt-1"><ClaudiaMascot pose="saudando" height={124} enter alt="Cláudia acenando" /></div>
-                <p className="text-forest-700">{v.canAct
-                  ? 'Oi! Sei de tudo o que acontece no Nutra: pedidos, metas, estoque, financeiro, tráfego, equipe… Pergunte ou me peça uma alteração. Antes de mudar qualquer coisa, eu mostro o que vou fazer e espero você confirmar.'
-                  : 'Oi! Sei de tudo o que acontece no Nutra: pedidos, metas, estoque, financeiro, equipe… Pergunte que eu consulto e explico. Alterações pela Cláudia só o proprietário ou um administrador pode pedir.'}</p>
+                <p className="text-center text-forest-700">Oi, eu sou a Cláudia, sua assistente pessoal. Pergunte o que quiser.</p>
                 <div className="flex flex-col gap-1.5 pt-1">
                   {(v.canAct ? SUGGESTIONS_ACT : SUGGESTIONS_ASK).map((s) => (
                     <button key={s} type="button" onClick={() => setText(s)} className="rounded-xl border border-forest-100 bg-white px-3 py-2 text-left text-xs text-forest-700 transition hover:border-lime-300 hover:bg-lime-50">{s}</button>
@@ -179,6 +238,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
                 </div>
               </div>
             )}
+            </>}
             {busy && v && (
               <p className="flex items-center gap-2 text-xs text-forest-400">
                 <ClaudiaMascot pose="digitando" height={48} motion="type" />Cláudia está trabalhando…
@@ -197,7 +257,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex items-end gap-2 border-t border-forest-100 bg-white p-3">
               <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text); } }}
-                placeholder={listening ? 'Ouvindo…' : 'Ex.: o cliente Fernando devolveu o pedido'} aria-label="Mensagem para a Cláudia"
+                placeholder={listening ? 'Ouvindo…' : 'Pergunte ou peça algo…'} aria-label="Mensagem para a Cláudia"
                 className="max-h-32 min-h-[40px] flex-1 resize-none rounded-xl border border-forest-200 px-3 py-2 text-sm focus:border-lime-400 focus:outline-none" />
               {Ctor && (
                 <button type="button" onClick={listen} aria-label={listening ? 'Parar de ouvir' : 'Falar'} title="Falar"

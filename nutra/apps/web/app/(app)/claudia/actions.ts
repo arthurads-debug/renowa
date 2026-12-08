@@ -1,6 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { claudiaArchive, claudiaCanAct, claudiaSave, claudiaThread, type ClaudiaTimelineItem } from '@nutra/domain';
+import { claudiaArchive, claudiaCanAct, claudiaSave, claudiaThread, listNotifications, markNotificationsRead, type ClaudiaTimelineItem } from '@nutra/domain';
 import { claudiaMessage } from '@nutra/validation';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { claudiaAvailability, claudiaDeps, type ClaudiaAvailability } from '@/lib/claudia';
@@ -61,4 +61,20 @@ export async function claudiaResetAction(): Promise<ClaudiaView> {
   const ctx = await appContext();
   await asCurrentUser((tx) => claudiaArchive(tx, ctx.org.organizationId));
   return view();
+}
+
+export interface ClaudiaNotification { id: string; title: string; body: string | null; link: string | null; at: string }
+
+/** Notificações não lidas, para ver dentro da Cláudia. Ao abrir a lista, elas ficam lidas (como na aba Notificações). */
+export async function claudiaNotificationsAction(): Promise<ClaudiaNotification[]> {
+  const ctx = await appContext();
+  if (!ctx.permissions.has('notifications.read')) return [];
+  const org = ctx.org.organizationId;
+  const rows = await asCurrentUser(async (tx) => {
+    const unread = (await listNotifications(tx, org, 50)).filter((n) => !n.readAt);
+    await markNotificationsRead(tx, org);
+    return unread;
+  });
+  revalidatePath('/', 'layout');
+  return rows.map((n) => ({ id: n.id, title: n.title, body: n.body, link: n.link, at: new Date(n.createdAt).toISOString() }));
 }

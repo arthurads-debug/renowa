@@ -3,7 +3,7 @@ import { goalProgress, realtimeSnapshot } from '@nutra/domain';
 import { formatBRL } from '@nutra/shared';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { NutraLogo } from '@/components/brand/logo';
-import { AutoRefresh } from '@/components/ui/auto-refresh';
+import { LiveRefresh } from '@/components/ui/live-refresh';
 import { CountUp, TvClock } from '@/components/tv/tv-live';
 
 export const metadata = { title: 'Modo TV' };
@@ -57,7 +57,7 @@ export default async function Tv() {
             <span className="h-8 w-px bg-white/15" />
             <div>
               <p className="text-xl font-semibold">{ctx.org.organizationName}</p>
-              <AutoRefresh seconds={20} dark />
+              <LiveRefresh dark />
             </div>
           </div>
           <TvClock />

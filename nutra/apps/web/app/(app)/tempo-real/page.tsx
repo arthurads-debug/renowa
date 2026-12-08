@@ -4,7 +4,7 @@ import { LOGISTICS_STATUS, buildMenu, formatBRL, formatDateTime } from '@nutra/s
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader, Stat } from '@/components/ui/page-header';
 import { Bars, Progress } from '@/components/ui/bars';
-import { AutoRefresh } from '@/components/ui/auto-refresh';
+import { LiveRefresh } from '@/components/ui/live-refresh';
 import { FlowGraph, type FlowNodeKey } from '@/components/ui/flow-graph';
 import { JourneyLivePanel } from '@/components/journey/live';
 
@@ -26,7 +26,7 @@ export default async function Page() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Principal" title="Tempo real" description={`O funil da empresa agora: de onde chegam os contatos até o dinheiro recebido. Gerado às ${formatDateTime(s.generatedAt)}.`}>
-        <AutoRefresh seconds={10} />
+        <LiveRefresh />
         {ctx.permissions.has('realtime.tv') && <Link href="/tv" className="btn-secondary" target="_blank">Modo TV ↗</Link>}
       </PageHeader>
       <FlowGraph data={flow.stages} hrefs={hrefs} />

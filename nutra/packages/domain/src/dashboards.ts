@@ -77,3 +77,9 @@ export async function flowSnapshot(tx: Tx, org: string): Promise<FlowSnapshot> {
   })) as FlowSnapshot['stages'];
   return { generatedAt: s.generated_at, stages };
 }
+
+/** Pulso dos painéis ao vivo: muda sempre que pedidos, conversas, clientes, tarefas ou negócios mudam. */
+export async function livePulse(tx: Tx, org: string): Promise<string> {
+  const { rows } = await guard(tx.query('select public.live_pulse($1) as v', [org]));
+  return String(rows[0].v ?? '');
+}

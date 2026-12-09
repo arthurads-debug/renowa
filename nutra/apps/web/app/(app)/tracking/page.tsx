@@ -1,4 +1,4 @@
-import { adCodesReport, campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary, type CapiOrderEvent } from '@nutra/domain';
+import { adCodesReport, listAdAccounts, whatsappNumbers, campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary, type CapiOrderEvent } from '@nutra/domain';
 
 const ORDER_EVENTS: [CapiOrderEvent, string][] = [
   ['OrderShipped', 'Enviados'], ['OrderDelivered', 'Entregues'], ['OrderCanceled', 'Cancelados ou frustrados'], ['OrderReturned', 'Devolvidos'],
@@ -7,6 +7,7 @@ import { ATTRIBUTION, CAMPAIGN_PLATFORM, formatBRL, formatDateTime } from '@nutr
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, periodFrom, periodName } from '@/lib/period';
 import { AdCodes } from '@/components/traffic/ad-codes';
+import { AutoTracking } from '@/components/traffic/auto-tracking';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
 import { PeriodForm } from '@/components/ui/period-form';
 import { ActionForm } from '@/components/ui/action-form';
@@ -42,12 +43,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const period = periodFrom(sp);
   const { from, to, preset } = period;
   const canManage = ctx.permissions.has('marketing.manage');
-  const [s, campaigns, capi, codes] = await asCurrentUser(async (tx) => [
+  const canMkt = ctx.permissions.has('marketing.read');
+  const [s, campaigns, capi, codes, accounts, numbers] = await asCurrentUser(async (tx) => [
     await trackingSummary(tx, ctx.org.organizationId, { from, to }),
     await listCampaigns(tx, ctx.org.organizationId),
     ctx.permissions.has('marketing.read') ? await capiSummary(tx, ctx.org.organizationId) : null,
-    ctx.permissions.has('marketing.read') ? await adCodesReport(tx, ctx.org.organizationId, { from, to }) : null,
+    canMkt ? await adCodesReport(tx, ctx.org.organizationId, { from, to }) : null,
+    canMkt ? await listAdAccounts(tx, ctx.org.organizationId) : [],
+    canMkt ? await whatsappNumbers(tx, ctx.org.organizationId) : [],
   ] as const);
+  const metaAccounts = accounts.filter((a) => a.provider === 'meta' && a.enabled);
+  const liveNumbers = numbers.filter((x) => x.status === 'connected');
   const sel = campaigns.find((c) => c.id === sp.campanha) ?? campaigns.find((c) => c.status === 'active');
   const phone = (sp.fone ?? '').replace(/\D/g, '');
   const wa = sel && phone.length >= 10 && phone.length <= 15 ? campaignWhatsAppLink(phone, sel.code, sp.msg?.trim() || undefined) : null;
@@ -58,7 +64,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         description="De onde vêm as conversas e os pedidos. A atribuição é automática pelo anúncio Click-to-WhatsApp ou pelo código #XXXXX na mensagem; a equipe pode informar a origem no atendimento ou no pedido." />
       <MarketingNav current="/tracking" permissions={ctx.permissions} />
       <PeriodForm from={from} to={to} preset={preset} />
-      {codes && <AdCodes rows={codes} canManage={canManage} periodLabel={periodName(period)} />}
+      {capi && (
+        <AutoTracking
+          metaAds={{ connected: metaAccounts.length > 0, accounts: metaAccounts.map((a) => a.name), error: metaAccounts.find((a) => a.lastError)?.lastError ?? null }}
+          whatsapp={{ connected: liveNumbers.length > 0, numbers: liveNumbers.map((x) => x.display ?? x.phoneNumberId) }}
+          adConversations={s.conversationsBy.ad_referral ?? 0} sent={capi.sent} sentValueCents={capi.sentValueCents}
+          waitingReason={capi.waiting > 0 ? capi.lastReason : null} />
+      )}
+      {codes && (
+        <details className="group" open={codes.length > 0}>
+          <summary className="card flex cursor-pointer list-none items-center justify-between gap-3 text-sm">
+            <span><b className="text-forest-900">Plano B: código no anúncio</b>
+              <span className="block text-forest-500">Só enquanto o WhatsApp oficial não está conectado: o código vai no nome do anúncio e na mensagem pronta, e quem atende cola a mensagem no pedido.</span></span>
+            <span aria-hidden className="text-forest-400 transition group-open:rotate-180">▾</span>
+          </summary>
+          <div className="mt-3"><AdCodes rows={codes} canManage={canManage} periodLabel={periodName(period)} /></div>
+        </details>
+      )}
 
       <section className="grid gap-3 sm:grid-cols-3">
         <Stat label="Conversas novas" value={s.conversations} sub={`${brDate(from)} a ${brDate(to)}`} />

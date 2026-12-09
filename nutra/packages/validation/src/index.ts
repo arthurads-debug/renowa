@@ -305,6 +305,21 @@ export const marketingFilter = z.object({
 });
 export const conversationCampaignInput = z.object({ conversationId: uuid, campaignId: opt(uuid) });
 export const orderCampaignInput = z.object({ orderId: uuid, campaignId: opt(uuid) });
+// Rastreio por criativo: "Conjunto / Criativo", uma linha por criativo
+export const adCodesInput = z.object({
+  campaignName: z.string().trim().min(2, 'informe o nome da campanha').max(120),
+  lines: z.string().max(20000).transform((v, ctx) => {
+    const items = v.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [adset, ...rest] = l.split(/\s*[/|>›]\s*/);
+      return { adset: (rest.length ? adset! : 'Conjunto 1').slice(0, 120), ad: (rest.length ? rest.join(' / ') : adset!).slice(0, 120) };
+    });
+    if (items.length === 0) { ctx.addIssue({ code: 'custom', message: 'escreva ao menos um criativo' }); return z.NEVER; }
+    if (items.length > 100) { ctx.addIssue({ code: 'custom', message: 'no máximo 100 criativos por vez' }); return z.NEVER; }
+    return items;
+  }),
+});
+export const adCodeDeleteInput = z.object({ adCodeId: uuid });
+export const orderAdCodeInput = z.object({ orderId: uuid, origin: z.string().max(4000).default('') });
 export const linkAdInput = z.object({ campaignId: uuid, adId: z.string().trim().regex(/^[A-Za-z0-9_.:-]{3,80}$/, 'ID de anúncio inválido') });
 
 // Fase 6 · Conexão com Meta Ads / Google Ads

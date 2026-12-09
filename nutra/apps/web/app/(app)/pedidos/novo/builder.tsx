@@ -54,6 +54,10 @@ export function OrderBuilder({ customers, catalog, sellers, customerId, addresse
           })}</ul>
           <button type="button" onClick={() => setLines((xs) => [...xs, { key: catalog[0]!.key, quantity: 1 }])} className="mt-2 text-sm font-semibold text-leaf-600">＋ Adicionar item</button>
         </div>
+        <label className="label">Origem do anúncio (opcional)
+          <input name="origin" maxLength={4000} placeholder="Cole a primeira mensagem do cliente ou o código #K7P2Q" className="input mt-1" />
+          <span className="mt-1 block text-xs font-normal text-forest-400">O Nutra acha o criativo, o conjunto e a campanha pelo código.</span>
+        </label>
         <label className="label">Observações<textarea name="notes" rows={2} className="input mt-1" /></label>
       </div>
       <aside className="card h-fit space-y-3">

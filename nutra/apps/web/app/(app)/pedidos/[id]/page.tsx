@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { JourneyTimeline } from '@/components/journey/timeline';
 import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, listCampaigns, orderLogistics, customerJourney } from '@nutra/domain';
+import { DomainError, getOrder, listActiveMembers, listCampaigns, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
 import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
 import { receiveAction, transitionAction } from '../actions';
-import { setOrderCampaignAction } from '../../trafego/actions';
+import { setOrderAdCodeAction, setOrderCampaignAction } from '../../trafego/actions';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
 
 export const metadata = { title: 'Pedido' };
@@ -23,11 +23,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
-  const [logi, members, campaigns, journey] = await asCurrentUser((tx) => Promise.all([
+  const [logi, members, campaigns, journey, adOrigin] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
     customerJourney(tx, ctx.org.organizationId, { orderId: o.id }),
+    orderAdOrigin(tx, ctx.org.organizationId, o.id),
   ]));
   const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
@@ -88,8 +89,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {o.campaignId ? <p className="text-sm"><b className="text-forest-900">{o.campaignName}</b>
               <span className="block text-xs text-forest-400">{ATTRIBUTION[o.attribution ?? ''] ?? 'Atribuída'}</span></p>
               : <p className="text-sm text-forest-400">Não identificada</p>}
+            {adOrigin && <p className="mt-1 text-xs text-forest-500">Criativo <b className="text-forest-800">{adOrigin.ad}</b> · conjunto {adOrigin.adset} <span className="font-mono">#{adOrigin.code}</span></p>}
             {journey?.origin?.adId && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-forest-400">Criativo <OriginChip origin={journey.origin} /></p>}
             {o.conversationId && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${o.conversationId}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver atendimento</Link>}
+            {canOrigin && (
+              <ActionForm action={setOrderAdCodeAction} submit="Achar origem" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
+                <input type="hidden" name="orderId" value={o.id} />
+                <input name="origin" maxLength={4000} placeholder="Cole a mensagem do cliente ou o código" className="input min-w-0 flex-1" aria-label="Mensagem do cliente ou código do anúncio" />
+              </ActionForm>
+            )}
             {canOrigin && campaigns.length > 0 && (
               <ActionForm action={setOrderCampaignAction} submit="Salvar" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
                 <input type="hidden" name="orderId" value={o.id} />

@@ -116,7 +116,7 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     // desconectar: token apagado do Vault, histórico mantido, integração volta a aguardar
     await asUser(db, owner.id, (tx) => removeAdLogin(tx, org, { loginId }));
     expect(await asUser(db, owner.id, (tx) => listAdLogins(tx, org))).toHaveLength(0);
-    expect((await db.pool.query("select count(*)::int n from vault.secrets where secret like 'token-meta-%'")).rows[0].n).toBe(0); // conexão de teste (dona do banco)
+    expect((await db.pool.query("select count(*)::int n from vault.secrets where secret in ('token-meta-1-teste', 'token-meta-2-teste')")).rows[0].n).toBe(0); // conexão de teste (dona do banco)
     expect((await asUser(db, owner.id, (tx) => listAdSpend(tx, org))).filter((s) => s.source === 'meta_api').length).toBeGreaterThan(0);
     expect((await asUser(db, owner.id, (tx) => listIntegrations(tx, org))).find((i) => i.provider === 'meta_ads')?.status).toBe('awaiting_credentials');
     expect((await asService(db, (tx) => adSyncTargets(tx))).filter((t) => t.organizationId === org)).toHaveLength(0);

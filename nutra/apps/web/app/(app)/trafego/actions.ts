@@ -1,5 +1,5 @@
 'use server';
-import { createCampaign, linkAdToCampaign, recordAdSpend, setConversationCampaign, setOrderCampaign, updateCampaign } from '@nutra/domain';
+import { createAdCodes, createCampaign, deleteAdCode, linkAdToCampaign, setOrderAdCode, recordAdSpend, setConversationCampaign, setOrderCampaign, updateCampaign } from '@nutra/domain';
 import { act, fields, type ActionState } from '@/lib/actions';
 
 const PATHS = ['/trafego', '/trafego/campanhas', '/trafego/investimento', '/tracking'];
@@ -23,4 +23,14 @@ export async function setConversationCampaignAction(_: ActionState, f: FormData)
 export async function setOrderCampaignAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId') ?? '');
   return act((tx, c) => setOrderCampaign(tx, c.org.organizationId, fields(f)), 'Origem atualizada.', [...PATHS, '/pedidos', `/pedidos/${id}`]);
+}
+export async function createAdCodesAction(_: ActionState, f: FormData) {
+  return act((tx, c) => createAdCodes(tx, c.org.organizationId, fields(f)), 'Códigos gerados. Copie o nome e a mensagem de cada criativo para o Gerenciador.', PATHS);
+}
+export async function deleteAdCodeAction(_: ActionState, f: FormData) {
+  return act((tx, c) => deleteAdCode(tx, c.org.organizationId, fields(f)), 'Criativo removido do rastreio.', PATHS);
+}
+export async function setOrderAdCodeAction(_: ActionState, f: FormData) {
+  const id = String(f.get('orderId') ?? '');
+  return act(async (tx, c) => { await setOrderAdCode(tx, c.org.organizationId, fields(f)); }, 'Origem atualizada.', [...PATHS, '/pedidos', `/pedidos/${id}`]);
 }

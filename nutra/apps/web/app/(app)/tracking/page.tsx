@@ -1,11 +1,12 @@
-import { campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary, type CapiOrderEvent } from '@nutra/domain';
+import { adCodesReport, campaignUtmLink, campaignWhatsAppLink, capiSummary, listCampaigns, trackingSummary, type CapiOrderEvent } from '@nutra/domain';
 
 const ORDER_EVENTS: [CapiOrderEvent, string][] = [
   ['OrderShipped', 'Enviados'], ['OrderDelivered', 'Entregues'], ['OrderCanceled', 'Cancelados ou frustrados'], ['OrderReturned', 'Devolvidos'],
 ];
 import { ATTRIBUTION, CAMPAIGN_PLATFORM, formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
-import { brDate, periodFrom } from '@/lib/period';
+import { brDate, periodFrom, periodName } from '@/lib/period';
+import { AdCodes } from '@/components/traffic/ad-codes';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
 import { PeriodForm } from '@/components/ui/period-form';
 import { ActionForm } from '@/components/ui/action-form';
@@ -38,12 +39,14 @@ function Breakdown({ title, total, by }: { title: string; total: number; by: Rec
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePermission('tracking.read');
   const sp = await searchParams;
-  const { from, to, preset } = periodFrom(sp);
+  const period = periodFrom(sp);
+  const { from, to, preset } = period;
   const canManage = ctx.permissions.has('marketing.manage');
-  const [s, campaigns, capi] = await asCurrentUser(async (tx) => [
+  const [s, campaigns, capi, codes] = await asCurrentUser(async (tx) => [
     await trackingSummary(tx, ctx.org.organizationId, { from, to }),
     await listCampaigns(tx, ctx.org.organizationId),
     ctx.permissions.has('marketing.read') ? await capiSummary(tx, ctx.org.organizationId) : null,
+    ctx.permissions.has('marketing.read') ? await adCodesReport(tx, ctx.org.organizationId, { from, to }) : null,
   ] as const);
   const sel = campaigns.find((c) => c.id === sp.campanha) ?? campaigns.find((c) => c.status === 'active');
   const phone = (sp.fone ?? '').replace(/\D/g, '');
@@ -55,6 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         description="De onde vêm as conversas e os pedidos. A atribuição é automática pelo anúncio Click-to-WhatsApp ou pelo código #XXXXX na mensagem; a equipe pode informar a origem no atendimento ou no pedido." />
       <MarketingNav current="/tracking" permissions={ctx.permissions} />
       <PeriodForm from={from} to={to} preset={preset} />
+      {codes && <AdCodes rows={codes} canManage={canManage} periodLabel={periodName(period)} />}
 
       <section className="grid gap-3 sm:grid-cols-3">
         <Stat label="Conversas novas" value={s.conversations} sub={`${brDate(from)} a ${brDate(to)}`} />

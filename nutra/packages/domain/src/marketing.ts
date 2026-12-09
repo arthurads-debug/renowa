@@ -1,7 +1,7 @@
 import type { Tx } from '@nutra/database';
 import { businessDate } from '@nutra/shared';
 import {
-  adSpendInput, campaignInput, campaignUpdateInput, conversationCampaignInput, linkAdInput, marketingFilter, orderCampaignInput, uuid,
+  adCodeDeleteInput, adCodesInput, adSpendInput, campaignInput, campaignUpdateInput, conversationCampaignInput, linkAdInput, marketingFilter, orderAdCodeInput, orderCampaignInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
@@ -361,3 +361,59 @@ export async function capiOrderEventPrepare(tx: Tx, org: string, orderId: string
 export async function capiOrderEventResult(tx: Tx, org: string, orderId: string, eventName: CapiOrderEvent, status: CapiStatus, reason: string | null): Promise<void> {
   await guard(tx.query('select public.capi_order_event_result($1,$2,$3,$4,$5)', [org, orderId, eventName, status, reason]));
 }
+
+// ---------------------------------------------------------------------
+// Rastreio por criativo: cada criativo tem um código que vai no nome do anúncio ("Nome [K7P2Q]") e na
+// mensagem pronta do WhatsApp ("... #K7P2Q"). A importação liga o anúncio sozinha; o pedido acha o
+// criativo pela mensagem do cliente.
+// ---------------------------------------------------------------------
+export interface AdCodeRow {
+  id: string; code: string; campaignId: string; campaign: string; adset: string; ad: string; adId: string | null;
+  spendCents: number; impressions: number; clicks: number; conversations: number; orders: number; revenueCents: number; receivedCents: number;
+}
+
+/** Cria (ou completa) a campanha e um código para cada criativo. Devolve o ID da campanha no Nutra. */
+export async function createAdCodes(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const c = adCodesInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ id: string }>('select public.ad_codes_create($1, $2, $3::jsonb) as id', [org, c.campaignName, JSON.stringify(c.lines)]));
+  return rows[0]!.id;
+}
+
+export async function deleteAdCode(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const c = adCodeDeleteInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.ad_code_delete($1, $2)', [org, c.adCodeId]));
+}
+
+/** Criativos com gasto, conversas, pedidos e faturamento no período. */
+export async function adCodesReport(tx: Tx, org: string, period: { from: string; to: string }): Promise<AdCodeRow[]> {
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await guard(tx.query('select public.ad_codes_report($1, $2::date, $3::date) as r', [org, period.from, period.to]));
+  return ((rows[0]?.r ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: r.id as string, code: r.code as string, campaignId: r.campaign_id as string, campaign: r.campaign as string,
+    adset: r.adset as string, ad: r.ad as string, adId: (r.ad_id as string | null) ?? null,
+    spendCents: n(r.spend_cents), impressions: n(r.impressions), clicks: n(r.clicks), conversations: n(r.conversations),
+    orders: n(r.orders), revenueCents: n(r.revenue_cents), receivedCents: n(r.received_cents),
+  }));
+}
+
+/** Origem do pedido pela mensagem do cliente (ou só o código). Texto vazio tira a origem. */
+export async function setOrderAdCode(tx: Tx, org: string, raw: unknown): Promise<{ code: string } | null> {
+  const c = orderAdCodeInput.parse(raw);
+  await requirePermission(tx, org, 'orders.create'); // o banco confere: gerente de pedidos ou dono do pedido
+  const { rows } = await guard(tx.query('select public.order_set_ad_code($1, $2, $3) as f', [org, c.orderId, c.origin]));
+  const f = rows[0]?.f as { code: string } | null;
+  return f ? { code: f.code } : null;
+}
+
+export async function orderAdOrigin(tx: Tx, org: string, orderId: string): Promise<{ code: string; ad: string; adset: string; campaign: string } | null> {
+  uuid.parse(orderId);
+  await requirePermission(tx, org, 'orders.read');
+  const { rows } = await guard(tx.query('select public.order_ad_origin($1, $2) as o', [org, orderId]));
+  return (rows[0]?.o as { code: string; ad: string; adset: string; campaign: string } | null) ?? null;
+}
+
+/** Nome do anúncio e mensagem pronta para colar no Gerenciador de Anúncios. */
+export const adCodeAdName = (ad: string, code: string) => `${ad} [${code}]`;
+export const adCodeMessage = (code: string, message = 'Olá! Quero saber mais') => `${message} #${code}`;

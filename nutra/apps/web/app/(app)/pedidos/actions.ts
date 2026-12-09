@@ -1,9 +1,15 @@
 'use server';
-import { createOrder, receiveOrder, transitionOrder } from '@nutra/domain';
+import { createOrder, receiveOrder, setOrderAdCode, transitionOrder } from '@nutra/domain';
 import { act, fields, jsonField, type ActionState } from '@/lib/actions';
 
 export async function createOrderAction(_: ActionState, f: FormData) {
-  return act((tx, c) => createOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }), 'Pedido criado como rascunho.', ['/pedidos', '/atendimentos']);
+  return act(async (tx, c) => {
+    const id = await createOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') });
+    // origem: mensagem do cliente ou código do anúncio (opcional)
+    const origin = String(f.get('origin') ?? '').trim();
+    if (origin) await setOrderAdCode(tx, c.org.organizationId, { orderId: id, origin });
+    return id;
+  }, 'Pedido criado como rascunho.', ['/pedidos', '/atendimentos', '/tracking']);
 }
 export async function transitionAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId'));

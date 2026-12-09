@@ -67,6 +67,12 @@ Fonte: https://developers.facebook.com/documentation/business-messaging/whatsapp
   - Publicar exige a verificação da empresa BM ATIVA 1.4K (situação em 08/12/2026: "Não verificado", qualificada) e o ícone do app de 1024×1024 (único campo que faltava em Configurações › Básico). Depois: acesso avançado às permissões do WhatsApp na Análise do app.
   - O número precisa estar num portfólio diferente do dono do app (erro 3441128).
 
+## Anúncio Click-to-WhatsApp → venda (documentação oficial lida em 2026-12-09)
+Fontes: developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/messages; documentation/ads-commerce/conversions-api/business-messaging; documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users.md (a página antiga cloud-api/guides/conversions-api dá 404).
+- O exemplo oficial de `referral` (ctwa_clid, source_id, source_type "ad", source_url, headline, body) vem numa mensagem de texto; a referência **não diz** quais outros tipos (áudio, imagem) trazem `referral`. O Nutra lê `referral` em qualquer tipo de mensagem, então um áudio com `referral` também é atribuído. Ainda não conferido com áudio real.
+- Coexistência: as mensagens do cliente continuam chegando no webhook `messages`; a página diz que empresas em coexistência podem rodar anúncios Click-to-WhatsApp e aponta para a API de Conversões. Primeira mensagem vinda de anúncio pode chegar como `unsupported` com erro 131060, que costuma se resolver em segundos.
+- API de Conversões (Purchase com `ctwa_clid`, `action_source: business_messaging`): exige acesso avançado a `whatsapp_business_management` e `whatsapp_business_manage_events`, nível de acesso da Marketing API e Cloud API. A Meta não deduplica: o Nutra envia uma compra por pedido. Sem `ctwa_clid`, a atribuição por dados com hash vale só para interações dos últimos 7 dias e em parte dos países.
+
 ## Meta Ads (Fase 6) — documentação oficial lida em 2026-12-03
 Fontes: graph-api/changelog, facebook-login/guides/advanced/manual-flow, facebook-login/guides/access-tokens/get-long-lived, graph-api/securing-requests, marketing-api/insights, marketing-api/reference/ad-account/insights, graph-api/overview/rate-limiting, graph-api/guides/error-handling.
 - **Versão:** Graph/Marketing API mais nova v27.0 (04/11/2026). Marketing API ainda suporta v26.0 e v25.0 (v24.0 venceu em 06/10/2026). O Nutra usa **v26.0** (troca por `META_API_VERSION`).

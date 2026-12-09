@@ -72,7 +72,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <section className="card">
           <h2 className="text-lg font-bold text-forest-900">Integrações do financeiro</h2>
           <ul className="mt-3 space-y-2 text-sm text-forest-600">
-            <li><b>Recebimentos:</b> a Paylog não informa pagamentos (só o envio), então cada recebimento é registrado aqui pela equipe. O rastreio e a entrega chegam sozinhos pela Paylog — <Link href="/admin/integracoes/paylog" className="font-semibold text-brand-700 hover:underline">como ligar</Link>.</li>
+            <li><b>Recebimentos:</b> pedido que a AfterPay dá como pago entra sozinho em Recebimentos, já conferido; pagamento feito por fora é registrado aqui pela equipe. O rastreio e a entrega também chegam sozinhos pela AfterPay — <Link href="/admin/integracoes/paylog" className="font-semibold text-brand-700 hover:underline">como ligar</Link>.</li>
             <li><b>Notas fiscais:</b> registro das notas em <Link href="/financeiro/notas" className="font-semibold text-brand-700 hover:underline">Notas fiscais</Link>; emissão automática depende de contratar um emissor com API.</li>
             <li><b>Extrato bancário:</b> a conciliação é feita conferindo o extrato do banco ou da maquininha em Conciliação.</li>
           </ul>

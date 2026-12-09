@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
-import { addMember, createDemoOrganization, createOrganization, listNotifications } from '@nutra/domain';
+import { addMember, createDemoOrganization, createOrganization, listNotifications, receiveOrder } from '@nutra/domain';
 import { createHmac } from 'node:crypto';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 import { parseOrderPage, syncAfterpay, validAfterpaySignature, webhookInput, type ServiceRun } from '../../apps/web/lib/afterpay-core';
@@ -96,6 +96,16 @@ d('AfterPay: pedidos importados e situação acompanhada (Postgres real)', () =>
     await apply('idem-0003-cccc', 'concluido', order('ORD-AP0001'), { label: 'Concluído' });
     o = await row('ORD-AP0001');
     expect(o).toMatchObject({ logistics_status: 'delivered', financial_status: 'received', received_cents: '31700' });
+    // pago na AfterPay vira recebimento no Financeiro, uma vez só, já conferido
+    const pays = async (id: string) => (await db.pool.query('select amount_cents::int a, reconciled_at, note from public.order_payments where order_id = $1', [id])).rows;
+    expect(await pays(o.id)).toEqual([expect.objectContaining({ a: 31700, note: 'Pago na AfterPay', reconciled_at: expect.any(Date) })]);
+    await apply('idem-0003-dddd', 'concluido', order('ORD-AP0001'), { payment_status: 'paid' });
+    expect(await pays(o.id)).toHaveLength(1);
+    // recebimento lançado pela equipe num pedido da AfterPay não é contado duas vezes
+    await apply('idem-0003-eeee', 'em_transito', order('ORD-AP0003'));
+    const o3 = await row('ORD-AP0003');
+    await asUser(db, owner.id, (tx) => receiveOrder(tx, org, { orderId: o3.id, amountCents: '317,00', method: 'pix' }));
+    expect((await pays(o3.id)).map((p) => p.a)).toEqual([31700]);
     const ev = await db.pool.query("select count(*)::int n from public.tracking_events where order_id = $1 and source = 'paylog'", [o.id]);
     expect(ev.rows[0].n).toBeGreaterThan(0);
 

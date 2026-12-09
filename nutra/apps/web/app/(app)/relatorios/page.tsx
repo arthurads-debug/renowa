@@ -11,7 +11,7 @@ export const metadata = { title: 'Relatórios' };
 const GROUPS = { day: 'Por dia', seller: 'Por vendedor', product: 'Por produto/kit', estoque: 'Estoque e giro' } as const;
 type G = keyof typeof GROUPS;
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; por?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string; por?: string }> }) {
   const ctx = await requirePermission('reports.read');
   const sp = await searchParams;
   const period = periodFrom(sp);

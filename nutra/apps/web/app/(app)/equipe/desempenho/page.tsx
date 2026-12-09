@@ -9,7 +9,7 @@ import { TeamNav } from '../nav';
 
 export const metadata = { title: 'Desempenho' };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await requirePermission('team.read');
   const period = periodFrom(await searchParams);
   const rows = (await asCurrentUser((tx) => teamPerformance(tx, ctx.org.organizationId, period))).sort((a, b) => b.confirmedCents - a.confirmedCents);

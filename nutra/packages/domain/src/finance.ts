@@ -4,6 +4,7 @@ import {
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { guard } from './errors';
+import { checkPeriod, type Period } from './dashboards';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const TZ = `(select timezone from public.organizations where id = $1)`;
@@ -25,12 +26,16 @@ export interface FinanceSummary {
   receivedTodayCents: number; receivedMonthCents: number; paidMonthCents: number;
   payablesOpenCents: number; payablesOverdueCents: number; payablesOverdueCount: number; payablesNext7Cents: number;
   frustratedMonthCents: number; frustrationRate: number | null; unreconciledCount: number; unreconciledCents: number;
-  byMethod: Record<string, number>; series: { day: string; in: number; out: number }[]; today: string; monthStart: string;
+  byMethod: Record<string, number>; series: { day: string; in: number; out: number }[]; today: string; monthStart: string; periodEnd: string;
 }
 
-export async function financeSummary(tx: Tx, org: string): Promise<FinanceSummary> {
+/** Painel do financeiro. Sem período: mês atual (série dos últimos 30 dias); com período, os números "do mês" valem para ele. */
+export async function financeSummary(tx: Tx, org: string, period?: Period): Promise<FinanceSummary> {
   await requirePermission(tx, org, 'finance.read');
-  const s = (await guard(tx.query<{ s: Record<string, unknown> }>('select public.finance_summary($1) as s', [org]))).rows[0]!.s;
+  const p = period ? checkPeriod(period) : null;
+  const s = (await guard(p
+    ? tx.query<{ s: Record<string, unknown> }>('select public.finance_summary($1, $2::date, $3::date) as s', [org, p.from, p.to])
+    : tx.query<{ s: Record<string, unknown> }>('select public.finance_summary($1) as s', [org]))).rows[0]!.s;
   return {
     toReceiveCents: n(s.to_receive_cents), toReceiveDeliveredCents: n(s.to_receive_delivered_cents), overdueCents: n(s.overdue_cents), overdueCount: n(s.overdue_count),
     receivedTodayCents: n(s.received_today_cents), receivedMonthCents: n(s.received_month_cents), paidMonthCents: n(s.paid_month_cents),
@@ -40,7 +45,7 @@ export async function financeSummary(tx: Tx, org: string): Promise<FinanceSummar
     unreconciledCount: n(s.unreconciled_count), unreconciledCents: n(s.unreconciled_cents),
     byMethod: Object.fromEntries(Object.entries((s.by_method ?? {}) as Record<string, unknown>).map(([k, v]) => [k, n(v)])),
     series: ((s.series ?? []) as { day: string; in: unknown; out: unknown }[]).map((p) => ({ day: p.day, in: n(p.in), out: n(p.out) })),
-    today: String(s.today), monthStart: String(s.month_start),
+    today: String(s.today), monthStart: String(s.month_start), periodEnd: String(s.period_end ?? s.today),
   };
 }
 

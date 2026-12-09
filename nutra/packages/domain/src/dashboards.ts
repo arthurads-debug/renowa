@@ -14,10 +14,24 @@ export interface DashboardSummary {
   sellers: { name: string; orders: number; cents: number }[];
   pipelineOpenCents: number; pipelineOpen: number; tasksOpen: number; tasksOverdue: number; customers: number;
   timezone: string; todayDate: string; monthStart: string;
+  /** fim do período (com período escolhido); sem período, o mês vai até hoje */
+  periodEnd: string;
 }
 
-export async function dashboardSummary(tx: Tx, org: string): Promise<DashboardSummary> {
-  const { rows } = await guard(tx.query('select public.dashboard_summary($1) as s', [org]));
+/** Período escolhido na tela (datas AAAA-MM-DD, fuso da operação). */
+export interface Period { from: string; to: string }
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+export function checkPeriod(p: Period): Period {
+  if (!DAY.test(p.from) || !DAY.test(p.to)) throw new Error('período inválido');
+  return p.from <= p.to ? p : { from: p.to, to: p.from };
+}
+
+/** Painel da Visão geral. Sem período: mês atual até hoje (série dos últimos 30 dias). */
+export async function dashboardSummary(tx: Tx, org: string, period?: Period): Promise<DashboardSummary> {
+  const p = period ? checkPeriod(period) : null;
+  const { rows } = await guard(p
+    ? tx.query('select public.dashboard_summary($1, $2::date, $3::date) as s', [org, p.from, p.to])
+    : tx.query('select public.dashboard_summary($1) as s', [org]));
   const s = rows[0].s;
   const num = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, n(v)]));
   return {
@@ -29,7 +43,7 @@ export async function dashboardSummary(tx: Tx, org: string): Promise<DashboardSu
     topProducts: s.top_products.map((x: { name: string; qty: unknown; cents: unknown }) => ({ name: x.name, qty: n(x.qty), cents: n(x.cents) })),
     sellers: s.sellers.map((x: { name: string; orders: unknown; cents: unknown }) => ({ name: x.name, orders: n(x.orders), cents: n(x.cents) })),
     pipelineOpenCents: n(s.pipeline_open_cents), pipelineOpen: n(s.pipeline_open), tasksOpen: n(s.tasks_open), tasksOverdue: n(s.tasks_overdue), customers: n(s.customers),
-    timezone: s.timezone, todayDate: s.today_date, monthStart: s.month_start,
+    timezone: s.timezone, todayDate: s.today_date, monthStart: s.month_start, periodEnd: s.period_end ?? s.today_date,
   };
 }
 

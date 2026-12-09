@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import { conversationSummary } from './conversations';
-import { dashboardSummary } from './dashboards';
+import { checkPeriod, dashboardSummary, type Period } from './dashboards';
 import { financeSummary, listPayables, listReceivables } from './finance';
 import { stockOverview } from './inventory';
 import { logisticsSummary } from './logistics';
@@ -14,7 +14,8 @@ import { goalProgress } from './team';
  * "Pedido agendado" = pedido confirmado (venda fechada).
  */
 export interface ExecutiveSummary {
-  today: string; monthStart: string;
+  /** monthStart/periodEnd: período dos blocos "no período" (padrão: mês atual até hoje) */
+  today: string; monthStart: string; periodEnd: string;
   sales: null | {
     today: { orders: number; cents: number }; yesterday: { orders: number; cents: number };
     month: { orders: number; cents: number; canceled: number; ticketCents: number };
@@ -44,29 +45,33 @@ export interface ExecutiveSummary {
 
 const iso = (d: Date | string) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
 
-export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<string>): Promise<ExecutiveSummary> {
+export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<string>, period?: Period): Promise<ExecutiveSummary> {
   const can = (p: string) => perms.has(p);
-  const out: ExecutiveSummary = { today: '', monthStart: '', sales: null, traffic: null, finance: null, logistics: null, service: null, stock: null, goals: [] };
+  const chosen = period ? checkPeriod(period) : null;
+  const out: ExecutiveSummary = { today: '', monthStart: '', periodEnd: '', sales: null, traffic: null, finance: null, logistics: null, service: null, stock: null, goals: [] };
 
   // em sequência: a mesma transação não aceita consultas em paralelo
   if (can('dashboard.read')) {
     const s = await dashboardSummary(tx, org);
-    out.today = s.todayDate; out.monthStart = s.monthStart;
+    const m = chosen ? await dashboardSummary(tx, org, chosen) : s;
+    out.today = s.todayDate; out.monthStart = m.monthStart; out.periodEnd = m.periodEnd;
     const yesterday = s.series.at(-2) ?? { orders: 0, cents: 0 };
     out.sales = {
       today: s.today, yesterday: { orders: yesterday.orders, cents: yesterday.cents },
-      month: { orders: s.month.orders, cents: s.month.cents, canceled: s.month.canceled, ticketCents: s.month.orders ? Math.round(s.month.cents / s.month.orders) : 0 },
+      month: { orders: m.month.orders, cents: m.month.cents, canceled: m.month.canceled, ticketCents: m.month.orders ? Math.round(m.month.cents / m.month.orders) : 0 },
       drafts: s.drafts, tasksOpen: s.tasksOpen, tasksOverdue: s.tasksOverdue, series: s.series.slice(-14),
     };
   }
   if (!out.today) {
     const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Belem' }).format(new Date());
-    out.today = d; out.monthStart = `${d.slice(0, 8)}01`;
+    out.today = d; out.monthStart = chosen?.from ?? `${d.slice(0, 8)}01`; out.periodEnd = chosen?.to ?? d;
   }
 
   if (can('marketing.read')) {
-    const r = await marketingReport(tx, org, { from: out.monthStart, to: out.today, group: 'day' });
-    const todayCents = r.rows.filter((x) => x.key === out.today).reduce((a, x) => a + x.spendCents, 0);
+    const r = await marketingReport(tx, org, { from: out.monthStart, to: out.periodEnd, group: 'day' });
+    const t = chosen && (out.today < out.monthStart || out.today > out.periodEnd)
+      ? await marketingReport(tx, org, { from: out.today, to: out.today, group: 'day' }) : r;
+    const todayCents = t.rows.filter((x) => x.key === out.today).reduce((a, x) => a + x.spendCents, 0);
     const monthCents = r.rows.reduce((a, x) => a + x.spendCents, 0);
     const per = (cents: number, orders: number | undefined) => (cents > 0 && orders ? Math.round(cents / orders) : null);
     out.traffic = {
@@ -78,7 +83,7 @@ export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<s
   }
 
   if (can('finance.read')) {
-    const f = await financeSummary(tx, org);
+    const f = await financeSummary(tx, org, chosen ?? undefined);
     const delivered = await listReceivables(tx, org, { bucket: 'delivered', limit: 1 });
     const payables = await listPayables(tx, org, { status: 'open', limit: 200 });
     const dueToday = payables.rows.filter((p) => p.dueDate.slice(0, 10) === f.today.slice(0, 10));

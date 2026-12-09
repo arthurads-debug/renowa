@@ -12,7 +12,7 @@ import { addVersionAction, createPlanAction, planActiveAction } from '../actions
 export const metadata = { title: 'Comissões' };
 const pct = (bp: number) => `${(bp / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await requirePermission('commissions.read');
   const period = periodFrom(await searchParams);
   const org = ctx.org.organizationId;

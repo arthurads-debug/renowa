@@ -12,12 +12,12 @@ import { MarketingNav, roasText } from './nav';
 
 export const metadata = { title: 'Dashboard de tráfego' };
 const GROUPS = { campaign: 'Por campanha', platform: 'Por plataforma', day: 'Por dia' } as const;
-type SP = { de?: string; ate?: string; por?: string };
+type SP = { p?: string; de?: string; ate?: string; por?: string };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePermission('marketing.read');
   const sp = await searchParams;
-  const { from, to } = periodFrom(sp);
+  const { from, to, preset } = periodFrom(sp);
   const group = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).find((k) => k === sp.por) ?? 'campaign';
   const [r, dash, accounts] = await asCurrentUser(async (tx) => [
     await marketingReport(tx, ctx.org.organizationId, { from, to, group }),
@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-forest-600 hover:text-forest-900">
           <span className="transition group-open:rotate-90">›</span> Detalhamento completo (período livre, por campanha, plataforma ou dia, com frustrado)
         </summary>
-      <PeriodForm from={from} to={to}>
+      <PeriodForm from={from} to={to} preset={preset}>
         <label className="label">Agrupar<select name="por" defaultValue={group} className="input mt-1">
           {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((k) => <option key={k} value={k}>{GROUPS[k]}</option>)}</select></label>
       </PeriodForm>

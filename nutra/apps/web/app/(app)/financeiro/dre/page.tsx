@@ -8,7 +8,7 @@ import { FinanceNav } from '../nav';
 
 export const metadata = { title: 'DRE' };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await requirePermission('finance.read');
   const period = periodFrom(await searchParams);
   const r = await asCurrentUser((tx) => dre(tx, ctx.org.organizationId, period));
@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
     <div className="space-y-6">
       <PageHeader eyebrow="Financeiro" title="DRE gerencial" description="Resultado por competência: vendas pela data de confirmação do pedido, custo pelo valor do produto no momento da venda, despesas pelo mês de competência." />
       <FinanceNav current="/financeiro/dre" permissions={ctx.permissions} />
-      <PeriodForm from={period.from} to={period.to} />
+      <PeriodForm {...period} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Receita líquida" value={formatBRL(r.netRevenueCents)} sub={`${r.orders} pedido(s) confirmados`} />
         <Stat label="Lucro bruto" value={formatBRL(r.grossProfitCents)} sub={`margem bruta ${pct(r.grossProfitCents) || '—'}`} />

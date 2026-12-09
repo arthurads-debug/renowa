@@ -6,7 +6,8 @@ import { Icon } from '@/components/ui/icons';
 import { Bars, Progress } from '@/components/ui/bars';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { integrationHub } from '@/lib/integration-hub';
-import { brDate } from '@/lib/period';
+import { brDate, periodFrom, periodName, type Period } from '@/lib/period';
+import { PeriodForm } from '@/components/ui/period-form';
 import { appContext, asCurrentUser, screenRole } from '@/lib/session';
 
 export const metadata = { title: 'Início' };
@@ -73,14 +74,14 @@ function MonthItem({ label, value, sub, tone = 'neutral' }: { label: string; val
 interface Alert { tone: 'bad' | 'warn'; text: string; href: string }
 
 /** Pontos de atenção: o que precisa de alguém agora, do mais grave para o menos grave. */
-function alertsOf(s: ExecutiveSummary): Alert[] {
+function alertsOf(s: ExecutiveSummary, period: Period): Alert[] {
   const a: Alert[] = [];
   const f = s.finance, l = s.logistics, st = s.stock, sv = s.service, sa = s.sales, t = s.traffic;
   if (f?.overdueCount) a.push({ tone: 'bad', text: `${f.overdueCount} pedido(s) entregue(s) há mais de 7 dias sem pagamento · ${formatBRL(f.overdueCents)}`, href: '/financeiro/receber' });
   if (f?.payablesOverdueCount) a.push({ tone: 'bad', text: `${f.payablesOverdueCount} conta(s) a pagar vencida(s) · ${formatBRL(f.payablesOverdueCents)}`, href: '/financeiro/pagar' });
   if (st?.out) a.push({ tone: 'bad', text: `${st.out} produto(s) sem estoque`, href: '/estoque' });
   if (f && f.frustrationRate !== null && f.frustrationRate >= 20) a.push({ tone: 'bad', text: `Frustração em ${f.frustrationRate}% dos pedidos entregues (60 dias)`, href: '/financeiro/frustrados' });
-  if (t?.roasMonth !== null && t?.roasMonth !== undefined && t.roasMonth < 1) a.push({ tone: 'bad', text: `ROAS do mês em ${t.roasMonth.toFixed(2)}: vendendo menos do que investe`, href: '/trafego' });
+  if (t?.roasMonth !== null && t?.roasMonth !== undefined && t.roasMonth < 1) a.push({ tone: 'bad', text: `ROAS (${periodName(period).toLowerCase()}) em ${t.roasMonth.toFixed(2)}: vendendo menos do que investe`, href: '/trafego' });
   if (f?.payablesTodayCount) a.push({ tone: 'warn', text: `${f.payablesTodayCount} conta(s) vencendo hoje · ${formatBRL(f.payablesTodayCents)}`, href: '/financeiro/pagar' });
   if (l?.incidentsOpen) a.push({ tone: 'warn', text: `${l.incidentsOpen} ocorrência(s) de entrega em aberto`, href: '/ocorrencias' });
   if (l?.stalled) a.push({ tone: 'warn', text: `${l.stalled} envio(s) parado(s) há mais de ${l.stalledDays} dias`, href: '/rastreamento' });
@@ -92,7 +93,7 @@ function alertsOf(s: ExecutiveSummary): Alert[] {
   return a;
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await appContext();
   // Conta só de TV (sem nenhuma outra tela) vai direto para o painel.
   if (ctx.permissions.size === 1 && ctx.permissions.has('realtime.tv')) redirect('/tv');
@@ -102,12 +103,13 @@ export default async function Home() {
   const byKey = new Map(items.map((i) => [i.key, i]));
   const shortcuts = SHORTCUTS.filter((s) => byKey.has(s.key)).map((s) => ({ ...s, href: byKey.get(s.key)!.href }));
   const org = ctx.org.organizationId;
+  const period = periodFrom(await searchParams);
   const [s, hub] = await Promise.all([
-    asCurrentUser((tx) => executiveSummary(tx, org, ctx.permissions)),
+    asCurrentUser((tx) => executiveSummary(tx, org, ctx.permissions, period)),
     ctx.permissions.has('integrations.read') ? integrationHub(ctx).then((h) => h.items) : Promise.resolve([]),
   ]);
   const todo = hub.filter((i) => i.state === 'ready' || i.state === 'pending' || i.state === 'error');
-  const alerts = alertsOf(s);
+  const alerts = alertsOf(s, period);
   const sa = s.sales, t = s.traffic, f = s.finance;
   const hasPanel = !!(sa || t || f);
 
@@ -140,7 +142,8 @@ export default async function Home() {
 
       {(sa || t || f) && (
         <section aria-labelledby="mes" className="space-y-3">
-          <h2 id="mes" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">No mês{s.monthStart ? ` · desde ${brDate(s.monthStart).slice(0, 5)}` : ''}</h2>
+          <h2 id="mes" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">No período · {periodName(period)}</h2>
+          <PeriodForm {...period} />
           <div className="card grid grid-cols-2 divide-forest-50 !p-0 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x">
             {sa && <MonthItem label="Faturamento agendado" value={formatBRL(sa.month.cents)} sub={`${sa.month.orders} pedidos`} />}
             {sa && <MonthItem label="Ticket médio" value={formatBRL(sa.month.ticketCents)} sub={`${sa.month.canceled} cancelado(s)`} />}

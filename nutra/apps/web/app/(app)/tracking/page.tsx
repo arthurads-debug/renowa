@@ -13,7 +13,7 @@ import { linkAdAction } from '../trafego/actions';
 import { MarketingNav } from '../trafego/nav';
 
 export const metadata = { title: 'Tracking' };
-type SP = { de?: string; ate?: string; campanha?: string; fone?: string; url?: string; msg?: string };
+type SP = { p?: string; de?: string; ate?: string; campanha?: string; fone?: string; url?: string; msg?: string };
 
 function Breakdown({ title, total, by }: { title: string; total: number; by: Record<string, number> }) {
   const keys = Object.keys(by).sort((a, b) => (by[b] ?? 0) - (by[a] ?? 0));
@@ -38,7 +38,7 @@ function Breakdown({ title, total, by }: { title: string; total: number; by: Rec
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePermission('tracking.read');
   const sp = await searchParams;
-  const { from, to } = periodFrom(sp);
+  const { from, to, preset } = periodFrom(sp);
   const canManage = ctx.permissions.has('marketing.manage');
   const [s, campaigns, capi] = await asCurrentUser(async (tx) => [
     await trackingSummary(tx, ctx.org.organizationId, { from, to }),
@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <PageHeader eyebrow="Marketing" title="Tracking"
         description="De onde vêm as conversas e os pedidos. A atribuição é automática pelo anúncio Click-to-WhatsApp ou pelo código #XXXXX na mensagem; a equipe pode informar a origem no atendimento ou no pedido." />
       <MarketingNav current="/tracking" permissions={ctx.permissions} />
-      <PeriodForm from={from} to={to} />
+      <PeriodForm from={from} to={to} preset={preset} />
 
       <section className="grid gap-3 sm:grid-cols-3">
         <Stat label="Conversas novas" value={s.conversations} sub={`${brDate(from)} a ${brDate(to)}`} />

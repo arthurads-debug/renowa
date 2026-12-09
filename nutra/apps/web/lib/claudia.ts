@@ -44,12 +44,14 @@ export async function writeDailyBrief(who: string, facts: Record<string, unknown
   if (!e) return null;
   const client = new Anthropic({ apiKey: e.apiKey, maxRetries: 1, timeout: 30_000 });
   const res = await client.messages.create({
-    model: claudiaModel(), max_tokens: 400,
+    // resumo curto e direto: sem raciocínio (no Haiku 5.5 ele vem ligado e pode gastar todo o limite antes do texto)
+    model: claudiaModel(), max_tokens: 1200, thinking: { type: 'disabled' },
     system: 'Você é a Nina, assistente da equipe de vendas no Nutra. Escreva o resumo do dia para a pessoa em português do Brasil: '
       + '2 a 4 frases curtas, texto simples (sem listas, títulos ou marcações), começando pelo que mais importa, com os números exatos dos dados. '
       + 'Termine com uma ação concreta para hoje. Use só os dados recebidos; não invente nada. Sem saudação longa: no máximo "Bom dia, <nome>."',
     messages: [{ role: 'user', content: `Pessoa: ${who}\nDados de agora (JSON):\n${JSON.stringify(facts)}` }],
   });
   const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('').trim();
-  return text || null;
+  if (!text) throw new Error(`resumo vazio (stop_reason ${res.stop_reason}, blocos ${res.content.map((b) => b.type).join(',') || 'nenhum'})`);
+  return text;
 }

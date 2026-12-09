@@ -75,12 +75,12 @@ export async function ninaInsights(tx: Tx, org: string, now = new Date()): Promi
     const fmt = (v: number) => (money ? formatBRL(v) : plural(v, 'pedido', 'pedidos'));
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Belem', hour: '2-digit', hourCycle: 'h23' }).format(now));
     if (goal.actual >= goal.target) {
-      out.push({ ...insight(`goal_hit_${today}`, 1, 'good', 'Meta do dia batida!', `${fmt(goal.actual)} de ${fmt(goal.target)}. Parabéns à equipe.`, '/tv'), key: `goal_hit:${today}` });
+      out.push({ ...insight(`goal_hit_${today}`, 1, 'good', 'Meta do dia batida!', `${money ? `${fmt(goal.actual)} de ${fmt(goal.target)}` : `${goal.actual} de ${fmt(goal.target)}`}. Parabéns à equipe.`, '/tv'), key: `goal_hit:${today}` });
     } else if (hour >= 14 && hour < 21) {
       // das 8h às 20h: esperado proporcional às horas passadas; aviso se estiver abaixo de 70% do esperado
       const expected = goal.target * Math.min(1, (hour - 8) / 12);
       if (goal.actual < expected * 0.7) out.push({ ...insight(`goal_behind_${today}`, 1, 'warn', 'Meta do dia atrasada',
-        `${fmt(goal.actual)} de ${fmt(goal.target)} até agora. Faltam ${fmt(goal.target - goal.actual)}.`, '/tv'), key: `goal_behind:${today}` });
+        `${money ? fmt(goal.actual) : goal.actual} de ${fmt(goal.target)} até agora. Faltam ${fmt(goal.target - goal.actual)}.`, '/tv'), key: `goal_behind:${today}` });
     }
   }
 

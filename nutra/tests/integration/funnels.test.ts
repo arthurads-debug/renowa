@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addFunnelMedia, addMember, claimConversation, connectWhatsapp, createOrganization, deleteFunnelMedia, ingestInbound, listFunnelRuns, listFunnels,
+  addFunnelMedia, addMember, claimConversation, connectWhatsapp, createOrganization, deleteFunnelMedia, getFunnel, ingestInbound, listFunnelRuns, listFunnels,
   recordReplyId, saveFunnel, setFunnelEnabled, startFunnelManual, stopConversationFunnel,
 } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
-import { funnelConsumer, matchOption, runFunnels } from '@nutra/automation-engine';
+import { funnelConsumer, matchOption, matchRoute, runFunnels } from '@nutra/automation-engine';
 import type { FunnelFlow } from '@nutra/validation';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -47,6 +47,7 @@ d('Funis de WhatsApp (Postgres real)', () => {
       await ingestInbound(tx, org, { waId: wa, name: 'Maria Souza', externalId: ext, kind: replyId ? 'interactive' : 'text', body, at: null });
       if (replyId) await recordReplyId(tx, org, ext, replyId);
     });
+    return ext;
   };
   const runOf = async (wa: string) => (await asService(db, (tx) => tx.query(`
     select r.* from public.funnel_runs r join public.conversations c on c.id = r.conversation_id
@@ -216,6 +217,108 @@ d('Funis de WhatsApp (Postgres real)', () => {
     expect(calls.find((c) => c.body?.type === 'audio')!.body).toMatchObject({ audio: { voice: true } });
   });
 
+  /** Coloca o contato no funil pela conversa (gatilho manual), como a atendente faz. */
+  const enter = async (funnelId: string, wa: string) => {
+    await inbound(wa, 'Oi'); await drain();
+    const conv = await convOf(wa);
+    await asUser(db, owner.id, (tx) => claimConversation(tx, org, conv));
+    await asUser(db, owner.id, (tx) => startFunnelManual(tx, org, { funnelId, conversationId: conv }));
+    return conv;
+  };
+  const stepsOf = async (runId: string) => (await asService(db, (tx) => tx.query('select node, kind, status, detail from public.funnel_run_steps where run_id = $1 order by id', [runId]))).rows;
+
+  it('a execução segue as ligações (não a ordem das caixas) e "Aguardar resposta" escolhe o caminho pela palavra, pela resposta ou pelo prazo', async () => {
+    // caixas fora de ordem de propósito: o caminho é a → r → (p → h | h | z)
+    const flow = { start: 'a', nodes: [
+      { id: 'h', type: 'handoff', note: 'Respondeu ao funil', x: 700, y: 0 },
+      { id: 'p', type: 'text', text: 'O tratamento de 60 dias custa R$ 199.', next: 'h', x: 500, y: 0 },
+      { id: 'z', type: 'end', x: 500, y: 300 },
+      { id: 'r', type: 'reply', routes: [{ id: 'k1', keywords: ['preço', 'quanto custa'], next: 'p' }], next: 'h', timeout: { amount: 30, unit: 'm' }, timeoutNext: 'z', x: 250, y: 0 },
+      { id: 'a', type: 'text', text: 'Oi {primeiro_nome}! Me conta o que você procura.', next: 'r', x: 0, y: 0 },
+    ] };
+    const id = await asUser(db, owner.id, (tx) => saveFunnel(tx, org, { name: 'Ligações', trigger: 'manual', keywords: [], campaignIds: [], adIds: [], flow }));
+    // o desenho volta igual do banco (caminhos por palavra e prazo)
+    const saved = await asUser(db, owner.id, (tx) => getFunnel(tx, org, id));
+    expect(saved!.flow.nodes.find((n) => n.id === 'r')).toMatchObject({ type: 'reply', routes: [{ id: 'k1', keywords: ['preço', 'quanto custa'], next: 'p' }], next: 'h', timeoutNext: 'z' });
+    await expect(asUser(db, owner.id, (tx) => saveFunnel(tx, org, { name: 'Ruim', trigger: 'manual', keywords: [], campaignIds: [], adIds: [], flow: { start: 'r', nodes: [
+      { id: 'r', type: 'reply', routes: [{ id: 'k1', keywords: [], next: null }], next: null }] } }))).rejects.toThrow(/pelo menos uma palavra/);
+    await asUser(db, owner.id, (tx) => setFunnelEnabled(tx, org, { funnelId: id, enabled: 'true' }));
+
+    // 1) perguntou o preço: caminho da palavra
+    const wa = '5591988880011';
+    await enter(id, wa);
+    calls.length = 0;
+    await runFunnels(deps());
+    expect(calls.map((c) => c.body?.type)).toEqual(['text']);
+    expect(calls[0]!.body).toMatchObject({ text: { body: 'Oi Maria! Me conta o que você procura.' } });
+    let run = await runOf(wa);
+    expect(run).toMatchObject({ status: 'waiting_reply', node: 'r' });
+    expect(new Date(run.wake_at).getTime()).toBeGreaterThan(Date.now() + 25 * 60_000);
+    expect((await runFunnels(deps())).runs).toBe(0);                 // parado até o cliente escrever
+    await inbound(wa, 'Quanto CUSTA o kit?');
+    await drain(); calls.length = 0;
+    await runFunnels(deps());
+    expect(calls.map((c) => (c.body?.text as { body: string } | undefined)?.body)).toEqual(['O tratamento de 60 dias custa R$ 199.']);
+    run = await runOf(wa);
+    expect(run).toMatchObject({ status: 'handed_off', node: 'h' });
+    expect((await stepsOf(run.id)).map((x) => `${x.node}:${x.kind}`)).toEqual(['a:start', 'a:text', 'r:wait', 'r:answer', 'p:text', 'h:handoff']);
+    expect((await stepsOf(run.id)).find((x) => x.kind === 'answer')!.detail).toBe('Quanto CUSTA o kit?');
+
+    // 2) respondeu outra coisa: segue pela ligação "qualquer outra resposta", sem passar pelo preço
+    const wa2 = '5591988880012';
+    await enter(id, wa2);
+    await runFunnels(deps());
+    await inbound(wa2, 'ok, obrigada');
+    await drain(); calls.length = 0;
+    await runFunnels(deps());
+    expect(calls).toHaveLength(0);
+    run = await runOf(wa2);
+    expect(run).toMatchObject({ status: 'handed_off', node: 'h' });
+    expect((await stepsOf(run.id)).map((x) => `${x.node}:${x.kind}`)).toEqual(['a:start', 'a:text', 'r:wait', 'r:answer', 'h:handoff']);
+
+    // 3) não respondeu no prazo: segue pela ligação "sem resposta"
+    const wa3 = '5591988880013';
+    await enter(id, wa3);
+    await runFunnels(deps());
+    run = await runOf(wa3);
+    await asService(db, (tx) => tx.query(`update public.funnel_runs set wake_at = now() - interval '1 minute' where id = $1`, [run.id]));
+    await runFunnels(deps());
+    expect(await runOf(wa3)).toMatchObject({ status: 'done', node: 'z' });
+    expect((await stepsOf(run.id)).at(-2)).toMatchObject({ node: 'r', kind: 'answer', status: 'skipped' });
+    await asUser(db, owner.id, (tx) => setFunnelEnabled(tx, org, { funnelId: id, enabled: 'false' }));
+  });
+
+  it('áudio depois da resposta: arquivo sobe antes, "digitando…" pela duração escolhida na mensagem do cliente e o áudio logo em seguida', async () => {
+    const ogg = new Uint8Array([79, 103, 103, 83, 0, 2, 9, 9, 9, 7]);
+    const audio = await asUser(db, owner.id, (tx) => addFunnelMedia(tx, org, { name: 'resposta.ogg', mime: 'audio/ogg', data: ogg }));
+    const base = { name: 'Áudio', trigger: 'manual', keywords: [], campaignIds: [], adIds: [] };
+    // a Meta apaga o indicador em 25 s: mais que isso não é aceito
+    await expect(asUser(db, owner.id, (tx) => saveFunnel(tx, org, { ...base, flow: { start: 'a', nodes: [{ id: 'a', type: 'media', mediaId: audio, typing: 26, next: null }] } }))).rejects.toThrow();
+    const id = await asUser(db, owner.id, (tx) => saveFunnel(tx, org, { ...base, flow: { start: 'r', nodes: [
+      { id: 'r', type: 'reply', next: 'au' },
+      { id: 'au', type: 'media', mediaId: audio, typing: 8, next: 'au2' },          // indicador ligado, 8 s
+      { id: 'au2', type: 'media', mediaId: audio, typing: 0, next: null },          // indicador desligado
+    ] } }));
+    await asUser(db, owner.id, (tx) => setFunnelEnabled(tx, org, { funnelId: id, enabled: 'true' }));
+    const wa = '5591988880014';
+    await enter(id, wa);
+    calls.length = 0;
+    await runFunnels(deps());
+    expect(calls).toHaveLength(0);                                    // só espera a resposta
+    expect(await runOf(wa)).toMatchObject({ status: 'waiting_reply', node: 'r' });
+
+    const reply = await inbound(wa, 'Pode mandar o áudio');
+    await drain(); calls.length = 0; sleeps.length = 0;
+    await runFunnels(deps());
+    expect(calls.map((c) => (c.url.endsWith('/media') ? 'upload' : c.body?.typing_indicator ? 'digitando' : c.body?.type))).toEqual(['upload', 'digitando', 'audio', 'audio']);
+    expect(calls[1]!.body).toEqual({ messaging_product: 'whatsapp', status: 'read', message_id: reply, typing_indicator: { type: 'text' } });
+    expect(sleeps).toEqual([8000]);
+    expect(calls[2]!.body).toMatchObject({ type: 'audio', audio: { voice: true } });
+    expect((calls[2]!.body!.audio as { id: string }).id).toBe((calls[3]!.body!.audio as { id: string }).id);   // subiu uma vez só
+    expect(await runOf(wa)).toMatchObject({ status: 'done' });
+    await asUser(db, owner.id, (tx) => setFunnelEnabled(tx, org, { funnelId: id, enabled: 'false' }));
+  });
+
   it('sem WhatsApp configurado no servidor: registra a falha em vez de fingir envio', async () => {
     const id = await asUser(db, owner.id, (tx) => saveFunnel(tx, org, { name: 'Sem token', trigger: 'manual', keywords: [], campaignIds: [], adIds: [],
       flow: { start: 'a', nodes: [{ id: 'a', type: 'text', text: 'Oi', next: null }] } }));
@@ -242,5 +345,17 @@ describe('matchOption', () => {
     expect(matchOption(q, null, 'ÉMAGRECER')!.id).toBe('o1');
     expect(matchOption(q, null, 'talvez')).toBeNull();
     expect(matchOption(q, null, '9')).toBeNull();
+  });
+});
+
+describe('matchRoute', () => {
+  const r = { id: 'r', type: 'reply' as const, routes: [{ id: 'k1', keywords: ['preço', 'quanto custa'], next: null }, { id: 'k2', keywords: ['entrega'], next: null }],
+    next: null, timeout: null, timeoutNext: null, x: 0, y: 0 };
+  it('palavra inteira, frase, acento e maiúscula; o primeiro caminho vale', () => {
+    expect(matchRoute(r, 'Qual o PRECO?')!.id).toBe('k1');
+    expect(matchRoute(r, 'e quanto custa a entrega')!.id).toBe('k1');
+    expect(matchRoute(r, 'como é a entrega?')!.id).toBe('k2');
+    expect(matchRoute(r, 'entregador')).toBeNull();
+    expect(matchRoute(r, '')).toBeNull();
   });
 });

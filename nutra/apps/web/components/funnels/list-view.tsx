@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { NodeForm, StepIcon } from './node-form';
-import { STEP, TYPES, delayText, getRef, insertAt, isTerminal, reachText, removeNode, setRef, summary, updateNode, type Flow, type MediaItem, type Node, type Reach, type Ref } from './model';
+import { STEP, TYPES, getRef, insertAt, isTerminal, ports, reachText, refKey, removeNode, setRef, summary, updateNode, type Flow, type MediaItem, type Node, type Reach, type Ref } from './model';
 
 interface Props {
   flow: Flow; media: MediaItem[]; readOnly: boolean; problems: Set<string>; reach?: Reach | null;
@@ -118,20 +118,17 @@ export function ListView({ flow, media, readOnly, problems, reach, onFlow, onMed
       const n = byId.get(id)!;
       if (guard > 0) out.push(<div key={`c-${id}`}>{connector(ref)}</div>);
       out.push(<div key={id}>{card(n)}</div>);
-      if (n.type === 'question') {
-        const lanes: { key: string; label: string; ref: Ref }[] = [
-          ...n.options.map((o, i) => ({ key: o.id, label: `${i + 1}. ${o.label || 'opção'}`, ref: { kind: 'option', node: n.id, option: o.id } as Ref })),
-          ...(n.otherNext !== null ? [{ key: 'other', label: 'Outra resposta', ref: { kind: 'other', node: n.id } as Ref }] : []),
-          ...(n.timeout ? [{ key: 'timeout', label: `Sem resposta em ${delayText(n.timeout.amount, n.timeout.unit)}`, ref: { kind: 'timeout', node: n.id } as Ref }] : []),
-        ];
+      if (n.type === 'question' || n.type === 'reply') {
+        const lanes = ports(n).map((p) => ({ key: refKey(p.ref), label: p.label ?? '', tone: p.tone, ref: p.ref }));
         out.push(
           <div key={`lanes-${id}`} className="mt-3 space-y-3 border-l-2 border-lime-300 pl-4 sm:pl-6">
             {lanes.map((l) => (
               <div key={l.key}>
-                <p className={`mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${l.key === 'other' || l.key === 'timeout' ? 'bg-forest-50 text-forest-600' : 'bg-lime-200 text-forest-900'}`}>
-                  {l.key === 'timeout' ? '⏱' : l.key === 'other' ? '…' : '▸'} {l.key === 'other' || l.key === 'timeout' ? l.label : `Se tocar em “${l.label.replace(/^\d+\. /, '')}”`}
-                  {reach && reach.started > 0 && l.key !== 'other' && l.key !== 'timeout' && (() => {
-                    const label = n.options.find((o) => o.id === l.key)?.label ?? '';
+                <p className={`mb-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${l.tone === 'other' || l.tone === 'timeout' ? 'bg-forest-50 text-forest-600' : 'bg-lime-200 text-forest-900'}`}>
+                  {l.tone === 'timeout' ? '⏱' : l.tone === 'other' ? '…' : '▸'} {n.type === 'question' && l.tone === 'option' ? `Se tocar em “${l.label}”` : l.label}
+                  {reach && reach.started > 0 && n.type === 'question' && l.ref.kind === 'option' && (() => {
+                    const ref = l.ref;
+                    const label = n.options.find((o) => o.id === ref.option)?.label ?? '';
                     const c = reach.answers[n.id]?.[label] ?? 0;
                     return <span className="font-normal text-forest-600">· {c} escolheram</span>;
                   })()}

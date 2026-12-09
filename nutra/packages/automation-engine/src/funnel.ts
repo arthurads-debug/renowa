@@ -2,7 +2,8 @@
  * Motor dos funis de WhatsApp.
  * - funnelConsumer: a cada mensagem recebida, responde a pergunta do funil em andamento ou inicia o funil certo (só banco).
  * - runFunnels: fora das transações, pega os contatos com algo a fazer, manda as mensagens pela Cloud API e grava o estado.
- *   Esperas curtas (até 20 s e "digitando…") acontecem na hora; esperas longas voltam pela rotina de cada minuto.
+ *   Esperas curtas (até 20 s e "digitando…" de até 25 s) acontecem na hora; esperas longas voltam pela rotina de cada minuto.
+ * - A ordem segue as ligações de cada passo (`next`, botões, caminhos da resposta, "sem resposta"), não a ordem da lista.
  */
 import type { Tx } from '@nutra/database';
 import {
@@ -11,9 +12,10 @@ import {
 } from '@nutra/domain';
 import type { InlineConsumer } from '@nutra/events/outbox';
 import { whatsapp } from '@nutra/integrations';
-import { UNIT_SECONDS, type FunnelNode } from '@nutra/validation';
+import { FUNNEL_LIMITS, UNIT_SECONDS, type FunnelNode } from '@nutra/validation';
 
 type QuestionNode = Extract<FunnelNode, { type: 'question' }>;
+type ReplyNode = Extract<FunnelNode, { type: 'reply' }>;
 export type ServiceRunner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
 export interface FunnelDeps {
   run: ServiceRunner; whatsapp: whatsapp.WaConfig | null | ((org: string, phoneNumberId?: string | null) => Promise<whatsapp.WaConfig | null>); fetch?: typeof fetch;
@@ -49,6 +51,13 @@ export function matchOption(q: QuestionNode, replyId: string | null, text: strin
   return inside.length === 1 ? inside[0]! : null;
 }
 
+/** Caminho da resposta livre: o primeiro cuja palavra (ou frase) aparece inteira na mensagem, sem diferenciar acento e maiúscula. */
+export function matchRoute(n: ReplyNode, text: string | null): ReplyNode['routes'][number] | null {
+  const t = ` ${norm(text ?? '')} `;
+  if (!t.trim()) return null;
+  return n.routes.find((o) => o.keywords.some((k) => { const w = norm(k); return w.length > 0 && t.includes(` ${w} `); })) ?? null;
+}
+
 export function fillName(text: string, name: string | null): string {
   const nome = (name ?? '').trim();
   return text.replace(/\{\s*(nome|primeiro_nome)\s*\}/g, (_m, k: string) => (k === 'nome' ? nome : nome.split(/\s+/)[0] ?? '')).trim();
@@ -71,7 +80,7 @@ async function runOne(deps: FunnelDeps, r: ClaimedRun, started: number, counters
   const windowOpen = () => !!r.lastInboundAt && r.lastInboundAt.getTime() > now() - 24 * 3600 * 1000;
   const typing = async (seconds: number) => {
     if (!seconds || !r.lastInboundWamid || !cfg || !r.phoneNumberId) return;
-    const ms = Math.min(seconds, 20) * 1000;
+    const ms = Math.min(seconds, FUNNEL_LIMITS.typingMax) * 1000;   // a Meta apaga o indicador em 25 s
     if (now() - started + ms > budget) throw new Stop('running', 'continua no próximo minuto', node, new Date(now()));
     await whatsapp.waTyping(cfg, r.phoneNumberId, r.lastInboundWamid, f).catch(() => undefined);   // só aparência: falha não impede a mensagem
     await sleep(ms);
@@ -118,24 +127,25 @@ async function runOne(deps: FunnelDeps, r: ClaimedRun, started: number, counters
         case 'media': {
           const m = await deps.run((tx) => funnelMediaForSend(tx, n.mediaId, r.phoneNumberId!));
           if (!m) { await log(n.id, 'media', 'skipped', 'Arquivo apagado: passo pulado.'); node = n.next; break; }
+          // o mesmo arquivo sobe uma vez só, mesmo com vários contatos no mesmo lote
+          const upload = () => {
+            const key = `${n.mediaId}:${r.phoneNumberId}`;
+            let up = uploads.get(key);
+            if (!up) {
+              up = whatsapp.waUploadMedia(cfg, r.phoneNumberId!, m.data!, m.mime, m.fileName, f)
+                .then(async (wa) => { await deps.run((tx) => funnelMediaCache(tx, n.mediaId, r.phoneNumberId!, wa)); return wa; });
+              up.catch(() => uploads.delete(key));
+              uploads.set(key, up);
+            }
+            return up;
+          };
+          // sobe antes do indicador: assim o áudio chega logo que o "digitando…" acaba (se falhar, tenta de novo no envio)
+          let waMedia = m.waMediaId;
+          if (!waMedia && n.typing > 0) waMedia = await upload().catch(() => null);
           await typing(n.typing);
           const caption = fillName(n.caption, r.contactName);
-          await deliver(n, m.kind, caption || `[${m.kind}] ${m.fileName}`, async () => {
-            let id = m.waMediaId;
-            if (!id) {
-              // o mesmo arquivo sobe uma vez só, mesmo com vários contatos no mesmo lote
-              const key = `${n.mediaId}:${r.phoneNumberId}`;
-              let up = uploads.get(key);
-              if (!up) {
-                up = whatsapp.waUploadMedia(cfg, r.phoneNumberId!, m.data!, m.mime, m.fileName, f)
-                  .then(async (wa) => { await deps.run((tx) => funnelMediaCache(tx, n.mediaId, r.phoneNumberId!, wa)); return wa; });
-                up.catch(() => uploads.delete(key));
-                uploads.set(key, up);
-              }
-              id = await up;
-            }
-            return whatsapp.waSendMedia(cfg, r.phoneNumberId!, r.waId, m.kind, id, { caption, fileName: m.fileName, voice: m.voice }, f);
-          });
+          await deliver(n, m.kind, caption || `[${m.kind}] ${m.fileName}`, async () =>
+            whatsapp.waSendMedia(cfg, r.phoneNumberId!, r.waId, m.kind, waMedia ?? await upload(), { caption, fileName: m.fileName, voice: m.voice }, f));
           await log(n.id, 'media', 'done', m.fileName);
           node = n.next; status = 'running'; break;
         }
@@ -168,6 +178,25 @@ async function runOne(deps: FunnelDeps, r: ClaimedRun, started: number, counters
             throw new Stop('handed_off', 'Não escolheu uma das opções', n.id);
           }
           // passou o tempo sem resposta
+          await log(n.id, 'answer', 'skipped', 'Sem resposta no prazo');
+          if (!n.timeoutNext) throw new Stop('done', 'O cliente não respondeu', n.id);
+          node = n.timeoutNext; status = 'running'; break;
+        }
+        case 'reply': {
+          if (status !== 'waiting_reply') {
+            await log(n.id, 'wait', 'done', 'Esperando a resposta do cliente');
+            const wake = n.timeout ? new Date(now() + n.timeout.amount * UNIT_SECONDS[n.timeout.unit] * 1000) : null;
+            attempts = 0;
+            throw new Stop('waiting_reply', 'Esperando a resposta do cliente', n.id, wake);
+          }
+          if (hasReply) {
+            clearReply = true; hasReply = false;
+            const route = matchRoute(n, r.replyText);
+            await log(n.id, 'answer', 'done', (r.replyText ?? '').trim().slice(0, 200) || 'Mensagem sem texto');
+            node = route ? route.next : n.next; status = 'running'; attempts = 0;
+            if (!node) throw new Stop('done', 'O cliente respondeu', n.id);
+            break;
+          }
           await log(n.id, 'answer', 'skipped', 'Sem resposta no prazo');
           if (!n.timeoutNext) throw new Stop('done', 'O cliente não respondeu', n.id);
           node = n.timeoutNext; status = 'running'; break;

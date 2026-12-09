@@ -4,13 +4,15 @@ export type Flow = FunnelFlow;
 export type Node = FunnelNode;
 export type NodeType = FunnelNodeType;
 export type Question = Extract<Node, { type: 'question' }>;
+export type Reply = Extract<Node, { type: 'reply' }>;
 export interface MediaItem { id: string; kind: 'image' | 'audio' | 'video' | 'document'; fileName: string; voice: boolean; sizeBytes: number }
 
-/** Onde um passo se liga: início, "próximo", botão, outra resposta ou sem resposta. */
+/** Onde um passo se liga: início, "próximo" (ou "respondeu"), botão, caminho por palavra, outra resposta ou sem resposta. */
 export type Ref =
   | { kind: 'start' }
   | { kind: 'next'; node: string }
   | { kind: 'option'; node: string; option: string }
+  | { kind: 'route'; node: string; route: string }
   | { kind: 'other'; node: string }
   | { kind: 'timeout'; node: string };
 
@@ -19,10 +21,11 @@ export const STEP: Record<NodeType, { label: string; hint: string }> = {
   media: { label: 'Áudio, foto ou vídeo', hint: 'Arquivo que você sobe uma vez' },
   wait: { label: 'Esperar', hint: 'Pausa antes do próximo passo' },
   question: { label: 'Pergunta com botões', hint: 'Cada resposta segue um caminho' },
+  reply: { label: 'Aguardar resposta', hint: 'Espera o cliente escrever e segue' },
   handoff: { label: 'Passar para a atendente', hint: 'O robô para e avisa a equipe' },
   end: { label: 'Encerrar', hint: 'Termina o funil sem avisar ninguém' },
 };
-export const TYPES: NodeType[] = ['text', 'media', 'wait', 'question', 'handoff', 'end'];
+export const TYPES: NodeType[] = ['text', 'media', 'reply', 'question', 'wait', 'handoff', 'end'];
 export const UNIT_LABEL = { s: 'segundos', m: 'minutos', h: 'horas', d: 'dias' } as const;
 
 export const uid = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, 'x').padEnd(8, '0');
@@ -38,6 +41,7 @@ export function blank(type: NodeType, keepNext: string | null = null): Node {
       ...base, type, text: '', typing: 2, listButton: 'Ver opções', otherNext: null, timeout: null, timeoutNext: null,
       options: [{ id: uid(), label: 'Sim', next: keepNext }, { id: uid(), label: 'Não', next: null }],
     };
+    case 'reply': return { ...base, type, routes: [], next: keepNext, timeout: null, timeoutNext: null };
     case 'handoff': return { ...base, type, note: '' };
     case 'end': return { ...base, type };
   }
@@ -48,9 +52,11 @@ export function getRef(flow: Flow, r: Ref): string | null {
   const n = flow.nodes.find((x) => x.id === r.node);
   if (!n) return null;
   if (r.kind === 'next') return 'next' in n ? n.next : null;
+  if (r.kind === 'timeout') return n.type === 'question' || n.type === 'reply' ? n.timeoutNext : null;
+  if (r.kind === 'route') return n.type === 'reply' ? n.routes.find((o) => o.id === r.route)?.next ?? null : null;
   if (n.type !== 'question') return null;
   if (r.kind === 'option') return n.options.find((o) => o.id === r.option)?.next ?? null;
-  return r.kind === 'other' ? n.otherNext : n.timeoutNext;
+  return n.otherNext;
 }
 
 export function setRef(flow: Flow, r: Ref, target: string | null): Flow {
@@ -60,9 +66,11 @@ export function setRef(flow: Flow, r: Ref, target: string | null): Flow {
     nodes: flow.nodes.map((n) => {
       if (n.id !== r.node) return n;
       if (r.kind === 'next') return 'next' in n ? { ...n, next: target } : n;
+      if (r.kind === 'timeout') return n.type === 'question' || n.type === 'reply' ? { ...n, timeoutNext: target } : n;
+      if (r.kind === 'route') return n.type === 'reply' ? { ...n, routes: n.routes.map((o) => (o.id === r.route ? { ...o, next: target } : o)) } : n;
       if (n.type !== 'question') return n;
       if (r.kind === 'option') return { ...n, options: n.options.map((o) => (o.id === r.option ? { ...o, next: target } : o)) };
-      return r.kind === 'other' ? { ...n, otherNext: target } : { ...n, timeoutNext: target };
+      return { ...n, otherNext: target };
     }),
   };
 }
@@ -86,6 +94,7 @@ export function removeNode(flow: Flow, id: string): Flow {
     start: swap(flow.start),
     nodes: flow.nodes.filter((x) => x.id !== id).map((x) => {
       if (x.type === 'question') return { ...x, options: x.options.map((o) => ({ ...o, next: swap(o.next) })), otherNext: swap(x.otherNext), timeoutNext: swap(x.timeoutNext) };
+      if (x.type === 'reply') return { ...x, routes: x.routes.map((o) => ({ ...o, next: swap(o.next) })), next: swap(x.next), timeoutNext: swap(x.timeoutNext) };
       if ('next' in x) return { ...x, next: swap(x.next) };
       return x;
     }),
@@ -102,32 +111,54 @@ export function summary(n: Node, media: MediaItem[]): string {
     case 'media': { const m = media.find((x) => x.id === n.mediaId); return m ? `${m.voice ? 'Áudio de voz' : m.kind === 'audio' ? 'Áudio' : m.kind === 'image' ? 'Imagem' : m.kind === 'video' ? 'Vídeo' : 'PDF'} · ${m.fileName}` : 'Escolha o arquivo'; }
     case 'wait': return `Espera ${fmtDelay(n.amount, n.unit)}`;
     case 'question': return n.text || 'Escreva a pergunta';
+    case 'reply': return n.timeout ? `Espera o cliente escrever (até ${fmtDelay(n.timeout.amount, n.timeout.unit)})` : 'Espera o cliente escrever';
     case 'handoff': return n.note || 'O robô para e a atendente assume';
     case 'end': return 'Fim do funil';
   }
 }
 export const delayText = fmtDelay;
 
-/** Organiza o quadro em árvore, de cima para baixo. */
+/** Saídas de um passo no quadro: cada uma vira um ponto de onde se puxa a seta. */
+export interface Port { ref: Ref; label: string | null; tone: 'next' | 'option' | 'other' | 'timeout'; target: string | null }
+export function ports(n: Node): Port[] {
+  const t = (ref: Ref, label: string | null, tone: Port['tone'], target: string | null): Port => ({ ref, label, tone, target });
+  switch (n.type) {
+    case 'text': case 'media': case 'wait': return [t({ kind: 'next', node: n.id }, null, 'next', n.next)];
+    case 'question': return [
+      ...n.options.map((o, i) => t({ kind: 'option', node: n.id, option: o.id }, o.label || `Opção ${i + 1}`, 'option', o.next)),
+      ...(n.otherNext !== null ? [t({ kind: 'other', node: n.id }, 'Outra resposta', 'other', n.otherNext)] : []),
+      ...(n.timeout ? [t({ kind: 'timeout', node: n.id }, `Sem resposta em ${fmtDelay(n.timeout.amount, n.timeout.unit)}`, 'timeout', n.timeoutNext)] : []),
+    ];
+    case 'reply': return [
+      ...n.routes.map((o) => t({ kind: 'route', node: n.id, route: o.id }, o.keywords.length ? `Contém “${o.keywords.slice(0, 3).join('”, “')}”${o.keywords.length > 3 ? '…' : ''}` : 'Escreva as palavras', 'option', o.next)),
+      t({ kind: 'next', node: n.id }, n.routes.length ? 'Qualquer outra resposta' : 'Respondeu', 'next', n.next),
+      ...(n.timeout ? [t({ kind: 'timeout', node: n.id }, `Sem resposta em ${fmtDelay(n.timeout.amount, n.timeout.unit)}`, 'timeout', n.timeoutNext)] : []),
+    ];
+    default: return [];
+  }
+}
+export const refKey = (r: Ref) => (r.kind === 'start' ? 'start' : `${r.node}:${r.kind}:${r.kind === 'option' ? r.option : r.kind === 'route' ? r.route : ''}`);
+
+/** Organiza o quadro em árvore, da esquerda para a direita (cada coluna é um passo a mais no caminho). */
 export function layout(flow: Flow): Flow {
-  const W = 290; const H = 190;
+  const W = 340; const H = 210;
   const byId = new Map(flow.nodes.map((n) => [n.id, n] as const));
   const pos = new Map<string, { x: number; y: number }>();
-  let col = 0;
+  let row = 0;
   const place = (id: string, depth: number): number => {
-    if (pos.has(id)) return pos.get(id)!.x;
+    if (pos.has(id)) return pos.get(id)!.y;
     const n = byId.get(id);
-    if (!n) return col * W;
-    pos.set(id, { x: col * W, y: depth * H });
+    if (!n) return row * H;
+    pos.set(id, { x: depth * W, y: row * H });
     const kids = [...new Set(nodeTargets(n))].filter((k) => !pos.has(k));
-    if (!kids.length) { const x = col * W; col++; pos.set(id, { x, y: depth * H }); return x; }
-    const xs = kids.map((k) => place(k, depth + 1));
-    const x = (Math.min(...xs) + Math.max(...xs)) / 2;
-    pos.set(id, { x, y: depth * H });
-    return x;
+    if (!kids.length) { const y = row * H; row++; pos.set(id, { x: depth * W, y }); return y; }
+    const ys = kids.map((k) => place(k, depth + 1));
+    const y = (Math.min(...ys) + Math.max(...ys)) / 2;
+    pos.set(id, { x: depth * W, y });
+    return y;
   };
   if (flow.start) place(flow.start, 0);
-  for (const n of flow.nodes) if (!pos.has(n.id)) { pos.set(n.id, { x: col * W, y: 0 }); col++; }
+  for (const n of flow.nodes) if (!pos.has(n.id)) { pos.set(n.id, { x: 0, y: row * H }); row++; }
   return { ...flow, nodes: flow.nodes.map((n) => ({ ...n, ...pos.get(n.id)! })) };
 }
 export const needsLayout = (f: Flow) => f.nodes.length > 1 && f.nodes.every((n) => n.x === 0 && n.y === 0);
@@ -147,7 +178,7 @@ export function warnings(flow: Flow): string[] {
   const out: string[] = [];
   const day = 86400;
   const secs = (a: number, u: string) => a * ({ s: 1, m: 60, h: 3600, d: day } as Record<string, number>)[u]!;
-  if (flow.nodes.some((n) => (n.type === 'wait' && secs(n.amount, n.unit) >= day) || (n.type === 'question' && n.timeout && secs(n.timeout.amount, n.timeout.unit) >= day))) {
+  if (flow.nodes.some((n) => (n.type === 'wait' && secs(n.amount, n.unit) >= day) || ((n.type === 'question' || n.type === 'reply') && n.timeout && secs(n.timeout.amount, n.timeout.unit) >= day))) {
     out.push('Há uma espera de 24 h ou mais: depois de 24 h sem o cliente escrever, o WhatsApp não aceita mensagens livres e o funil para nesse ponto.');
   }
   const reach = new Set<string>(); const stack = flow.start ? [flow.start] : [];

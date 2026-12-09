@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { ActionForm } from '@/components/ui/action-form';
 import { deleteFunnelAction, saveFunnelAction, setFunnelEnabledAction } from '@/app/(app)/automacoes/actions';
@@ -35,9 +35,43 @@ export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs
   const [keywords, setKeywords] = useState(funnel.keywords.join(', '));
   const [campaignIds, setCampaignIds] = useState(funnel.campaignIds);
   const [adIds, setAdIds] = useState(funnel.adIds);
-  const [flow, setFlow] = useState<Flow>(() => (needsLayout(funnel.flow) ? layout(funnel.flow) : funnel.flow));
+  const [flow, setFlowState] = useState<Flow>(() => (needsLayout(funnel.flow) ? layout(funnel.flow) : funnel.flow));
   const [media, setMedia] = useState(initialMedia);
-  const [view, setView] = useState<'lista' | 'quadro'>('lista');
+  const [view, setView] = useState<'lista' | 'quadro'>('quadro');
+  // Desfazer/refazer: mudanças seguidas em menos de 0,6 s (arrastar uma caixa, digitar) contam como uma só
+  const hist = useRef<{ past: Flow[]; future: Flow[]; at: number }>({ past: [], future: [], at: 0 });
+  const [, bump] = useState(0);
+  const cur = useRef(flow); cur.current = flow;
+  const setFlow = useCallback((f: Flow) => {
+    if (f === cur.current) return;
+    const h = hist.current; const t = Date.now();
+    if (t - h.at > 600) h.past = [...h.past.slice(-49), cur.current];
+    h.at = t; h.future = [];
+    cur.current = f; setFlowState(f); bump((x) => x + 1);
+  }, []);
+  const undo = useCallback(() => {
+    const h = hist.current; const prev = h.past.pop();
+    if (!prev) return;
+    h.future = [cur.current, ...h.future]; h.at = 0;
+    cur.current = prev; setFlowState(prev); bump((x) => x + 1);
+  }, []);
+  const redo = useCallback(() => {
+    const h = hist.current; const nx = h.future.shift();
+    if (!nx) return;
+    h.past = [...h.past, cur.current]; h.at = 0;
+    cur.current = nx; setFlowState(nx); bump((x) => x + 1);
+  }, []);
+  useEffect(() => {
+    if (!canManage) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]')) return;   // nos campos vale o desfazer do próprio campo
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canManage, undo, redo]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [enabled, setEnabled] = useState(funnel.enabled);
   const [pending, start] = useTransition();
@@ -153,11 +187,19 @@ export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-forest-900">Passos</h2>
+          <div className="flex flex-wrap items-center gap-2">
+          {canManage && (
+            <div className="flex items-center gap-1">
+              <button type="button" className="btn-secondary px-2.5 text-sm" disabled={!hist.current.past.length} onClick={undo} title="Desfazer (Ctrl/⌘ + Z)">↶ Desfazer</button>
+              <button type="button" className="btn-secondary px-2.5 text-sm" disabled={!hist.current.future.length} onClick={redo} title="Refazer (Ctrl/⌘ + Shift + Z)">↷ Refazer</button>
+            </div>
+          )}
           <div className="tabs no-scrollbar" role="tablist" aria-label="Visualização">
-            {(['lista', 'quadro'] as const).map((v) => (
+            {(['quadro', 'lista'] as const).map((v) => (
               <button key={v} type="button" role="tab" aria-selected={view === v} aria-current={view === v ? 'page' : undefined} className="tab"
                 onClick={() => { if (v === 'quadro' && needsLayout(flow)) setFlow(layout(flow)); setView(v); }}>{v === 'lista' ? 'Lista' : 'Quadro'}</button>
             ))}
+          </div>
           </div>
         </div>
         {warns.map((w) => <p key={w} className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{w}</p>)}

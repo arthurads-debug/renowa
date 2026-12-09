@@ -1,12 +1,12 @@
 'use server';
-import { addCommissionVersion, createCommissionPlan, createGoal, createRevenueTier, createSuggestedTiers, deleteGoal, grantAward, saveSellerTargets, setCommissionPlanActive, setRevenueTierActive } from '@nutra/domain';
+import { addCommissionVersion, createCommissionPlan, createGoal, createRevenueTier, createSuggestedTiers, deleteGoal, grantAward, saveSellerTargets, saveTeamTargets, setCommissionPlanActive, setRevenueTierActive } from '@nutra/domain';
 import { act, fields, type ActionState } from '@/lib/actions';
 
 export async function createGoalAction(_: ActionState, f: FormData) {
-  return act((tx, c) => createGoal(tx, c.org.organizationId, fields(f)), 'Meta criada.', ['/equipe/metas']);
+  return act((tx, c) => createGoal(tx, c.org.organizationId, fields(f)), 'Meta criada.', ['/equipe/metas', '/tv']);
 }
 export async function deleteGoalAction(_: ActionState, f: FormData) {
-  return act((tx, c) => deleteGoal(tx, c.org.organizationId, String(f.get('id'))), 'Meta removida.', ['/equipe/metas']);
+  return act((tx, c) => deleteGoal(tx, c.org.organizationId, String(f.get('id'))), 'Meta removida.', ['/equipe/metas', '/tv']);
 }
 export async function grantAwardAction(_: ActionState, f: FormData) {
   return act((tx, c) => grantAward(tx, c.org.organizationId, fields(f)), 'Premiação concedida e colaborador notificado.', ['/equipe/premiacoes']);
@@ -31,4 +31,8 @@ export async function suggestedTiersAction(_: ActionState, _f: FormData) {
 }
 export async function tierActiveAction(_: ActionState, f: FormData) {
   return act((tx, c) => setRevenueTierActive(tx, c.org.organizationId, String(f.get('id')), f.get('active') === '1'), 'Faixa atualizada.', ['/equipe/premiacoes', '/vendedor']);
+}
+/** Metas da equipe do dia, da semana e do mês (as que aparecem no modo TV). */
+export async function saveTeamTargetsAction(_: ActionState, f: FormData) {
+  return act((tx, c) => saveTeamTargets(tx, c.org.organizationId, fields(f)), 'Metas da equipe salvas.', ['/equipe/metas', '/tv']);
 }

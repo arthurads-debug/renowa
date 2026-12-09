@@ -133,6 +133,27 @@ export const sellerTargetsInput = z.object({
   };
   return { userId: g.userId, metric: g.metric, day: parse(g.day, 'day'), week: parse(g.week, 'week'), month: parse(g.month, 'month') };
 });
+/**
+ * Metas da equipe que se repetem (aparecem no modo TV): do dia, da semana e do mês, cada uma com o seu indicador.
+ * Campo vazio = sem meta naquele ritmo.
+ */
+const goalMetric = z.enum(Object.keys(GOAL_METRICS) as [GoalMetric, ...GoalMetric[]]);
+export const teamTargetsInput = z.object({
+  dailyMetric: goalMetric.default('orders_confirmed_count'), daily: z.string().trim().max(30).optional(),
+  weeklyMetric: goalMetric.default('orders_confirmed_count'), weekly: z.string().trim().max(30).optional(),
+  monthlyMetric: goalMetric.default('orders_confirmed_cents'), monthly: z.string().trim().max(30).optional(),
+}).transform((g, ctx) => {
+  const parse = (metric: GoalMetric, v: string | undefined, path: string): number | null => {
+    if (!v) return null;
+    // texto sem número não pode virar "sem meta" (apagaria a meta)
+    if (!/\d/.test(v)) { ctx.addIssue({ code: 'custom', message: 'valor inválido', path: [path] }); return null; }
+    let t: number;
+    try { t = GOAL_METRICS[metric].money ? parseBRL(v) : Number(v.replace(/\D/g, '')); } catch { t = NaN; }
+    if (!Number.isSafeInteger(t) || t < 0) { ctx.addIssue({ code: 'custom', message: 'valor inválido', path: [path] }); return null; }
+    return t === 0 ? null : t;
+  };
+  return (['daily', 'weekly', 'monthly'] as const).map((r) => ({ recurrence: r, metric: g[`${r}Metric`], target: parse(g[`${r}Metric`], g[r], r) }));
+});
 /** Faixa de faturamento (placa): ao atingir o valor, o vendedor conquista a faixa e o prêmio. */
 export const revenueTierInput = z.object({
   name: z.string().trim().min(2).max(80),

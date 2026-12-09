@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import {
-  awardInput, commissionPlanInput, commissionVersionInput, goalInput, periodInput, taskInput, taskStatusInput, uuid,
+  awardInput, commissionPlanInput, commissionVersionInput, goalInput, periodInput, taskInput, taskStatusInput, teamTargetsInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
@@ -75,10 +75,46 @@ export async function markNotificationsRead(tx: Tx, org: string, id?: string): P
 // =====================================================================
 // Metas e premiações
 // =====================================================================
+export type GoalRecurrence = 'none' | 'daily' | 'weekly' | 'monthly';
+export const TEAM_GOAL_NAME: Record<Exclude<GoalRecurrence, 'none'>, string> = { daily: 'Meta do dia', weekly: 'Meta da semana', monthly: 'Meta do mês' };
+
+/**
+ * Metas da equipe do dia, da semana e do mês. Cada ritmo tem uma meta em vigor (sem colaborador): salvar com valor
+ * atualiza a que vale hoje ou cria uma nova a partir de hoje; salvar vazio encerra a meta ontem (o histórico fica).
+ */
+export async function saveTeamTargets(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const rows = teamTargetsInput.parse(raw);
+  await requirePermission(tx, org, 'goals.manage');
+  const today = `(now() at time zone (select timezone from public.organizations where id = $1))::date`;
+  for (const r of rows) {
+    const { rows: cur } = await guard(tx.query<{ id: string; started_today: boolean }>(
+      `select id, period_start = ${today} as started_today from public.goals
+        where organization_id = $1 and user_id is null and recurrence = $2 and ${today} between period_start and period_end
+        order by created_at desc`, [org, r.recurrence]));
+    if (r.target === null) {
+      for (const c of cur) {
+        await guard(c.started_today ? tx.query('delete from public.goals where organization_id = $1 and id = $2', [org, c.id])
+          : tx.query(`update public.goals set period_end = ${today} - 1 where organization_id = $1 and id = $2`, [org, c.id]));
+      }
+    } else if (cur[0]) {
+      await guard(tx.query('update public.goals set metric = $3, target = $4, name = $5 where organization_id = $1 and id = $2',
+        [org, cur[0].id, r.metric, r.target, TEAM_GOAL_NAME[r.recurrence]]));
+      // outras metas do mesmo ritmo em vigor hoje ficariam repetidas na TV: encerram ontem
+      for (const c of cur.slice(1)) {
+        await guard(c.started_today ? tx.query('delete from public.goals where organization_id = $1 and id = $2', [org, c.id])
+          : tx.query(`update public.goals set period_end = ${today} - 1 where organization_id = $1 and id = $2`, [org, c.id]));
+      }
+    } else {
+      await guard(tx.query(`insert into public.goals (organization_id, name, metric, user_id, period_start, period_end, target, recurrence)
+        values ($1, $2, $3, null, ${today}, '2099-12-31', $4, $5)`, [org, TEAM_GOAL_NAME[r.recurrence], r.metric, r.target, r.recurrence]));
+    }
+  }
+}
+
 export async function goalProgress(tx: Tx, org: string) {
   const { rows } = await guard(tx.query('select * from public.goal_progress($1)', [org]));
   return rows.map((r) => ({ id: r.goal_id as string, name: r.name as string, metric: r.metric as string, userId: r.user_id as string | null, userName: r.user_name as string | null,
-    periodStart: r.period_start as Date, periodEnd: r.period_end as Date, target: n(r.target), actual: n(r.actual), recurrence: (r.recurrence ?? 'none') as 'none' | 'daily' }));
+    periodStart: r.period_start as Date, periodEnd: r.period_end as Date, target: n(r.target), actual: n(r.actual), recurrence: (r.recurrence ?? 'none') as GoalRecurrence }));
 }
 
 export async function createGoal(tx: Tx, org: string, raw: unknown): Promise<string> {

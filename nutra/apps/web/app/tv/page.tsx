@@ -34,8 +34,11 @@ export default async function Tv() {
 
   const today = isoToday();
   const active = goals.filter((g) => !g.userId && dayStr(g.periodStart) <= today && dayStr(g.periodEnd) >= today);
-  const main = active.find((g) => g.recurrence === 'daily') ?? active.find((g) => g.metric === 'orders_confirmed_cents') ?? active[0] ?? null;
-  const others = active.filter((g) => g !== main).slice(0, 2);
+  // ordem: meta do dia em destaque; depois semana, mês e campanhas
+  const rank = { daily: 0, weekly: 1, monthly: 2, none: 3 } as const;
+  const ordered = [...active].sort((a, b) => rank[a.recurrence] - rank[b.recurrence]);
+  const main = ordered[0] ?? null;
+  const others = ordered.slice(1, 3);
 
   const nowH = hourNow();
   const firstH = Math.min(6, ...s.hourly.filter((h) => h.cents > 0).map((h) => h.hour));
@@ -43,7 +46,7 @@ export default async function Tv() {
   const avgTicket = s.orders ? Math.round(s.cents / s.orders) : 0;
 
   return (
-    <main className="relative flex h-screen flex-col overflow-hidden bg-[#050d0a] p-6 text-white xl:p-8">
+    <main className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#050d0a] p-6 text-white lg:h-screen lg:overflow-hidden xl:p-8">
       {/* fundo: grade fina + brilho de canto (estático) */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35]"
         style={{ backgroundImage: 'linear-gradient(rgba(158,220,94,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(158,220,94,.06) 1px, transparent 1px)', backgroundSize: '48px 48px', maskImage: 'radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%)' }} />
@@ -64,16 +67,16 @@ export default async function Tv() {
         </header>
 
         {/* Números do dia */}
-        <section className="grid shrink-0 grid-cols-2 gap-5 xl:grid-cols-4">
+        <section className="grid shrink-0 grid-cols-2 gap-5 lg:grid-cols-4">
           <Kpi label="Vendido hoje" accent><CountUp value={s.cents} money /></Kpi>
           <Kpi label="Pedidos confirmados"><CountUp value={s.orders} /></Kpi>
           <Kpi label="Ticket médio"><CountUp value={avgTicket} money /></Kpi>
           <Kpi label="Na última hora" hint={`${s.deliveredToday} entregues hoje`}><CountUp value={s.lastHour} /></Kpi>
         </section>
 
-        <section className="grid min-h-0 flex-1 gap-5 xl:grid-cols-12">
+        <section className="grid min-h-0 flex-1 gap-5 lg:grid-cols-12">
           {/* Vendas por hora */}
-          <div className="tv-card flex min-h-0 flex-col xl:col-span-8">
+          <div className="tv-card flex min-h-[260px] flex-col lg:min-h-0 lg:col-span-7 xl:col-span-8">
             <div className="mb-3 flex shrink-0 items-end justify-between">
               <div>
                 <p className="tv-label">Vendas por hora</p>
@@ -90,7 +93,7 @@ export default async function Tv() {
           </div>
 
           {/* Meta + ranking */}
-          <div className="flex min-h-0 flex-col gap-5 xl:col-span-4">
+          <div className="flex min-h-0 flex-col gap-5 lg:col-span-5 xl:col-span-4">
             <GoalCard goal={main} others={others} />
             <div className="tv-card flex min-h-0 flex-1 flex-col overflow-hidden">
               <p className="tv-label">{full && s.ranking.length ? 'Ranking de hoje' : 'Últimos pedidos'}</p>
@@ -108,13 +111,32 @@ function Kpi({ label, hint, accent = false, children }: { label: string; hint?: 
     <div className={`tv-card relative overflow-hidden ${accent ? 'ring-1 ring-lime-300/30' : ''}`}>
       {accent && <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300 to-transparent" />}
       <p className="tv-label">{label}</p>
-      <p className={`mt-3 font-extrabold leading-none ${accent ? 'text-gradient text-5xl' : 'text-4xl text-white'}`} style={{ fontStretch: '110%' }}>{children}</p>
+      <p className={`mt-3 whitespace-nowrap font-extrabold leading-none ${accent ? 'text-gradient text-4xl xl:text-5xl' : 'text-3xl text-white xl:text-4xl'}`} style={{ fontStretch: '110%' }}>{children}</p>
       {hint && <p className="mt-2 text-xs text-white/45">{hint}</p>}
     </div>
   );
 }
 
-type Goal = { id: string; name: string; metric: string; periodStart: Date | string; periodEnd: Date | string; target: number; actual: number; recurrence: 'none' | 'daily' };
+type Goal = { id: string; name: string; metric: string; periodStart: Date | string; periodEnd: Date | string; target: number; actual: number; recurrence: 'none' | 'daily' | 'weekly' | 'monthly' };
+const RHYTHM_LABEL = { daily: 'Meta do dia', weekly: 'Meta da semana', monthly: 'Meta do mês' } as const;
+const goalLabel = (g: Goal) => (g.recurrence === 'none' ? g.name : RHYTHM_LABEL[g.recurrence]);
+
+/** Janela que a meta mede agora (dias "AAAA-MM-DD"): o dia, a semana (seg–dom), o mês ou o período da campanha. */
+function goalWindow(g: Goal): { from: string; to: string } {
+  const t = isoToday();
+  const d = new Date(`${t}T12:00:00Z`);
+  if (g.recurrence === 'daily') return { from: t, to: t };
+  if (g.recurrence === 'weekly') {
+    const mon = new Date(d); mon.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
+    return { from: dayStr(mon), to: dayStr(sun) };
+  }
+  if (g.recurrence === 'monthly') {
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 12));
+    return { from: `${t.slice(0, 8)}01`, to: dayStr(last) };
+  }
+  return { from: dayStr(g.periodStart), to: dayStr(g.periodEnd) };
+}
 
 function GoalCard({ goal, others }: { goal: Goal | null; others: Goal[] }) {
   if (!goal) {
@@ -131,8 +153,9 @@ function GoalCard({ goal, others }: { goal: Goal | null; others: Goal[] }) {
   // Meta diária: o ritmo considera o dia comercial (8h às 20h); meta de período: dias corridos
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
   const hours = Number(parts.find((x) => x.type === 'hour')?.value ?? 0) + Number(parts.find((x) => x.type === 'minute')?.value ?? 0) / 60;
-  const start = new Date(dayStr(goal.periodStart) + 'T00:00:00Z').getTime();
-  const end = new Date(dayStr(goal.periodEnd) + 'T23:59:59Z').getTime();
+  const win = goalWindow(goal);
+  const start = new Date(win.from + 'T03:00:00Z').getTime(); // meia-noite em Belém (UTC−3)
+  const end = new Date(win.to + 'T23:59:59-03:00').getTime();
   const elapsed = daily ? Math.min(1, Math.max(0, (hours - 8) / 12))
     : Math.min(1, Math.max(0, (Date.now() - start) / Math.max(1, end - start)));
   const onPace = pct >= elapsed;
@@ -142,7 +165,7 @@ function GoalCard({ goal, others }: { goal: Goal | null; others: Goal[] }) {
       <div className="flex items-center gap-5">
         <Ring pct={pct} pace={elapsed} />
         <div className="min-w-0">
-          <p className="tv-label">{daily ? 'Meta do dia' : `Meta · ${goal.name}`}</p>
+          <p className="tv-label">{goal.recurrence === 'none' ? `Meta · ${goal.name}` : goalLabel(goal)}</p>
           <p className="mt-1 text-2xl font-bold">{fmtMetric(goal.metric, goal.actual)} <span className="text-base font-medium text-white/40">de {fmtMetric(goal.metric, goal.target)}</span></p>
           <p className={`mt-1 text-sm font-semibold ${pct >= 1 ? 'text-lime-200' : onPace ? 'text-leaf-300' : 'text-amber-300'}`}>
             {pct >= 1 ? 'Meta batida!' : onPace ? 'No ritmo da meta' : 'Abaixo do ritmo'}
@@ -156,7 +179,7 @@ function GoalCard({ goal, others }: { goal: Goal | null; others: Goal[] }) {
         const p = Math.min(1, g.target ? g.actual / g.target : 0);
         return (
           <div key={g.id}>
-            <div className="mb-1 flex justify-between text-xs text-white/55"><span>{g.name}</span><span>{fmtMetric(g.metric, g.actual)} / {fmtMetric(g.metric, g.target)}</span></div>
+            <div className="mb-1 flex justify-between text-xs text-white/55"><span>{goalLabel(g)}</span><span>{fmtMetric(g.metric, g.actual)} / {fmtMetric(g.metric, g.target)}</span></div>
             <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full origin-left animate-grow rounded-full bg-gradient-to-r from-leaf-400 to-lime-300" style={{ width: `${p * 100}%` }} /></div>
           </div>
         );

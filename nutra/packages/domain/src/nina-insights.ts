@@ -2,6 +2,7 @@ import type { Tx } from '@nutra/database';
 import { businessDate, formatBRL, GOAL_METRICS, IMPORTANT_NOTIFICATION_KINDS, type GoalMetric } from '@nutra/shared';
 import { myPermissions } from './access';
 import { goalProgress } from './team';
+import { dashboardSummary } from './dashboards';
 import { stockOverview } from './inventory';
 
 /**
@@ -128,27 +129,23 @@ export async function ninaSaveBrief(tx: Tx, org: string, body: string, now = new
 export async function ninaBriefFacts(tx: Tx, org: string, now = new Date()): Promise<Record<string, unknown>> {
   const perms = await myPermissions(tx, org);
   const facts: Record<string, unknown> = { hoje: businessDate(now) };
+  const hour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', hour: '2-digit', minute: '2-digit' }).format(now);
+  facts.agora = `${hour} (horário de Belém)`;
   if (perms.has('dashboard.read')) {
-    const r = (await tx.query(`select
-        count(*) filter (where confirmed_at >= (now() at time zone 'America/Belem')::date at time zone 'America/Belem') as hoje_n,
-        coalesce(sum(total_cents) filter (where confirmed_at >= (now() at time zone 'America/Belem')::date at time zone 'America/Belem'), 0) as hoje_c,
-        count(*) filter (where confirmed_at >= ((now() at time zone 'America/Belem')::date - 1) at time zone 'America/Belem'
-                           and confirmed_at < (now() at time zone 'America/Belem')::date at time zone 'America/Belem') as ontem_n,
-        coalesce(sum(total_cents) filter (where confirmed_at >= ((now() at time zone 'America/Belem')::date - 1) at time zone 'America/Belem'
-                           and confirmed_at < (now() at time zone 'America/Belem')::date at time zone 'America/Belem'), 0) as ontem_c,
-        count(*) filter (where confirmed_at >= date_trunc('month', (now() at time zone 'America/Belem')) at time zone 'America/Belem') as mes_n,
-        coalesce(sum(total_cents) filter (where confirmed_at >= date_trunc('month', (now() at time zone 'America/Belem')) at time zone 'America/Belem'), 0) as mes_c
-      from public.orders where organization_id = $1 and commercial_status = 'confirmed'`, [org])).rows[0]!;
+    // os mesmos números do painel (dia no fuso da organização)
+    const s = await dashboardSummary(tx, org);
+    const yesterday = s.series.at(-2) ?? { orders: 0, cents: 0 };
     facts.vendas = {
-      hoje: `${num(r.hoje_n)} pedidos, ${formatBRL(num(r.hoje_c))}`, ontem: `${num(r.ontem_n)} pedidos, ${formatBRL(num(r.ontem_c))}`,
-      mes_ate_agora: `${num(r.mes_n)} pedidos, ${formatBRL(num(r.mes_c))}`,
+      hoje: `${s.today.orders} pedidos confirmados, ${formatBRL(s.today.cents)}`,
+      ontem: `${yesterday.orders} pedidos confirmados, ${formatBRL(yesterday.cents)}`,
+      mes_ate_agora: `${s.month.orders} pedidos confirmados, ${formatBRL(s.month.cents)}`,
     };
   }
   const goals = (await goalProgress(tx, org)).filter((g) => g.recurrence !== 'none' && !g.userId);
   if (goals.length) facts.metas_da_equipe = goals.map((g) => {
     const money = GOAL_METRICS[g.metric as GoalMetric]?.money;
     const f = (v: number) => (money ? formatBRL(v) : `${v} pedidos`);
-    return `${g.name}: ${f(g.actual)} de ${f(g.target)}`;
+    return `${g.name}: meta ${f(g.target)}, realizado ${f(g.actual)}${g.actual >= g.target ? ' (batida)' : ''}`;
   });
   facts.avisos = (await ninaInsights(tx, org, now)).map((i) => `${i.title}. ${i.body}`);
   return facts;

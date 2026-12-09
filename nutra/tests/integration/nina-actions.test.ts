@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addMember, addStage, claudiaDescribe, claudiaRead, claudiaWrite, createOrganization, createPipeline, getCustomer, goalProgress, importantUnread,
-  listTasks, ninaInsightFeed, ninaInsights, ninaMarkSeen, saveProduct, sellerTargetsOverview, CLAUDIA_TOOLS,
+  listTasks, ninaBriefFacts, dashboardSummary, ninaInsightFeed, ninaInsights, ninaMarkSeen, saveProduct, sellerTargetsOverview, CLAUDIA_TOOLS,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -125,6 +125,15 @@ d('Nina: ações novas e avisos (Postgres real)', () => {
 
     const sellerSees = await asUser(db, seller.id, (tx) => ninaInsights(tx, org));
     expect(sellerSees.find((i) => i.kind === 'late_payment')).toBeUndefined();
+  });
+
+  it('resumo do dia usa os mesmos números do painel e diz meta e realizado sem ambiguidade', async () => {
+    const facts = await asUser(db, owner.id, (tx) => ninaBriefFacts(tx, org));
+    const dash = await asUser(db, owner.id, (tx) => dashboardSummary(tx, org));
+    expect((facts.vendas as { hoje: string }).hoje).toBe(`${dash.today.orders} pedidos confirmados, R$ ${(dash.today.cents / 100).toFixed(2).replace('.', ',')}`.replace(/(\d)(?=(\d{3})+,)/g, '$1.'));
+    expect(dash.today.orders).toBe(1);
+    expect(facts.metas_da_equipe).toEqual(expect.arrayContaining([expect.stringMatching(/^Meta do dia: meta 10 pedidos, realizado 1 pedidos$/)]));
+    expect(String(facts.agora)).toMatch(/^\d{2}:\d{2} \(horário de Belém\)$/);
   });
 
   it('notificações: a Nina só conta as importantes', async () => {

@@ -48,7 +48,7 @@ export async function writeDailyBrief(who: string, facts: Record<string, unknown
     model: claudiaModel(), max_tokens: 1200, thinking: { type: 'disabled' },
     system: 'Você é a Nina, assistente da equipe de vendas no Nutra. Escreva o resumo do dia para a pessoa em português do Brasil: '
       + '2 a 4 frases curtas, texto simples (sem listas, títulos ou marcações), começando pelo que mais importa, com os números exatos dos dados. '
-      + 'Termine com uma ação concreta para hoje. Use só os dados recebidos; não invente nada. Sem saudação longa: no máximo "Bom dia, <nome>."',
+      + 'Termine com uma ação concreta para hoje. Use só os dados recebidos; não invente nada. Sem saudação longa: no máximo "Bom dia/Boa tarde/Boa noite, <nome>." conforme o campo agora',
     messages: [{ role: 'user', content: `Pessoa: ${who}\nDados de agora (JSON):\n${JSON.stringify(facts)}` }],
   });
   const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('').trim();

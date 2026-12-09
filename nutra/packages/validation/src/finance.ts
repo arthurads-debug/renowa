@@ -8,7 +8,7 @@ import { brl } from './commercial';
 const page = { limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0) };
 export const receivableFilter = z.object({
   q: opt(z.string().trim().max(60)),
-  bucket: z.enum(['all', 'delivered', 'in_route', 'overdue', 'partial']).default('all'),
+  bucket: z.enum(['all', 'delivered', 'in_route', 'overdue', 'partial', 'returning']).default('all'),
   ...page,
 });
 export const paymentFilter = z.object({

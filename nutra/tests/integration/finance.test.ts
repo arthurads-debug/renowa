@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addMember, cancelPayable, createCustomer, createExpense, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
+  addMember, cancelPayable, createCustomer, createExpense, dashboardSummary, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
   listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
@@ -140,6 +140,26 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
     expect((await asUser(db, fin.id, (tx) => listFrustrated(tx, org, { q: 'Cliente Pix' }))).rows.map((r) => r.id)).toEqual([id]);
     await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '50,00', method: 'pix', note: 'Pix no banco' }));
     expect((await asUser(db, fin.id, (tx) => listFrustrated(tx, org, { q: 'Cliente Pix' }))).rows).toHaveLength(0);
+  });
+
+  it('pedido voltando ao remetente sai de "a receber" e tem a lista própria', async () => {
+    const before = await asUser(db, fin.id, (tx) => financeSummary(tx, org));
+    const id = await confirmedOrder();
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'logistics', to: 'posted' }));
+    const mid = await asUser(db, fin.id, (tx) => financeSummary(tx, org));
+    expect(mid.toReceiveCents - before.toReceiveCents).toBe(10000);
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'logistics', to: 'returning' }));
+    const after = await asUser(db, fin.id, (tx) => financeSummary(tx, org));
+    expect(after.toReceiveCents).toBe(before.toReceiveCents);
+    expect(after.returningCents - before.returningCents).toBe(10000);
+    expect(after.returningCount - before.returningCount).toBe(1);
+    expect((await asUser(db, fin.id, (tx) => listReceivables(tx, org, { bucket: 'all', limit: 200 }))).rows.some((r) => r.id === id)).toBe(false);
+    expect((await asUser(db, fin.id, (tx) => listReceivables(tx, org, { bucket: 'in_route', limit: 200 }))).rows.some((r) => r.id === id)).toBe(false);
+    const ret = await asUser(db, fin.id, (tx) => listReceivables(tx, org, { bucket: 'returning' }));
+    expect(ret.rows.map((r) => r.id)).toContain(id);
+    const dash = await asUser(db, owner.id, (tx) => dashboardSummary(tx, org));
+    expect(dash.toReceiveCents).toBe(after.toReceiveCents);
+    expect(dash.returningCents).toBe(after.returningCents);
   });
 
   it('demonstração já vem com recebimentos, conciliação e contas a pagar', async () => {

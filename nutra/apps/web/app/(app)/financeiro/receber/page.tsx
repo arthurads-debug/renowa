@@ -11,7 +11,7 @@ import { FinanceNav } from '../nav';
 
 export const metadata = { title: 'Receber de clientes' };
 const LIMIT = 50;
-const BUCKETS = { all: 'Todos', delivered: 'Entregues', overdue: 'Entregues há +7 dias', in_route: 'Ainda não entregues', partial: 'Pagos em parte' } as const;
+const BUCKETS = { all: 'Todos', delivered: 'Entregues', overdue: 'Entregues há +7 dias', in_route: 'Ainda não entregues', partial: 'Pagos em parte', returning: 'Voltando ao remetente' } as const;
 type SP = { bucket?: string; q?: string; p?: string };
 
 /**
@@ -48,8 +48,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <Link key={k} href={`?${new URLSearchParams({ bucket: k, ...(sp.q ? { q: sp.q } : {}) })}`}
             className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${bucket === k ? 'border-forest-900 bg-forest-900 text-white' : 'border-forest-100 bg-white text-forest-600 hover:border-leaf-400'}`}>{BUCKETS[k]}</Link>))}
         </div>
-        {rows.length > 0 && <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-forest-900">{formatBRL(totalBalanceCents)}</b> em aberto</p>}
+        {rows.length > 0 && <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-forest-900">{formatBRL(totalBalanceCents)}</b> {bucket === 'returning' ? 'fora do "a receber"' : 'em aberto'}</p>}
       </div>
+      {bucket === 'returning' && (
+        <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          A transportadora está devolvendo estes pedidos, então eles não contam em "A receber". Se o cliente não vai pagar, marque como frustrado;
+          se pagar mesmo assim, confirme o pagamento normalmente.
+        </p>
+      )}
 
       {rows.length === 0 ? (
         <EmptyState title={sp.q ? 'Nenhum pedido em aberto com essa busca' : 'Nada a receber aqui'}

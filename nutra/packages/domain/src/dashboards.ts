@@ -7,7 +7,7 @@ const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 export interface DashboardSummary {
   today: { orders: number; cents: number };
   month: { orders: number; cents: number; delivered: number; receivedCents: number; canceled: number };
-  drafts: number; toReceiveCents: number;
+  drafts: number; toReceiveCents: number; returningCents: number; returningCount: number;
   logistics: Record<string, number>; financial: Record<string, number>;
   series: { day: string; orders: number; cents: number }[];
   topProducts: { name: string; qty: number; cents: number }[];
@@ -37,7 +37,7 @@ export async function dashboardSummary(tx: Tx, org: string, period?: Period): Pr
   return {
     today: { orders: n(s.today.orders), cents: n(s.today.cents) },
     month: { orders: n(s.month.orders), cents: n(s.month.cents), delivered: n(s.month.delivered), receivedCents: n(s.month.received_cents), canceled: n(s.month.canceled) },
-    drafts: n(s.drafts), toReceiveCents: n(s.to_receive_cents),
+    drafts: n(s.drafts), toReceiveCents: n(s.to_receive_cents), returningCents: n(s.returning_cents), returningCount: n(s.returning_count),
     logistics: num(s.logistics), financial: num(s.financial),
     series: s.series.map((x: { day: string; orders: unknown; cents: unknown }) => ({ day: x.day, orders: n(x.orders), cents: n(x.cents) })),
     topProducts: s.top_products.map((x: { name: string; qty: unknown; cents: unknown }) => ({ name: x.name, qty: n(x.qty), cents: n(x.cents) })),

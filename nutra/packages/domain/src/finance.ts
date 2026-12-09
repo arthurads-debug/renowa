@@ -23,6 +23,8 @@ const localPaidAt = (x: number) => `case when $${x}::text is null then null
 // =====================================================================
 export interface FinanceSummary {
   toReceiveCents: number; toReceiveDeliveredCents: number; overdueCents: number; overdueCount: number;
+  /** Não pagos que estão voltando (ou voltaram) ao remetente: fora de "a receber". */
+  returningCents: number; returningCount: number;
   receivedTodayCents: number; receivedMonthCents: number; paidMonthCents: number;
   payablesOpenCents: number; payablesOverdueCents: number; payablesOverdueCount: number; payablesNext7Cents: number;
   frustratedMonthCents: number; frustrationRate: number | null; unreconciledCount: number; unreconciledCents: number;
@@ -37,7 +39,7 @@ export async function financeSummary(tx: Tx, org: string, period?: Period): Prom
     ? tx.query<{ s: Record<string, unknown> }>('select public.finance_summary($1, $2::date, $3::date) as s', [org, p.from, p.to])
     : tx.query<{ s: Record<string, unknown> }>('select public.finance_summary($1) as s', [org]))).rows[0]!.s;
   return {
-    toReceiveCents: n(s.to_receive_cents), toReceiveDeliveredCents: n(s.to_receive_delivered_cents), overdueCents: n(s.overdue_cents), overdueCount: n(s.overdue_count),
+    toReceiveCents: n(s.to_receive_cents), toReceiveDeliveredCents: n(s.to_receive_delivered_cents), returningCents: n(s.returning_cents), returningCount: n(s.returning_count), overdueCents: n(s.overdue_cents), overdueCount: n(s.overdue_count),
     receivedTodayCents: n(s.received_today_cents), receivedMonthCents: n(s.received_month_cents), paidMonthCents: n(s.paid_month_cents),
     payablesOpenCents: n(s.payables_open_cents), payablesOverdueCents: n(s.payables_overdue_cents), payablesOverdueCount: n(s.payables_overdue_count),
     payablesNext7Cents: n(s.payables_next7_cents), frustratedMonthCents: n(s.frustrated_month_cents),
@@ -68,7 +70,9 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
            count(*) over() as total, sum(o.total_cents - o.received_cents) over() as total_balance
       from public.orders o left join public.customers c on c.id = o.customer_id
      where o.organization_id = $1 and o.commercial_status = 'confirmed' and o.financial_status in ('to_receive', 'partially_received')
-       and ($2 = 'all'
+       -- voltando ao remetente fica fora de "a receber" e tem a lista própria
+       and (($2 = 'returning') = (o.logistics_status in ('returning', 'returned')))
+       and ($2 in ('all', 'returning')
             or ($2 = 'delivered' and o.logistics_status = 'delivered')
             or ($2 = 'in_route' and o.logistics_status <> 'delivered')
             or ($2 = 'overdue' and o.logistics_status = 'delivered' and o.delivered_at < now() - interval '7 days')

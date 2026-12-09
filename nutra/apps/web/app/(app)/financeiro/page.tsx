@@ -41,7 +41,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       )}
       <PeriodForm {...period} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="A receber" value={formatBRL(s.toReceiveCents)} sub={`${formatBRL(s.toReceiveDeliveredCents)} de pedidos já entregues`} />
+        <Stat label="A receber" value={formatBRL(s.toReceiveCents)} sub={<>
+          {formatBRL(s.toReceiveDeliveredCents)} de pedidos já entregues
+          {s.returningCount > 0 && <Link href="/financeiro/receber?bucket=returning" className="mt-0.5 block hover:underline">
+            fora: {formatBRL(s.returningCents)} voltando ao remetente ({s.returningCount})</Link>}
+        </>} />
         <Stat label={`Recebido · ${per}`} value={formatBRL(s.receivedMonthCents)} sub={`hoje: ${formatBRL(s.receivedTodayCents)}`} />
         <Stat label={`Pago · ${per}`} value={formatBRL(s.paidMonthCents)} sub={`${formatBRL(s.payablesNext7Cents)} vencem em 7 dias`} />
         <Stat label="Despesas vencidas" value={formatBRL(s.payablesOverdueCents)} tone={s.payablesOverdueCount ? 'bad' : 'default'}

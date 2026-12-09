@@ -40,7 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const e = editing;
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Comercial" title="Automações WhatsApp"
+      <PageHeader eyebrow="Automações" title="Regras automáticas"
         description="Regras que agem sozinhas: quando algo acontece (pedido confirmado, enviado, entregue…), o Nutra manda a mensagem ao cliente, cria uma tarefa ou avisa o vendedor. Rodam a cada minuto." />
       <AutomationsNav current="/automacoes/regras" />
 

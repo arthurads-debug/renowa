@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@dagrejs/dagre": "^3.1.4",
     "@nutra/automation-engine": "*",
     "@nutra/database": "*",
     "@nutra/domain": "*",
@@ -20,6 +21,8 @@
     "@nutra/validation": "*",
     "@supabase/ssr": "*",
     "@supabase/supabase-js": "*",
+    "@xyflow/react": "^13.0.3",
+    "lucide-react": "^1.89.0",
     "maplibre-gl": "^6.21.0",
     "next": "^15",
     "react": "^19",

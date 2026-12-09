@@ -9,7 +9,8 @@ import {
   conversationSummary, conversationSettings, listConversations,
   listAdSpend, listCampaigns, marketingReport, trackingSummary, listAdLogins, listAdAccounts, listPlatformCampaigns, adAppStatus, amPlatformAdmin,
   executiveSummary, salesMap,
-  listAutomations, listAutomationRuns, whatsappConnection, listInvoices, ordersWithoutInvoice, stockOverview, stockMovements, stockReport,
+  listAutomations, listAutomationRuns, whatsappConnection,
+  flowDashboard, listFlows, listFlowSessions, listFlowCredentials, listFlowWebhooks, listAiAgents, listKnowledgeDocs, getFlowOrgSettings, listDepartments, listFlowSuppressions, flowEditorOptions, listFlowErrors, listInvoices, ordersWithoutInvoice, stockOverview, stockMovements, stockReport,
 } from '@nutra/domain';
 import { asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -63,7 +64,14 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
     },
     tracking: async (tx) => { await trackingSummary(tx, org, period()); await listCampaigns(tx, org); },
     conexoes: async (tx) => { await listAdLogins(tx, org); await listAdAccounts(tx, org); await listPlatformCampaigns(tx, org, 30); await listCampaigns(tx, org); await adAppStatus(tx); await amPlatformAdmin(tx); },
-    automacoes: async (tx) => { await listAutomations(tx, org); await listAutomationRuns(tx, org, 40); await whatsappConnection(tx, org); },
+    automacoes: async (tx, perms) => {
+      // Visão geral + as abas de Automações (fluxos, execuções, logs, credenciais, agentes, configurações, regras)
+      await flowDashboard(tx, org, { from: new Date(Date.now() - 30 * 86_400_000), to: new Date() }); await listFlows(tx, org); await listFlowSessions(tx, org, {});
+      await listFlowCredentials(tx, org); await listFlowWebhooks(tx, org); await listAiAgents(tx, org); await listKnowledgeDocs(tx, org);
+      await getFlowOrgSettings(tx, org); await listDepartments(tx, org); await listFlowSuppressions(tx, org); await flowEditorOptions(tx, org);
+      if (perms.has('automations.logs')) await listFlowErrors(tx, org, {});
+      await listAutomations(tx, org); await listAutomationRuns(tx, org, 40); await whatsappConnection(tx, org);
+    },
     notas: async (tx) => { await listInvoices(tx, org, ''); await ordersWithoutInvoice(tx, org, 200); },
   };
 

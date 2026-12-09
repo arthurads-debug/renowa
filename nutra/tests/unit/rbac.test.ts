@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ALL_PERMISSIONS, MENU, ROLE_KEYS, ROLES, buildMenu, viewRole, canAssignRole, permissionsOf, rbacSeedSql, routePermission } from '@nutra/shared';
 
@@ -29,8 +29,10 @@ describe('RBAC', () => {
     expect(canAssignRole('manager', 'seller')).toBe(true);
   });
 
-  it('semente SQL versionada está igual à gerada a partir do código', () => {
-    const file = readFileSync(new URL('../../supabase/migrations/20261202000200_rbac_seed.sql', import.meta.url), 'utf8');
+  it('semente SQL mais nova está igual à gerada a partir do código', () => {
+    const dir = new URL('../../supabase/migrations/', import.meta.url);
+    const latest = readdirSync(dir).filter((f) => /_rbac_seed.*\.sql$/.test(f)).sort().at(-1)!;
+    const file = readFileSync(new URL(latest, dir), 'utf8');
     expect(file).toBe(rbacSeedSql());
   });
 });

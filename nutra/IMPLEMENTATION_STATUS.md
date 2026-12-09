@@ -337,3 +337,23 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | `packages/validation` dividido por módulo (organizations, commercial, logistics, finance, conversations, marketing, whatsapp, automations, notifications, invoices, inventory, claudia, funnel; ajudantes internos em `common.ts`) | ✅ | o pacote exporta exatamente os mesmos 117 nomes de antes; `npm run check` e `npm run test:e2e` |
 | Mapa do código por módulo (rota → domínio → validação) | ✅ | ARCHITECTURE.md, "Mapa por módulo" |
 | README e ARCHITECTURE sem informações vencidas (estado atual, publicação, stack realmente usada) | ✅ | — |
+
+## Automações visuais (fluxos no-code com editor e motor no servidor) (09/12/2026) — ✅ código e testes · ⏳ migrations `20261219000100_rbac_seed_flows` e `20261219000200_flows` **não aplicadas em produção** (esperam OK) · 🟡 nunca executado contra WhatsApp/Anthropic reais · 🟡 editor não conferido num navegador
+Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs, telas, webhook, segurança, limites).
+
+| Item | Situação | Evidência |
+|---|---|---|
+| Node Registry único (65 tipos: gatilhos, comunicação, lógica, atendimento, Nutra, externas, IA, encerramento) com schema zod, padrão, portas, campos, validação e variáveis; tela e motor usam o mesmo contrato | ✅ | `packages/validation/src/flows/registry.ts`, `tests/unit/flows.test.ts` |
+| Variáveis `{{caminho \| padrão}}` sem `eval`, condições, fuso/expediente, agendamento | ✅ | idem |
+| Banco: fluxos, versões imutáveis, gatilhos, execuções, passos, caixa de entrada, efeitos, credenciais (Vault), webhooks, agentes, conhecimento, setores, opt-out, configurações; RLS por `automations.*`, auditoria | ✅ código · ⏳ produção | `supabase/migrations/20261219000200_flows.sql` |
+| Motor: interpretador único (motor e simulador), estado persistido a cada bloco, esperas longas em `wake_at` (sobrevivem a deploy), trava por execução com `lock_token`, nova tentativa com espera crescente, limites (passos, mensagens, duração), transferência em falha, efeitos externos com chave idempotente e **resultado desconhecido nunca repetido** | ✅ | `packages/automation-engine/src/flows/`, `tests/integration/flows.test.ts` |
+| Gatilhos pelo outbox (consumidor `flows` antes de `funnels`), dedupe e reentrada, exclusão mútua com os funis, robô para quando uma pessoa responde | ✅ | idem |
+| WhatsApp: texto, mídia, botões, lista, modelo, "digitando…", janela de 24 h, opt-out por palavra, limite diário por contato, horário de silêncio | ✅ código · 🟡 só com `fetch` simulado | idem |
+| Ações internas (cliente, pedido, CRM, tarefa, etiqueta, nota, transferência por setor com 4 modos de distribuição) com a identidade de quem publicou | ✅ | idem |
+| HTTP/webhook de saída com bloqueio de rede interna na conexão; webhook de entrada com HMAC | ✅ | `tests/unit/flows.test.ts` (SSRF), `app/api/webhooks/fluxos/[token]/route.ts` |
+| Agentes de IA (cadastro, ferramentas estreitas, base de conhecimento, saídas resolvido/pessoa/limite/inatividade/erro), classificar, extrair, resumir | ✅ código · ⏳ sem `ANTHROPIC_API_KEY` usada aqui = "IA aguardando credenciais" (transfere para a equipe) | `apps/web/lib/flow-ai.ts`, teste "IA sem credencial" |
+| Simulador com o mesmo motor, IA/WhatsApp/HTTP de teste, relógio virtual e falhas forçadas | ✅ | `tests/unit/flows.test.ts` |
+| Versionamento: publicar valida antes, execuções fixadas na versão, restaurar versão antiga = nova publicação | ✅ | `tests/integration/flows.test.ts` |
+| Telas: Visão geral (KPIs com filtros), Meus fluxos (busca, filtros, duplicar, pausar, arquivar, importar/exportar), editor React Flow (biblioteca, arrastar, campos inline, saída por opção, curvas, minimapa, seleção múltipla, copiar/colar, desfazer/refazer, auto layout, salvamento automático com revisão, Validar/Testar/Publicar, versões), Modelos, Execuções (detalhe e repetição segura), Logs e erros, Agentes, Credenciais, Configurações; "Colocar no fluxo" na conversa; funis movidos para `/automacoes/funis`; menu "Automações" | ✅ código, typecheck, build · 🟡 **não aberto num navegador** (a prévia local sem banco foi recusada pelo controle de permissões) | `apps/web/app/(app)/automacoes/*`, `apps/web/components/flows/*`, testes do modelo do canvas em `tests/unit/flows.test.ts`, `pages-smoke.test.ts` |
+| Arquivar fluxo cancela as execuções em andamento | ✅ | `tests/integration/flows.test.ts` |
+| Converter funil em fluxo; fluxos na jornada do contato | ❌ não feito | — |

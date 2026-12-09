@@ -23,13 +23,13 @@ export async function deleteAutomationAction(_: ActionState, f: FormData) {
 // Funis
 // ---------------------------------------------------------------------
 
-const FP = ['/automacoes'];
+const FP = ['/automacoes/funis'];
 
 /** Salva o funil inteiro (o editor manda o desenho em JSON). */
 export async function saveFunnelAction(raw: unknown): Promise<ActionState> {
   try {
     const id = await asCurrentUser((tx, c) => saveFunnel(tx, c.org.organizationId, raw));
-    revalidatePath('/automacoes'); revalidatePath(`/automacoes/funis/${id}`);
+    revalidatePath('/automacoes/funis'); revalidatePath(`/automacoes/funis/${id}`);
     return { ok: true, message: 'Funil salvo.', id };
   } catch (e) { return toState(e); }
 }
@@ -54,7 +54,7 @@ export async function setFunnelEnabledAction(funnelId: string, enabled: boolean)
 }
 export async function deleteFunnelAction(_: ActionState, f: FormData): Promise<ActionState> {
   const r = await act((tx, c) => deleteFunnel(tx, c.org.organizationId, fields(f)), 'Funil apagado.', FP);
-  if (r?.ok) redirect('/automacoes');
+  if (r?.ok) redirect('/automacoes/funis');
   return r;
 }
 

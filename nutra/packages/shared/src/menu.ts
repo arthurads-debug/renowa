@@ -34,7 +34,7 @@ export const MENU: MenuSection[] = [
     i('pedidos', 'Pedidos', '/pedidos', 'orders.read', 2, 'available'),
     i('clientes', 'Clientes', '/clientes', 'customers.read', 2, 'available'),
     i('crm', 'CRM e funis', '/crm', 'crm.read', 2, 'available'),
-    i('automacoes', 'Automações WhatsApp', '/automacoes', 'automations.read', 4, 'available'),
+    i('automacoes', 'Automações', '/automacoes', 'automations.read', 4, 'available'),
     i('tarefas', 'Tarefas', '/tarefas', 'tasks.read', 8, 'available'),
   ] },
   { key: 'entregas', label: 'Entregas e estoque', items: [

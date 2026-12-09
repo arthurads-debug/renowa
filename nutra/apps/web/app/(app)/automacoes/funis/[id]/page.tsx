@@ -20,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!funnel) notFound();
   return (
     <div className="space-y-5">
-      <Link href="/automacoes" className="inline-flex items-center gap-1 text-sm font-semibold text-forest-500 hover:text-forest-900">← Funis</Link>
+      <Link href="/automacoes/funis" className="inline-flex items-center gap-1 text-sm font-semibold text-forest-500 hover:text-forest-900">← Funis</Link>
       <FunnelEditor
         canManage={ctx.permissions.has('automations.manage')}
         funnel={{ id: funnel.id, name: funnel.name, trigger: funnel.trigger, keywords: funnel.keywords, campaignIds: funnel.campaignIds, adIds: funnel.adIds, flow: funnel.flow, enabled: funnel.enabled, stats: funnel.stats }}

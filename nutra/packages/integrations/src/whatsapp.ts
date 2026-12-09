@@ -223,6 +223,15 @@ export function interactivePayload(body: string, choices: WaChoice[], listButton
     action: { button: (listButton || 'Ver opções').slice(0, 20), sections: [{ title: 'Opções', rows: choices.slice(0, 10).map((c) => ({ id: c.id.slice(0, 200), title: c.title.slice(0, 24) })) }] } } };
 }
 
+/** Lista oficial (mesmo com 1 a 3 opções), com descrição por linha. */
+export function listPayload(body: string, button: string, rows: { id: string; title: string; description?: string }[]): Record<string, unknown> {
+  return { type: 'interactive', interactive: { type: 'list', body: { text: body.slice(0, 4096) },
+    action: { button: (button || 'Ver opções').slice(0, 20), sections: [{ title: 'Opções', rows: rows.slice(0, 10).map((r) => ({ id: r.id.slice(0, 200), title: r.title.slice(0, 24),
+      ...(r.description ? { description: r.description.slice(0, 72) } : {}) })) }] } } };
+}
+/** Envia uma carga já montada (botões, lista ou mídia) e devolve o id da mensagem. */
+export const waSendPayload = (cfg: WaConfig, phoneId: string, to: string, payload: Record<string, unknown>, f?: typeof fetch) => send(cfg, phoneId, to, payload, f);
+
 export const waSendInteractive = (cfg: WaConfig, phoneId: string, to: string, body: string, choices: WaChoice[], listButton?: string, f?: typeof fetch) =>
   send(cfg, phoneId, to, interactivePayload(body, choices, listButton), f);
 

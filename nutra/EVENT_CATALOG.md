@@ -55,6 +55,19 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 
 A atribuição de conversas e pedidos é gravada nas próprias linhas (`campaign_id`, `attribution`) e aparece na auditoria das tabelas `conversations`/`orders`; não há evento próprio.
 
+## Automações visuais (fluxos) — migration `20261219000200_flows.sql` (ainda não aplicada em produção)
+| Tipo | Origem | Observação |
+|---|---|---|
+| `flow.published` | `public.flow_publish` | `{flow_id, version, version_id, actor_user_id}`; chave `flow-pub:{version_id}` |
+| `flow.webhook_received` | rota `/api/webhooks/fluxos/<token>` → `flowWebhookReceived` | corpo recebido + `wa_id`; chave pela entrega (`x-nutra-delivery` ou hash) — a mesma entrega não inicia dois fluxos |
+| `flow.*`, `flow.version.*`, `flow.credential.*`, `flow.webhook.*`, `flow.settings.*` … | gatilho `audit_emit` | auditoria (rascunho e segredos fora do payload) |
+
+**Consumidor `flows`** (`automation-engine/flows/runtime.ts`, roda antes de `funnels` no `drainEvents`, ignora a organização de demonstração):
+`conversation.message_received` (resposta para sessão esperando ou gatilho de mensagem/nova conversa), `conversation.status_changed`,
+`customer.created/updated` (etiqueta), `deal.created/updated`, `order.created`, `order.*_status_changed`, `flow.webhook_received`.
+Grava em `flow_inbox` (sessão esperando) ou cria `flow_sessions` fixadas na versão publicada; quem executa é `runFlows` (mesma rotina
+de cada minuto e `after()` do webhook). Avisos para a equipe usam `private.notify` com o tipo `flow.notice`.
+
 ## Planejados
 | Tipo | Fase | Consumidores previstos |
 |---|---|---|

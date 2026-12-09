@@ -18,3 +18,4 @@ export * from './invoices';
 export * from './inventory';
 export * from './claudia';
 export * from './funnel';
+export * from './flows';

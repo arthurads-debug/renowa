@@ -2,14 +2,15 @@ import 'server-only';
 import { geocodeAddresses, geocodePending } from './geo-core';
 import { syncAfterpay } from './afterpay-core';
 import { processNfe } from './focus-core';
-import { getDb, withService } from '@nutra/database';
+import { getDb, withService, withUser } from '@nutra/database';
 import { integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
-import { automationConsumer, funnelConsumer, runFunnels } from '@nutra/automation-engine';
+import { automationConsumer, flows, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
 import type { Runner } from './ads';
 import { capiConsumer, capiOrderEventsConsumer, sendPendingOrderEvents, sendPendingPurchases } from './capi';
 import { pushConsumer } from './push';
+import { flowAi } from './flow-ai';
 
 export { waConfig, waConfigFor, waReady } from './wa-config';
 import { waConfigFor } from './wa-config';
@@ -81,8 +82,8 @@ export async function listTemplates(org: string, wabaId: string | null): Promise
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number } }> {
-  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfigFor }), capiConsumer, capiOrderEventsConsumer, funnelConsumer(), pushConsumer];
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; flows?: flows.FlowRunResult; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number } }> {
+  const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfigFor }), capiConsumer, capiOrderEventsConsumer, flows.flowConsumer(), funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
     const r = await drainOnce(db, consumers);
@@ -97,6 +98,8 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   // mapa de vendas: CEPs dos pedidos enviados viram pontos (serviços públicos, poucos por rodada)
   const geo = await geocodePending(serviceRun).catch((e) => { console.error('[geo]', (e as Error).message); return undefined; });
   const funnels = await runFunnels({ run: serviceRun, whatsapp: waConfigFor }).catch((e) => { console.error('[funnels]', (e as Error).message); return undefined; });
+  // fluxos de automação: esperas, respostas e agendamentos (estado no banco; ações internas com as permissões de quem publicou)
+  const flowRuns = await flows.runFlows(flowDeps()).catch((e) => { console.error('[fluxos]', (e as Error).message); return undefined; });
   // faixas de faturamento: quem passou de uma faixa vira conquista e recebe o aviso
   const tiers = await serviceRun((tx) => revenueTiersCheck(tx)).catch((e) => { console.error('[faixas]', (e as Error).message); return undefined; });
   // AfterPay: histórico na primeira vez e conferência periódica do que mudou (cobre avisos perdidos do webhook)
@@ -105,7 +108,12 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   const nfe = await processNfe(serviceRun).catch((e) => { console.error('[focus]', (e as Error).message); return undefined; });
   // e o endereço completo vira o ponto na rua (OpenStreetMap: no máximo 3 por minuto, por último para não atrasar nada)
   const street = await geocodeAddresses(serviceRun).catch((e) => { console.error('[geo-rua]', (e as Error).message); return undefined; });
-  return { published, failed, purchases, funnels, geo, street, tiers, afterpay, nfe };
+  return { published, failed, purchases, funnels, flows: flowRuns, geo, street, tiers, afterpay, nfe };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);
+
+/** Dependências do motor de fluxos (o simulador usa outras, de teste). */
+export const flowDeps = (): flows.FlowDeps => ({
+  run: serviceRun, runAs: (userId, fn) => withUser(getDb(), userId, fn), whatsapp: waConfigFor, ai: flowAi(), budgetMs: 40_000,
+});

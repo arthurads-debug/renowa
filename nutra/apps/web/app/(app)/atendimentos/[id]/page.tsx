@@ -3,7 +3,7 @@ import { JourneyTimeline } from '@/components/journey/timeline';
 import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
 import {
-  DomainError, aiStatus, conversationFunnelRun, conversationOrders, conversationSettings, enabledFunnels, getConversation, listCampaigns, listCustomers, markConversationRead,
+  DomainError, aiStatus, listPublishedFlows, conversationFunnelRun, conversationOrders, conversationSettings, enabledFunnels, getConversation, listCampaigns, listCustomers, markConversationRead,
   whatsappConnection, customerJourney,
 } from '@nutra/domain';
 import { ATTRIBUTION, CONVERSATION_STATUS, MESSAGE_KIND, MESSAGE_STATUS, formatBRL, formatDateTime, formatWa } from '@nutra/shared';
@@ -17,6 +17,7 @@ import { waReady } from '@/lib/whatsapp';
 import { aiReady } from '@/lib/ai';
 import { setConversationCampaignAction } from '../../trafego/actions';
 import { startFunnelAction, stopFunnelAction } from '../../automacoes/actions';
+import { startFlowAction } from '../../automacoes/fluxos/actions';
 
 export const metadata = { title: 'Atendimento' };
 
@@ -31,7 +32,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     let conv;
     try { conv = await getConversation(tx, org, id); } catch (e) { if (e instanceof DomainError && e.code === 'not_found') return null; throw e; }
     if (conv.conversation.assigneeId === ctx.user.id && conv.conversation.unread > 0) await markConversationRead(tx, org, id);
-    const [orders, settings, customers, campaigns, wa, ai, funnelRun, funnels, journey] = await Promise.all([
+    const [orders, settings, customers, campaigns, wa, ai, funnelRun, funnels, journey, manualFlows] = await Promise.all([
       p.has('orders.read') ? conversationOrders(tx, org, id, conv.conversation.customerId) : Promise.resolve([]),
       p.has('conversations.assign') ? conversationSettings(tx, org) : Promise.resolve(null),
       !conv.conversation.customerId && p.has('customers.read') ? listCustomers(tx, org, { q: conv.conversation.waId.slice(-8), limit: 5 }) : Promise.resolve(null),
@@ -41,8 +42,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       conversationFunnelRun(tx, org, id),
       p.has('conversations.reply') ? enabledFunnels(tx, org) : Promise.resolve([]),
       customerJourney(tx, org, { conversationId: id }),
+      p.has('conversations.reply') && p.has('automations.read') ? listPublishedFlows(tx, org, { manualOnly: true }) : Promise.resolve([]),
     ]);
-    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns, wa, ai, funnelRun, funnels, journey };
+    return { ...conv, orders, settings, suggestions: customers?.rows ?? [], campaigns, wa, ai, funnelRun, funnels, journey, manualFlows };
   });
   if (!data) notFound();
   const c = data.conversation;
@@ -179,6 +181,18 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </section>
             );
           })()}
+
+          {canAct && data.manualFlows.length > 0 && (
+            <section className="card space-y-3">
+              <h2 className="font-semibold text-forest-900">Fluxo de automação</h2>
+              <ActionForm action={startFlowAction} submit="Colocar no fluxo" submitClass="btn-secondary" inline className="flex gap-1.5">
+                <input type="hidden" name="conversationId" value={c.id} />
+                <select name="flowId" className="input min-w-0 flex-1" aria-label="Fluxo" defaultValue="">
+                  <option value="" disabled>Escolha o fluxo</option>{data.manualFlows.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+              </ActionForm>
+              <p className="text-xs text-forest-400">Só fluxos ativos com o gatilho “Início manual”. Ao responder o cliente por aqui, o fluxo para sozinho.</p>
+            </section>
+          )}
 
           <section className="card space-y-2">
             <h2 className="font-semibold text-forest-900">Origem</h2>

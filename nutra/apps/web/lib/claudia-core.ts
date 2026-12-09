@@ -7,7 +7,7 @@ import {
 import { ZodError } from 'zod';
 
 /**
- * Cláudia: conversa com a IA (API de Mensagens da Anthropic, ferramentas definidas aqui) — sem servidor, sem chave.
+ * Nina: conversa com a IA (API de Mensagens da Anthropic, ferramentas definidas aqui) — sem servidor, sem chave.
  * Leituras rodam na hora; ações que alteram dados param a conversa e esperam a pessoa confirmar.
  * O histórico é guardado inteiro e só cresce (respostas da IA voltam sem edição).
  */
@@ -33,11 +33,11 @@ export const MAX_MESSAGES = 80;
 const toTool = (t: (typeof CLAUDIA_TOOLS)[number]): Anthropic.Tool => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Tool.InputSchema });
 const ALL_TOOLS: Anthropic.Tool[] = CLAUDIA_TOOLS.map(toTool);
 const READ_TOOLS: Anthropic.Tool[] = CLAUDIA_TOOLS.filter((t) => !t.write).map(toTool);
-export const NOT_ALLOWED = 'Só o proprietário ou um administrador pode pedir alterações à Cláudia. Nada foi alterado.';
+export const NOT_ALLOWED = 'Só o proprietário ou um administrador pode pedir alterações à Nina. Nada foi alterado.';
 
 export function systemPrompt(who: ClaudiaDeps['who'], now: Date, canAct = true): string {
   const today = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Belem', dateStyle: 'full' }).format(now);
-  return `Você é a Cláudia, assistente pessoal da equipe da empresa "${who.orgName}" dentro do Nutra, o sistema de vendas pelo WhatsApp com pagamento na entrega (Pay After).
+  return `Você é a Nina, assistente pessoal da equipe da empresa "${who.orgName}" dentro do Nutra, o sistema de vendas pelo WhatsApp com pagamento na entrega (Pay After).
 Você está falando com ${who.name} (${who.role}). Hoje é ${today}.
 
 Como trabalhar:
@@ -49,7 +49,7 @@ Como trabalhar:
 - Se uma consulta voltar "sem permissão", diga que o cargo da pessoa não vê aquela área.
 ${canAct
     ? '- Esta pessoa é proprietária ou administradora: pode pedir alterações.'
-    : '- Esta pessoa NÃO pode pedir alterações pela Cláudia (só proprietário ou administrador). Ajude consultando, explicando e orientando onde fazer na tela; se ela pedir para alterar algo, explique com gentileza que só o proprietário ou um administrador pode pedir isso a você.'}
+    : '- Esta pessoa NÃO pode pedir alterações pela Nina (só proprietário ou administrador). Ajude consultando, explicando e orientando onde fazer na tela; se ela pedir para alterar algo, explique com gentileza que só o proprietário ou um administrador pode pedir isso a você.'}
 - Antes de alterar qualquer coisa, encontre o pedido certo com buscar_pedidos e veja os detalhes com ver_pedido. Nunca invente ids, números ou valores.
 - Se houver mais de um pedido ou cliente possível, pergunte qual é (mostre número, cliente, valor e situação) em vez de escolher sozinha.
 - As ações que alteram dados (mudar_situacao_pedido, registrar_pagamento, registrar_devolucao, entrada_estoque, criar_meta) só acontecem depois que a pessoa confirma na tela. Peça todas as ações necessárias de uma vez, na ordem certa.

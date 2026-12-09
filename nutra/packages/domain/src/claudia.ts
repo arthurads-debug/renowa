@@ -12,8 +12,8 @@ import { DomainError } from './errors';
 import { CLAUDIA_AREAS, claudiaDefaultPeriod } from './claudia-areas';
 
 /**
- * Cláudia: assistente da equipe. Aqui ficam as ações que a IA pode pedir e a execução delas.
- * Tudo roda na transação da pessoa logada (RLS + requirePermission): a Cláudia nunca faz o que a pessoa não poderia.
+ * Nina: assistente da equipe. Aqui ficam as ações que a IA pode pedir e a execução delas.
+ * Tudo roda na transação da pessoa logada (RLS + requirePermission): a Nina nunca faz o que a pessoa não poderia.
  * Ações de leitura rodam na hora; ações que alteram dados só depois de a pessoa confirmar na tela.
  */
 export interface ClaudiaTool { name: string; description: string; input_schema: Record<string, unknown>; write: boolean }
@@ -98,7 +98,7 @@ export const CLAUDIA_TOOLS: readonly ClaudiaTool[] = [
 
 export const isClaudiaWrite = (name: string) => CLAUDIA_TOOLS.find((t) => t.name === name)?.write === true;
 
-/** Quem pode pedir alterações à Cláudia: proprietário e administrador. Os demais só consultam. */
+/** Quem pode pedir alterações à Nina: proprietário e administrador. Os demais só consultam. */
 export const CLAUDIA_ACTING_ROLES = ['owner', 'admin'] as const;
 export const claudiaCanAct = (role: string) => (CLAUDIA_ACTING_ROLES as readonly string[]).includes(role);
 
@@ -108,8 +108,8 @@ const br = (d: string) => d.split('-').reverse().join('/');
 const metricLabel = (m: string) => (m === 'orders_confirmed_cents' ? 'Valor em pedidos confirmados (agendados)' : GOAL_METRICS[m as GoalMetric]?.label ?? m);
 const metricValue = (m: string, v: number) => (GOAL_METRICS[m as GoalMetric]?.money ? formatBRL(v) : `${v} pedido(s)`);
 const goalTarget = (m: GoalMetric, alvo: number) => (GOAL_METRICS[m].money ? Math.round(alvo * 100) : alvo);
-const VIA = 'via Cláudia';
-const note = (s?: string) => (s ? `${s} (${VIA})` : `Pedido à Cláudia (${VIA})`);
+const VIA = 'via Nina';
+const note = (s?: string) => (s ? `${s} (${VIA})` : `Pedido à Nina (${VIA})`);
 const RETURN_REASON: Record<string, string> = { refused: 'recusou', not_found: 'não encontrado', customer_request: 'pedido do cliente', damaged: 'avariado', wrong_item: 'item errado', other: 'outro motivo' };
 const RETURN_DEST: Record<string, string> = { restocked: 'volta para o estoque', discarded: 'descartada', resent: 'reenviada', refunded: 'dinheiro devolvido' };
 

@@ -18,7 +18,7 @@ import { listMembers } from './organizations';
 import { commissionReport, listAwards, listNotifications, listTasks } from './team';
 
 /**
- * Consultas da Cláudia em cada aba do Nutra. Usam as mesmas funções das telas, na transação da pessoa logada:
+ * Consultas da Nina em cada aba do Nutra. Usam as mesmas funções das telas, na transação da pessoa logada:
  * quem não tem permissão para uma área recebe o mesmo "sem permissão" da tela.
  */
 export interface ClaudiaPeriod { de: string; ate: string; agrupar: 'day' | 'seller' | 'product' }
@@ -62,7 +62,7 @@ export function claudiaDefaultPeriod(now = new Date()): { de: string; ate: strin
   return { de: `${today.slice(0, 8)}01`, ate: today };
 }
 
-/** Mapa das abas para a Cláudia orientar as pessoas ("onde vejo…?"). */
+/** Mapa das abas para a Nina orientar as pessoas ("onde vejo…?"). */
 export function claudiaSiteMap(): string {
   return MENU.map((s) => `${s.label}: ${s.items.filter((i) => i.status === 'available').map((i) => `${i.label} (${i.href})`).join(', ')}`).join('\n');
 }

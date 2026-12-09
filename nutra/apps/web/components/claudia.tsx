@@ -45,7 +45,7 @@ function ago(iso: string): string {
 export interface ClaudiaTasks { count: number; overdue: number; next: string | null }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** O que a Cláudia tem para avisar: tarefas abertas primeiro, depois notificações não lidas. */
+/** O que a Nina tem para avisar: tarefas abertas primeiro, depois notificações não lidas. */
 function nudgeFor(tasks: ClaudiaTasks | null, unread: number) {
   if (tasks && tasks.count > 0) return {
     key: `t${tasks.count}-${tasks.overdue}`, href: '/tarefas', badge: tasks.count,
@@ -56,7 +56,7 @@ function nudgeFor(tasks: ClaudiaTasks | null, unread: number) {
   return null;
 }
 
-/** Cláudia, assistente da equipe: botão fixo no canto e conversa em painel. */
+/** Nina, assistente da equipe: botão fixo no canto e conversa em painel. */
 export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: boolean; tasks?: ClaudiaTasks | null; unread?: number }) {
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<ClaudiaView | null>(null);
@@ -97,7 +97,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
     setV((cur) => cur && { ...cur, error: undefined, timeline: [...cur.timeline, { role: 'user', text: msg, at: new Date().toISOString() }] });
     start(async () => setV(await claudiaSendAction(msg)));
   };
-  // Outras telas abrem a Cláudia já com uma pergunta (ex.: cartões do painel do vendedor).
+  // Outras telas abrem a Nina já com uma pergunta (ex.: cartões do painel do vendedor).
   const asked = useRef<string | null>(null);
   useEffect(() => {
     const on = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (typeof t === 'string' && t.trim()) { asked.current = t; setOpen(true); } };
@@ -136,25 +136,25 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             <span aria-hidden className="absolute -right-[7px] bottom-4 h-3.5 w-3.5 rotate-45 border-r border-t border-forest-100 bg-white" />
           </div>
           <Link href={nudge.href} onClick={() => dismiss(nudge.key)} aria-label={nudge.title} className="block">
-            <ClaudiaMascot pose="notificando" height={128} motion="hop" enter alt="Cláudia com um aviso" />
+            <ClaudiaMascot pose="notificando" height={128} motion="hop" enter alt="Nina com um aviso" />
           </Link>
         </div>
       )}
 
-      <button type="button" onClick={() => { setOpen((o) => !o); if (nudge) setSeen(nudge.key); }} aria-expanded={open} aria-label={open ? 'Fechar a Cláudia' : 'Falar com a Cláudia'}
+      <button type="button" onClick={() => { setOpen((o) => !o); if (nudge) setSeen(nudge.key); }} aria-expanded={open} aria-label={open ? 'Fechar a Nina' : 'Falar com a Nina'}
         className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70">
         <span className="relative block"><Face size={34} live />
           {nudge && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{nudge.badge > 9 ? '9+' : nudge.badge}</span>}
         </span>
-        Cláudia
+        Nina
       </button>
 
       {open && (
-        <section role="dialog" aria-label="Cláudia, assistente" className="fixed inset-x-3 bottom-20 z-40 flex max-h-[75vh] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_24px_60px_-20px_rgba(15,36,29,.45)] sm:inset-x-auto sm:right-5 sm:w-[400px]">
+        <section role="dialog" aria-label="Nina, assistente" className="fixed inset-x-3 bottom-20 z-40 flex max-h-[75vh] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_24px_60px_-20px_rgba(15,36,29,.45)] sm:inset-x-auto sm:right-5 sm:w-[400px]">
           <header className="flex items-center justify-between bg-[#0F241D] px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <Face size={36} live />
-              <div><p className="text-sm font-bold leading-tight">Cláudia</p><p className="text-[11px] text-white/55">sua assistente no Nutra</p></div>
+              <div><p className="text-sm font-bold leading-tight">Nina</p><p className="text-[11px] text-white/55">sua assistente no Nutra</p></div>
             </div>
             <div className="flex items-center gap-1">
               {v && v.timeline.length > 0 && <button type="button" onClick={reset} disabled={busy} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 disabled:opacity-40">Nova conversa</button>}
@@ -201,7 +201,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
                     );
                   })}
                 </ul>
-                <button type="button" onClick={() => setNotifStep(null)} className="w-full rounded-xl border border-forest-200 px-3 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50">Falar com a Cláudia</button>
+                <button type="button" onClick={() => setNotifStep(null)} className="w-full rounded-xl border border-forest-200 px-3 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50">Falar com a Nina</button>
               </div>
             )}
             {notifStep === null && <>
@@ -209,14 +209,14 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             {v && v.availability !== 'ready' && (
               <div className="rounded-xl border border-forest-100 bg-white p-3 text-forest-700">
                 {v.availability === 'no_key'
-                  ? <>A Cláudia precisa da chave da Anthropic (Claude) no servidor para funcionar.{canSetup ? <> Veja o passo a passo em <Link href="/admin/ia" className="font-semibold text-forest-900 underline">Administração › IA</Link>.</> : ' Peça para a pessoa responsável pelo Nutra configurar.'}</>
+                  ? <>A Nina precisa da chave da Anthropic (Claude) no servidor para funcionar.{canSetup ? <> Veja o passo a passo em <Link href="/admin/ia" className="font-semibold text-forest-900 underline">Administração › IA</Link>.</> : ' Peça para a pessoa responsável pelo Nutra configurar.'}</>
                   : <>A IA está desligada nesta organização.{canSetup ? <> Ligue em <Link href="/admin/ia" className="font-semibold text-forest-900 underline">Administração › IA</Link>.</> : ''}</>}
               </div>
             )}
             {v && v.availability === 'ready' && v.timeline.length === 0 && (
               <div className="space-y-2">
-                <div className="flex justify-center pt-1"><ClaudiaMascot pose="saudando" height={124} enter alt="Cláudia acenando" /></div>
-                <p className="text-center text-forest-700">Oi, eu sou a Cláudia, sua assistente pessoal. Pergunte o que quiser.</p>
+                <div className="flex justify-center pt-1"><ClaudiaMascot pose="saudando" height={124} enter alt="Nina acenando" /></div>
+                <p className="text-center text-forest-700">Oi, eu sou a Nina, sua assistente pessoal. Pergunte o que quiser.</p>
                 <div className="flex flex-col gap-1.5 pt-1">
                   {(v.canAct ? SUGGESTIONS_ACT : SUGGESTIONS_ASK).map((s) => (
                     <button key={s} type="button" onClick={() => setText(s)} className="rounded-xl border border-forest-100 bg-white px-3 py-2 text-left text-xs text-forest-700 transition hover:border-lime-300 hover:bg-lime-50">{s}</button>
@@ -249,7 +249,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             </>}
             {busy && v && (
               <p className="flex items-center gap-2 text-xs text-forest-400">
-                <ClaudiaMascot pose="digitando" height={48} motion="type" />Cláudia está trabalhando…
+                <ClaudiaMascot pose="digitando" height={48} motion="type" />Nina está trabalhando…
               </p>
             )}
             {v?.error && <p className="text-xs text-amber-700">{v.error}</p>}
@@ -265,7 +265,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
             <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="flex items-end gap-2 border-t border-forest-100 bg-white p-3">
               <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text); } }}
-                placeholder={listening ? 'Ouvindo…' : 'Pergunte ou peça algo…'} aria-label="Mensagem para a Cláudia"
+                placeholder={listening ? 'Ouvindo…' : 'Pergunte ou peça algo…'} aria-label="Mensagem para a Nina"
                 className="max-h-32 min-h-[40px] flex-1 resize-none rounded-xl border border-forest-200 px-3 py-2 text-sm focus:border-lime-400 focus:outline-none" />
               {Ctor && (
                 <button type="button" onClick={listen} aria-label={listening ? 'Parar de ouvir' : 'Falar'} title="Falar"

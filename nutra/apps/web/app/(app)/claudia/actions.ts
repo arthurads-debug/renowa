@@ -50,7 +50,7 @@ async function turn(input: ClaudiaInput): Promise<ClaudiaView> {
 export async function claudiaSendAction(text: string): Promise<ClaudiaView> {
   const parsed = claudiaMessage.safeParse(text);
   if (!parsed.success) return view(parsed.error.issues[0]?.message ?? 'Mensagem inválida.');
-  try { return await turn({ text: parsed.data }); } catch (e) { console.error('[claudia]', e); return view('Não consegui falar com a Cláudia agora. Tente de novo.'); }
+  try { return await turn({ text: parsed.data }); } catch (e) { console.error('[claudia]', e); return view('Não consegui falar com a Nina agora. Tente de novo.'); }
 }
 
 export async function claudiaConfirmAction(confirm: boolean): Promise<ClaudiaView> {
@@ -65,7 +65,7 @@ export async function claudiaResetAction(): Promise<ClaudiaView> {
 
 export interface ClaudiaNotification { id: string; title: string; body: string | null; link: string | null; at: string }
 
-/** Notificações não lidas, para ver dentro da Cláudia. Ao abrir a lista, elas ficam lidas (como na aba Notificações). */
+/** Notificações não lidas, para ver dentro da Nina. Ao abrir a lista, elas ficam lidas (como na aba Notificações). */
 export async function claudiaNotificationsAction(): Promise<ClaudiaNotification[]> {
   const ctx = await appContext();
   if (!ctx.permissions.has('notifications.read')) return [];

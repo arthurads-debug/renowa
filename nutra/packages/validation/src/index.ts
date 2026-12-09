@@ -442,7 +442,7 @@ export const stockSettingsInput = z.object({
 export const stockReportInput = z.object({ from: day, to: day }).refine((p) => p.to >= p.from, 'o fim deve ser depois do início');
 
 // ---------------------------------------------------------------------
-// Cláudia (assistente): entradas das ações que a IA pede (validadas antes de propor e de executar)
+// Nina (assistente): entradas das ações que a IA pede (validadas antes de propor e de executar)
 // ---------------------------------------------------------------------
 export const CLAUDIA_AXES = { comercial: 'commercial', logistica: 'logistics', financeiro: 'financial' } as const;
 export const claudiaSearchOrders = z.object({

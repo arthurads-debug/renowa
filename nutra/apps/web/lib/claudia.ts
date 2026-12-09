@@ -7,7 +7,7 @@ import { aiErrorMessage } from './ai';
 import { asCurrentUser, type AppContext } from './session';
 import type { ClaudiaDeps } from './claudia-core';
 
-/** Modelo da Cláudia: Claude Haiku 5.5 (o mais barato da Anthropic), trocável por NUTRA_CLAUDIA_MODEL. */
+/** Modelo da Nina: Claude Haiku 5.5 (o mais barato da Anthropic), trocável por NUTRA_CLAUDIA_MODEL. */
 export const claudiaModel = () => process.env.NUTRA_CLAUDIA_MODEL || 'claude-haiku-5-5';
 
 export type ClaudiaAvailability = 'ready' | 'no_key' | 'disabled';

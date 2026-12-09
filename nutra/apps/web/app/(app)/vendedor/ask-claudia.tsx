@@ -1,7 +1,7 @@
 'use client';
 import { Icon } from '@/components/ui/icons';
 
-/** Botões que abrem a Cláudia já com a pergunta. */
+/** Botões que abrem a Nina já com a pergunta. */
 export function AskClaudia({ prompts }: { prompts: string[] }) {
   const ask = (t: string) => window.dispatchEvent(new CustomEvent('claudia:ask', { detail: t }));
   return (

@@ -9,7 +9,7 @@ import digitando from '@/public/claudia/digitando.webp';
 import aprovando from '@/public/claudia/aprovando.webp';
 
 /**
- * Mascote da Cláudia (ilustração enviada pelo usuário, recortada sem fundo em public/claudia).
+ * Mascote da Nina (ilustração enviada pelo usuário, recortada sem fundo em public/claudia).
  * Movimento em camadas, como em animação de personagem: corpo (respira, pula, digita),
  * pálpebras (piscar de verdade, por cima dos olhos) e sombra no chão acompanhando o corpo.
  * O roxo fica só na ilustração; a interface em volta segue as cores do Nutra.

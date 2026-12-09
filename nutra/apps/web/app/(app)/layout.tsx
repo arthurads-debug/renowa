@@ -12,7 +12,7 @@ import { DemoBanner, DemoButton } from '@/components/demo';
 import { ClaudiaDock } from '@/components/claudia';
 
 export const dynamic = 'force-dynamic';
-// a Cláudia pode consultar o site algumas vezes antes de responder
+// a Nina pode consultar o site algumas vezes antes de responder
 export const maxDuration = 60;
 
 function Sidebar({ ctx, menu, unread, view }: { ctx: AppContext; menu: MenuSection[]; unread: number; view: string }) {

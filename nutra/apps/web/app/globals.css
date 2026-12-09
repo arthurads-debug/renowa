@@ -158,7 +158,7 @@
   .td-ring { animation: none; }
 }
 
-/* Cláudia, mascote — animação em camadas: corpo, pálpebras e sombra no chão.
+/* Nina, mascote — animação em camadas: corpo, pálpebras e sombra no chão.
    Movimentos pequenos e com curvas suaves (nada de girar o boneco inteiro). */
 .claudia-body { transform-origin: 50% 100%; will-change: transform; }
 .claudia-shadow { position: absolute; left: 18%; right: 18%; bottom: -2%; height: 7%; border-radius: 50%;

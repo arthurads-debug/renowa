@@ -25,7 +25,7 @@ export async function listTasks(tx: Tx, org: string, filter: { scope?: 'mine' | 
     createdBy: r.created_by, customerId: r.customer_id, customerName: r.customer_name, orderId: r.order_id, orderNumber: r.order_number === null ? null : n(r.order_number), completedAt: r.completed_at, createdAt: r.created_at }));
 }
 
-/** Tarefas abertas da própria pessoa: quantas, quantas atrasadas e a próxima (para a Cláudia avisar). */
+/** Tarefas abertas da própria pessoa: quantas, quantas atrasadas e a próxima (para a Nina avisar). */
 export async function myOpenTasks(tx: Tx, org: string): Promise<{ count: number; overdue: number; next: string | null }> {
   await requirePermission(tx, org, 'tasks.read');
   const { rows } = await tx.query(`

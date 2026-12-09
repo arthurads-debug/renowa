@@ -35,7 +35,7 @@ function fakeAi(script: ((p: Anthropic.MessageCreateParamsNonStreaming) => Anthr
 const lastResults = (p: Anthropic.MessageCreateParamsNonStreaming) =>
   ((p.messages.at(-1)!.content as Anthropic.ToolResultBlockParam[]).filter((b) => b.type === 'tool_result'));
 
-d('Cláudia, assistente (Postgres real, IA simulada)', () => {
+d('Nina, assistente (Postgres real, IA simulada)', () => {
   let db: Db; let owner: { id: string }; let seller: { id: string; email: string }; let logi: { id: string; email: string };
   let org: string; let product: string; let maria: string; let fernando: string;
 
@@ -54,7 +54,7 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
     db = testDb();
     owner = await createUser(db, 'cl-dono'); seller = await createUser(db, 'cl-vend'); logi = await createUser(db, 'cl-logi');
     await allowOrgCreation(db, owner.id);
-    org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Loja Cláudia', slug: uniqueSlug('cl') }));
+    org = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Loja Nina', slug: uniqueSlug('cl') }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: seller.email, role: 'seller' }));
     await asUser(db, owner.id, (tx) => addMember(tx, org, { email: logi.email, role: 'logistics' }));
     product = await asUser(db, owner.id, (tx) => saveProduct(tx, org, null, { sku: 'CL-COL', name: 'Colágeno', priceCents: '99,00', costCents: '30,00', active: 'on' }));
@@ -79,7 +79,7 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
     expect((await asUser(db, owner.id, (tx) => getOrder(tx, org, order))).order.financial).toBe('to_receive');   // ainda nada mudou
     // a IA recebeu as ferramentas, o sistema e o histórico
     expect(ai.calls[0]!.tools!.map((t) => (t as Anthropic.Tool).name)).toContain('registrar_devolucao');
-    expect(String(ai.calls[0]!.system)).toContain('Cláudia');
+    expect(String(ai.calls[0]!.system)).toContain('Nina');
 
     const id = await asUser(db, owner.id, (tx) => claudiaSave(tx, org, s1));
     const saved = await asUser(db, owner.id, (tx) => claudiaThread(tx, org));
@@ -88,7 +88,7 @@ d('Cláudia, assistente (Postgres real, IA simulada)', () => {
     const s2 = await claudiaTurn(deps(owner.id, ai.create), saved, { confirm: true });
     const o = await asUser(db, owner.id, (tx) => getOrder(tx, org, order));
     expect(o.order.financial).toBe('frustrated');
-    expect(o.history[0]!.note).toBe('cliente sumiu (via Cláudia)');
+    expect(o.history[0]!.note).toBe('cliente sumiu (via Nina)');
     expect(s2.pending).toBeNull();
     expect(s2.timeline.map((t) => t.role)).toEqual(['user', 'claudia', 'action', 'claudia']);
     expect(s2.timeline[2]!.ok).toBe(true);

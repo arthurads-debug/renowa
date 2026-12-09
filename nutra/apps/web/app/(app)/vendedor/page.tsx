@@ -246,11 +246,11 @@ export default async function Page() {
           )}
         </section>
 
-        {/* Cláudia */}
+        {/* Nina */}
         <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white">
           <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime-300/20 blur-3xl" />
           <div className="relative">
-            <p className="flex items-center gap-2 text-lg font-bold"><Icon name="spark" className="h-5 w-5 text-lime-300" /> Cláudia</p>
+            <p className="flex items-center gap-2 text-lg font-bold"><Icon name="spark" className="h-5 w-5 text-lime-300" /> Nina</p>
             <p className="mb-4 mt-1 text-sm text-white/60">Sua assistente de vendas. Pergunte sobre seus clientes, pedidos e metas, ou peça para criar um pedido ou uma tarefa.</p>
             <AskClaudia prompts={prompts} />
           </div>

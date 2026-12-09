@@ -13,7 +13,7 @@ const SalesMapGL = dynamic(() => import('./sales-map-gl').then((m) => m.SalesMap
 const FILTERS: { key: MapFilter; label: string; color?: string }[] = [
   { key: 'all', label: 'Todos' },
   { key: 'delivered', label: 'Entregues', color: STATUS_COLOR.delivered },
-  { key: 'transit', label: 'A caminho', color: STATUS_COLOR.transit },
+  { key: 'transit', label: 'A enviar / a caminho', color: STATUS_COLOR.transit },
   { key: 'frustrated', label: 'Frustrados', color: STATUS_COLOR.frustrated },
 ];
 type Sort = 'orders' | 'frustration' | 'cents';
@@ -38,7 +38,7 @@ const PRECISION_LABEL: Record<MapSale['precision'], string> = {
   address: 'Ponto do endereço', street: 'Ponto na rua (sem o número exato)',
   cep: 'Local aproximado (região do CEP)', city: 'Local aproximado (centro da cidade)',
 };
-const CAT_LABEL = { delivered: 'Entregue', transit: 'A caminho', frustrated: 'Frustrado' } as const;
+const CAT_LABEL = { delivered: 'Entregue', transit: 'A enviar / a caminho', frustrated: 'Frustrado' } as const;
 
 export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[] }) {
   const [filter, setFilter] = useState<MapFilter>('all');
@@ -78,9 +78,9 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <div className="card !p-4"><p className="text-xs text-forest-500">Pedidos enviados</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{t.orders}</p><p className="text-[11px] text-forest-400">{formatBRL(t.cents)}</p></div>
+        <div className="card !p-4"><p className="text-xs text-forest-500">Pedidos no período</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{t.orders}</p><p className="text-[11px] text-forest-400">{formatBRL(t.cents)}</p></div>
         <div className="card !p-4"><p className="flex items-center gap-1.5 text-xs text-forest-500"><i className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR.delivered }} />Entregues</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{t.delivered}</p></div>
-        <div className="card !p-4"><p className="flex items-center gap-1.5 text-xs text-forest-500"><i className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR.transit }} />A caminho</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{t.transit}</p></div>
+        <div className="card !p-4"><p className="flex items-center gap-1.5 text-xs text-forest-500"><i className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR.transit }} />A enviar / a caminho</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{t.transit}</p></div>
         <div className="card !p-4"><p className="flex items-center gap-1.5 text-xs text-forest-500"><i className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR.frustrated }} />Frustrados</p><p className="mt-1 text-2xl font-bold tabular-nums text-red-600">{t.frustrated}</p><p className="text-[11px] text-forest-400">{formatBRL(t.frustratedCents)} sem pagar</p></div>
         <div className="card col-span-2 !p-4 lg:col-span-1"><p className="text-xs text-forest-500">Taxa de frustração</p><p className="mt-1 text-2xl font-bold tabular-nums text-forest-900">{pct(frustration(t.delivered, t.frustrated))}</p><p className="text-[11px] text-forest-400">frustrados ÷ (entregues + frustrados)</p></div>
       </div>
@@ -156,7 +156,7 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
               <p>Cada ponto é uma venda, na cor da situação do pedido:</p>
               <ul className="space-y-1">
                 <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.delivered }} />Entregue</li>
-                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.transit }} />A caminho (postado, em trânsito, saiu para entrega, aguardando retirada)</li>
+                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.transit }} />A enviar ou a caminho (aguardando envio, postado, em trânsito, saiu para entrega, aguardando retirada)</li>
                 <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.frustrated }} />Frustrado (não pagou, devolvido ou estornado)</li>
               </ul>
               <p>De longe, as vendas próximas viram um círculo com o total: verde quando quase todas pagam, vermelho quando muitas frustram. Aproxime para separar as vendas, até ver as ruas.</p>

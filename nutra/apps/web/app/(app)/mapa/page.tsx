@@ -11,8 +11,9 @@ export const dynamic = 'force-dynamic';
 export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await requirePermission('reports.read');
   const sp = await searchParams;
-  // padrão: últimos 3 meses (o mapa precisa de volume para mostrar tendência por região); no máximo 400 dias
-  const period = periodFrom(sp, '3m');
+  // padrão: pedidos recentes, de ontem até hoje (o filtro de período mostra os mais antigos); no máximo 400 dias
+  const own = Boolean(sp.p || sp.de || sp.ate);
+  const period = own ? periodFrom(sp, 'hoje') : (() => { const t = periodFrom({}, 'hoje').to; return { from: addDays(t, -1), to: t, preset: 'custom' as const }; })();
   const to = period.to;
   const from = Date.parse(to) - Date.parse(period.from) > 400 * 86400000 ? addDays(to, -400) : period.from;
   const org = ctx.org.organizationId;
@@ -20,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Painel" title="Mapa de vendas"
-        description={`De onde saem os pedidos e onde estão os que não pagam. Pedidos confirmados e enviados de ${brDate(from)} a ${brDate(to)}, cada ponto é uma venda no endereço de entrega.`} />
+        description={`De onde saem os pedidos e onde estão os que não pagam. Pedidos confirmados de ${brDate(from)} a ${brDate(to)}, cada ponto é uma venda no endereço de entrega.`} />
       <PeriodForm from={from} to={to} preset={period.preset} />
       <SalesMapView data={data} sales={sales} />
     </div>

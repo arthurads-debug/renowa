@@ -65,7 +65,7 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
     await order('66010000', 'Belém', 'PA', [['logistics', 'posted'], ['logistics', 'in_transit'], ['logistics', 'delivered'], ['financial', 'frustrated']]);
     await order('68005999', 'Santarém', 'PA', [['logistics', 'posted']]);
     await order('11111111', 'Lugar Nenhum', 'PA', [['logistics', 'posted']]);
-    await order('01001000', 'São Paulo', 'SP', []); // ainda não enviado: fora do mapa
+    await order('01001000', 'São Paulo', 'SP', []); // ainda não enviado: entra no mapa como "a enviar / a caminho"
   });
   afterAll(() => db.end());
 
@@ -83,9 +83,9 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
     expect(calls.some((u) => u.includes('nominatim'))).toBe(false);
 
     const from = businessDate(); const m = await asUser(db, owner.id, (tx) => salesMap(tx, org, { from, to: from }));
-    expect(m.totals).toMatchObject({ orders: 5, delivered: 1, transit: 3, frustrated: 1, located: 4, pending: 1 });
+    expect(m.totals).toMatchObject({ orders: 6, delivered: 1, transit: 4, frustrated: 1, located: 5, pending: 1 });
     const sp = m.points.find((p) => p.city === 'São Paulo')!;
-    expect(sp).toMatchObject({ precision: 'cep', orders: 2, delivered: 1, transit: 1, frustrated: 0, state: 'SP' });
+    expect(sp).toMatchObject({ precision: 'cep', orders: 3, delivered: 1, transit: 2, frustrated: 0, state: 'SP' });
     expect(sp.lat).toBeCloseTo(-23.5475, 3); expect(sp.lng).toBeCloseTo(-46.6361, 3);
     const belem = m.points.find((p) => p.city === 'Belém')!;
     expect(belem).toMatchObject({ precision: 'city', frustrated: 1, frustratedCents: 10000 });
@@ -120,11 +120,11 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
 
     const day = businessDate();
     const sales = await asUser(db, owner.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }));
-    expect(sales).toHaveLength(4); // 5 enviados; "Lugar Nenhum" não tem ponto nem pelo CEP
+    expect(sales).toHaveLength(5); // 6 confirmados (um ainda não enviado); "Lugar Nenhum" não tem ponto nem pelo CEP
     const sp = sales.filter((x) => x.city === 'São Paulo');
-    expect(sp).toHaveLength(2);
+    expect(sp).toHaveLength(3);
     for (const x of sp) { expect(x.precision).toBe('address'); expect(x.lat).toBeCloseTo(-23.5501, 4); }
-    expect(sp.map((x) => x.cat).sort()).toEqual(['delivered', 'transit']);
+    expect(sp.map((x) => x.cat).sort()).toEqual(['delivered', 'transit', 'transit']);
     expect(sales.find((x) => x.city === 'Belém')).toMatchObject({ precision: 'street', cat: 'frustrated' });
     // homônimo a centenas de km do CEP é descartado: continua no centro da cidade
     expect(sales.find((x) => x.city === 'Santarém')).toMatchObject({ precision: 'city' });
@@ -133,7 +133,7 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
 
     // marketing vê os pontos e valores, mas não o nome nem o endereço do cliente
     const m = await asUser(db, mkt.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }));
-    expect(m).toHaveLength(4);
+    expect(m).toHaveLength(5);
     expect(m.every((x) => x.customer === null && x.address === null)).toBe(true);
     // e o cache de endereços não guarda texto, só o código e o ponto
     const cols = await asService(db, (tx) => tx.query("select column_name from information_schema.columns where table_schema = 'private' and table_name = 'geo_address'"));

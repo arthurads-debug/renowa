@@ -79,7 +79,7 @@ export function salesGeoJSON(sales: MapSale[], filter: MapFilter) {
 
 const share: ExpressionSpecification = ['/', ['get', 'f'], ['max', 1, ['+', ['get', 'd'], ['get', 'f']]]];
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const CAT_LABEL = { delivered: 'Entregue', transit: 'A caminho', frustrated: 'Frustrado' } as const;
+const CAT_LABEL = { delivered: 'Entregue', transit: 'A enviar / a caminho', frustrated: 'Frustrado' } as const;
 
 export function SalesMapGL({ sales, filter, focus, selectedId, onSelect, className }: {
   sales: MapSale[]; filter: MapFilter; focus: MapFocus | null; selectedId: string | null;
@@ -161,7 +161,7 @@ export function SalesMapGL({ sales, filter, focus, selectedId, onSelect, classNa
           map.getCanvas().style.cursor = 'pointer';
           const p = ft.properties;
           const html = layer === 'clusters'
-            ? `<b>${p.point_count} vendas</b><br><span>${p.d} entregue(s) · ${p.t} a caminho · ${p.f} frustrada(s)</span><br><em>clique para aproximar</em>`
+            ? `<b>${p.point_count} vendas</b><br><span>${p.d} entregue(s) · ${p.t} a enviar/a caminho · ${p.f} frustrada(s)</span><br><em>clique para aproximar</em>`
             : `<b>Pedido #${p.number}</b>${p.customer ? ` · ${escapeHtml(String(p.customer))}` : ''}<br><span>${CAT_LABEL[p.cat as keyof typeof CAT_LABEL] ?? ''}${p.exact ? '' : ' · local aproximado'}</span>`;
           popup.setLngLat(e.lngLat).setHTML(html).addTo(map);
         };

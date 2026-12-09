@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     listPayments(tx, ctx.org.organizationId, { from, to, method, reconciled, limit: LIMIT, offset: (page - 1) * LIMIT }));
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Financeiro" title="Recebimentos" description="Cada pagamento registrado de cliente, com forma, data e quem lançou. Para registrar, use Contas a receber ou a tela do pedido." />
+      <PageHeader eyebrow="Financeiro" title="Recebimentos" description="Cada pagamento registrado de cliente, com forma, data e quem lançou. Para registrar, use Receber de clientes ou a tela do pedido." />
       <FinanceNav current="/financeiro/pagamentos" permissions={ctx.permissions} />
       <form className="card flex flex-wrap items-end gap-3">
         <label className="label">De<input type="date" name="de" defaultValue={from} className="input mt-1" /></label>

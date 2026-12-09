@@ -23,6 +23,11 @@ export const payableInput = z.object({
   description: z.string().trim().min(2).max(200), category: z.enum(PAYABLE_CATEGORIES), supplier: opt(z.string().trim().max(120)),
   amountCents: brl.refine((v) => v > 0, 'informe um valor'), dueDate: day, competenceDate: opt(day), notes: opt(z.string().trim().max(2000)),
 });
+/** Despesa lançada de uma vez: a conta e, se "já está paga", o pagamento (forma e data). */
+export const expenseInput = payableInput.extend({
+  paidNow: z.preprocess((v) => v === 'on' || v === '1' || v === 'true' || v === true, z.boolean()).default(false),
+  method: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')), paidAt: opt(day),
+});
 export const payablePayInput = z.object({
   payableId: uuid, paidCents: opt(brl.refine((v) => v > 0, 'valor inválido')),
   method: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')), paidAt: opt(day),

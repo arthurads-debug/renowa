@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addMember, cancelPayable, createCustomer, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
+  addMember, cancelPayable, createCustomer, createExpense, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
   listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
@@ -114,6 +114,32 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
     expect(r.resultCents).toBe(r.grossProfitCents - r.commissionsCents - r.expensesTotalCents);
     await expect(asUser(db, seller.id, (tx) => dre(tx, org, period))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(asUser(db, fin.id, (tx) => dre(tx, org, { from: '2020-01-01', to: '2025-01-01' }))).rejects.toThrow();
+  });
+
+  it('despesa lançada já paga ou em aberto; vendedor não lança', async () => {
+    const paid = await asUser(db, fin.id, (tx) => createExpense(tx, org, { description: 'Anúncios Meta', category: 'marketing', amountCents: '150,00',
+      dueDate: todayLocal(), paidNow: 'on', method: 'card', paidAt: todayLocal() }));
+    const open = await asUser(db, fin.id, (tx) => createExpense(tx, org, { description: 'Frete semana', category: 'shipping', amountCents: '80,00', dueDate: todayLocal() }));
+    const all = (await asUser(db, fin.id, (tx) => listPayables(tx, org, { status: 'all', limit: 200 }))).rows;
+    expect(all.find((r) => r.id === paid)).toMatchObject({ status: 'paid', paidCents: 15000, method: 'card' });
+    expect(all.find((r) => r.id === open)).toMatchObject({ status: 'open', paidAt: null });
+    await expect(asUser(db, seller.id, (tx) => createExpense(tx, org, { description: 'Despesa', category: 'other', amountCents: '1,00', dueDate: todayLocal(), paidNow: 'on' })))
+      .rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('a receber: acha o pedido pelo telefone; frustrado sai da lista e volta se o cliente pagar', async () => {
+    const cust = await asUser(db, owner.id, (tx) => createCustomer(tx, org, { name: 'Cliente Pix', phone: '(91) 98123-4567', tags: '' }));
+    const id = await asUser(db, owner.id, (tx) => createOrder(tx, org, { customerId: cust, items: [{ productId, quantity: 1 }], discountCents: '0', shippingCents: '0' }));
+    await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'commercial', to: 'confirmed' }));
+    const byPhone = await asUser(db, fin.id, (tx) => listReceivables(tx, org, { q: '91 98123-4567' }));
+    expect(byPhone.rows.map((r) => r.id)).toEqual([id]);
+    expect(byPhone.rows[0]!.customerPhone).toBe('+5591981234567');
+    await expect(asUser(db, seller.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'financial', to: 'frustrated' }))).rejects.toBeTruthy();
+    await asUser(db, fin.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: 'financial', to: 'frustrated', note: 'recusou na entrega' }));
+    expect((await asUser(db, fin.id, (tx) => listReceivables(tx, org, { q: '98123-4567' }))).rows).toHaveLength(0);
+    expect((await asUser(db, fin.id, (tx) => listFrustrated(tx, org, { q: 'Cliente Pix' }))).rows.map((r) => r.id)).toEqual([id]);
+    await asUser(db, fin.id, (tx) => receiveOrder(tx, org, { orderId: id, amountCents: '50,00', method: 'pix', note: 'Pix no banco' }));
+    expect((await asUser(db, fin.id, (tx) => listFrustrated(tx, org, { q: 'Cliente Pix' }))).rows).toHaveLength(0);
   });
 
   it('demonstração já vem com recebimentos, conciliação e contas a pagar', async () => {

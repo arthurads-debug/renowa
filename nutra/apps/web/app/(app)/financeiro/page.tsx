@@ -24,13 +24,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <div className="space-y-6">
       <PageHeader eyebrow="Financeiro" title="Visão geral" description="Dinheiro que entrou, que falta entrar e que precisa sair. Tudo calculado no banco a partir dos pedidos, recebimentos e contas lançadas." />
       <FinanceNav current="/financeiro" permissions={ctx.permissions} />
+      {ctx.permissions.has('finance.manage') && (
+        <section className="grid gap-3 sm:grid-cols-3" aria-label="Ações rápidas">
+          {[
+            { href: '/financeiro/receber', icon: '✓', tone: 'bg-leaf-500', title: 'Confirmar pagamento', text: 'Cliente pagou por Pix e a plataforma não identificou' },
+            { href: '/financeiro/pagar#lancar', icon: '+', tone: 'bg-forest-900', title: 'Lançar despesa', text: 'Anúncios, frete, mercadoria, salários e outras saídas' },
+            { href: '/financeiro/receber?bucket=overdue', icon: '✕', tone: 'bg-red-500', title: 'Marcar frustrado', text: 'Entregue e não pago: cobre ou dê como frustrado' },
+          ].map((x) => (
+            <Link key={x.title} href={x.href} className="card group flex items-center gap-3 !p-4 transition hover:border-leaf-300 hover:shadow-md">
+              <span aria-hidden className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg font-bold text-white ${x.tone}`}>{x.icon}</span>
+              <span className="min-w-0"><b className="block text-forest-900">{x.title}</b><span className="text-xs text-forest-500">{x.text}</span></span>
+              <span aria-hidden className="ml-auto text-forest-300 transition group-hover:translate-x-0.5 group-hover:text-leaf-600">→</span>
+            </Link>
+          ))}
+        </section>
+      )}
       <PeriodForm {...period} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="A receber" value={formatBRL(s.toReceiveCents)} sub={`${formatBRL(s.toReceiveDeliveredCents)} de pedidos já entregues`} />
         <Stat label={`Recebido · ${per}`} value={formatBRL(s.receivedMonthCents)} sub={`hoje: ${formatBRL(s.receivedTodayCents)}`} />
         <Stat label={`Pago · ${per}`} value={formatBRL(s.paidMonthCents)} sub={`${formatBRL(s.payablesNext7Cents)} vencem em 7 dias`} />
-        <Stat label="Contas vencidas" value={formatBRL(s.payablesOverdueCents)} tone={s.payablesOverdueCount ? 'bad' : 'default'}
-          sub={s.payablesOverdueCount ? <Link href="/financeiro/pagar?status=overdue" className="font-semibold text-red-600 hover:underline">{s.payablesOverdueCount} conta(s) em atraso</Link> : 'nenhuma em atraso'} />
+        <Stat label="Despesas vencidas" value={formatBRL(s.payablesOverdueCents)} tone={s.payablesOverdueCount ? 'bad' : 'default'}
+          sub={s.payablesOverdueCount ? <Link href="/financeiro/pagar?status=overdue" className="font-semibold text-red-600 hover:underline">{s.payablesOverdueCount} despesa(s) em atraso</Link> : 'nenhuma em atraso'} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Entregue e não pago há +7 dias" value={formatBRL(s.overdueCents)} tone={s.overdueCount ? 'warn' : 'default'}

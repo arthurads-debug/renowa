@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import {
-  payableFilter, payableInput, payablePayInput, paymentFilter, periodInput, receivableFilter, reconcileInput, uuid,
+  expenseInput, payableFilter, payableInput, payablePayInput, paymentFilter, periodInput, receivableFilter, reconcileInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { guard } from './errors';
@@ -53,7 +53,7 @@ export async function financeSummary(tx: Tx, org: string, period?: Period): Prom
 // Contas a receber (pedidos confirmados com saldo)
 // =====================================================================
 export interface ReceivableRow {
-  id: string; number: number; customerName: string | null; logistics: string; financial: string;
+  id: string; number: number; customerName: string | null; customerPhone: string | null; externalCode: string | null; logistics: string; financial: string;
   totalCents: number; receivedCents: number; balanceCents: number; confirmedAt: Date | null; deliveredAt: Date | null; daysSinceDelivery: number | null;
 }
 
@@ -62,7 +62,7 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
   await requirePermission(tx, org, 'finance.read');
   const q = f.q ? `%${f.q.toLowerCase()}%` : null;
   const { rows } = await guard(tx.query(`
-    select o.id, o.number, c.name as customer_name, o.logistics_status, o.financial_status, o.total_cents, o.received_cents,
+    select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.external_code, o.logistics_status, o.financial_status, o.total_cents, o.received_cents,
            o.total_cents - o.received_cents as balance, o.confirmed_at, o.delivered_at,
            case when o.delivered_at is null then null else floor(extract(epoch from now() - o.delivered_at) / 86400)::int end as days,
            count(*) over() as total, sum(o.total_cents - o.received_cents) over() as total_balance
@@ -73,12 +73,14 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
             or ($2 = 'in_route' and o.logistics_status <> 'delivered')
             or ($2 = 'overdue' and o.logistics_status = 'delivered' and o.delivered_at < now() - interval '7 days')
             or ($2 = 'partial' and o.financial_status = 'partially_received'))
-       and ($3::text is null or o.number::text = $6 or lower(coalesce(c.name, '')) like $3)
+       and ($3::text is null or o.number::text = $6 or lower(coalesce(c.name, '')) like $3
+            or (length($6) >= 8 and regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g') like '%' || $6 || '%')
+            or upper(coalesce(o.external_code, '')) = $7)
      order by (o.logistics_status = 'delivered') desc, o.delivered_at asc nulls last, o.confirmed_at asc
-     limit $4 offset $5`, [org, f.bucket, q, f.limit, f.offset, f.q?.replace(/\D/g, '') || null]));
+     limit $4 offset $5`, [org, f.bucket, q, f.limit, f.offset, f.q?.replace(/\D/g, '') || null, f.q?.trim().toUpperCase() || null]));
   return {
     rows: rows.map((r) => ({
-      id: r.id, number: n(r.number), customerName: r.customer_name, logistics: r.logistics_status, financial: r.financial_status,
+      id: r.id, number: n(r.number), customerName: r.customer_name, customerPhone: r.customer_phone ?? null, externalCode: r.external_code ?? null, logistics: r.logistics_status, financial: r.financial_status,
       totalCents: n(r.total_cents), receivedCents: n(r.received_cents), balanceCents: n(r.balance),
       confirmedAt: r.confirmed_at, deliveredAt: r.delivered_at, daysSinceDelivery: r.days === null ? null : n(r.days),
     })),
@@ -204,6 +206,14 @@ export async function payPayable(tx: Tx, org: string, raw: unknown): Promise<voi
   const r = payablePayInput.parse(raw);
   await requirePermission(tx, org, 'finance.manage');
   await guard(tx.query(`select public.pay_payable($1,$2,$3,$4,${localPaidAt(5)})`, [org, r.payableId, r.paidCents ?? null, r.method, r.paidAt ?? null]));
+}
+
+/** Despesa: lança a conta e, se já foi paga, registra o pagamento na mesma transação. */
+export async function createExpense(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const r = expenseInput.parse(raw);
+  const id = await createPayable(tx, org, r);
+  if (r.paidNow) await payPayable(tx, org, { payableId: id, method: r.method, paidAt: r.paidAt });
+  return id;
 }
 
 export async function cancelPayable(tx: Tx, org: string, id: unknown): Promise<void> {

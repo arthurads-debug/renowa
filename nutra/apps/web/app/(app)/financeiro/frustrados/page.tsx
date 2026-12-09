@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const today = businessDate();
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Financeiro" title="Pedidos frustrados" description="Entregues e não pagos. Para marcar um pedido como frustrado, mude o status financeiro na tela do pedido; se o cliente pagar depois, registre aqui.">
+      <PageHeader eyebrow="Financeiro" title="Pedidos frustrados" description="Entregues e não pagos. Para marcar um pedido como frustrado, use Receber de clientes. Se o cliente pagar depois, confirme o pagamento aqui: o pedido sai da lista.">
         <form className="flex gap-2">
           <input name="q" defaultValue={sp.q} placeholder="Nº do pedido ou cliente" className="input w-56" aria-label="Buscar" />
           <button className="btn-secondary">Buscar</button>
@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-red-600">{formatBRL(totalCents)}</b> não recebidos</p>
           <div className="card overflow-x-auto p-0">
             <table className="table">
-              <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Entregue</th><th>Frustrado</th><th className="text-right">Em aberto</th>{canReceive && <th>Cliente pagou</th>}</tr></thead>
+              <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Entregue</th><th>Frustrado</th><th className="text-right">Em aberto</th>{canReceive && <th>Cliente pagou depois</th>}</tr></thead>
               <tbody>{rows.map((r) => (
                 <tr key={r.id}>
                   <td><Link href={`/pedidos/${r.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{r.number}</Link></td>
@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                   <td className="text-right font-semibold tabular-nums text-red-600">{formatBRL(r.totalCents - r.receivedCents)}</td>
                   {canReceive && (
                     <td>
-                      <ActionForm action={receiveFinanceAction} submit="Registrar" submitClass="btn-secondary" inline className="flex flex-wrap items-center gap-1.5">
+                      <ActionForm action={receiveFinanceAction} submit="Confirmar pagamento" submitClass="btn-secondary" inline className="flex flex-wrap items-center gap-1.5">
                         <input type="hidden" name="orderId" value={r.id} />
                         <input name="amountCents" required inputMode="decimal" defaultValue={((r.totalCents - r.receivedCents) / 100).toFixed(2).replace('.', ',')} className="input w-24" aria-label={`Valor recebido do pedido ${r.number}`} />
                         <select name="method" defaultValue="pix" className="input w-32" aria-label="Forma de pagamento">

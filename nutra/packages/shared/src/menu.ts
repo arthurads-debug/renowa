@@ -51,10 +51,10 @@ export const MENU: MenuSection[] = [
   ] },
   { key: 'financeiro', label: 'Financeiro', items: [
     i('fin-visao', 'Visão financeira', '/financeiro', 'finance.read', 7, 'available'),
-    i('receber', 'Contas a receber', '/financeiro/receber', 'finance.read', 7, 'available'),
-    i('pagamentos', 'Recebimentos', '/financeiro/pagamentos', 'finance.read', 7, 'available'),
+    i('receber', 'Receber de clientes', '/financeiro/receber', 'finance.read', 7, 'available'),
+    i('pagar', 'Despesas', '/financeiro/pagar', 'finance.read', 7, 'available'),
     i('frustrados', 'Pedidos frustrados', '/financeiro/frustrados', 'finance.read', 7, 'available'),
-    i('pagar', 'Contas a pagar', '/financeiro/pagar', 'finance.read', 7, 'available'),
+    i('pagamentos', 'Recebimentos', '/financeiro/pagamentos', 'finance.read', 7, 'available'),
     i('conciliacao', 'Conciliação', '/financeiro/conciliacao', 'finance.reconcile', 7, 'available'),
     i('notas', 'Notas fiscais', '/financeiro/notas', 'invoices.manage', 7, 'available'),
     i('dre', 'DRE', '/financeiro/dre', 'finance.read', 7, 'available'),

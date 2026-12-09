@@ -6,71 +6,110 @@ import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Pager } from '@/components/ui/pager';
-import { receiveFinanceAction } from '../actions';
+import { markFrustratedAction, receiveFinanceAction } from '../actions';
 import { FinanceNav } from '../nav';
 
-export const metadata = { title: 'Contas a receber' };
+export const metadata = { title: 'Receber de clientes' };
 const LIMIT = 50;
 const BUCKETS = { all: 'Todos', delivered: 'Entregues', overdue: 'Entregues há +7 dias', in_route: 'Ainda não entregues', partial: 'Pagos em parte' } as const;
 type SP = { bucket?: string; q?: string; p?: string };
 
+/**
+ * Receber de clientes: cada pedido com saldo em aberto, com as duas ações do dia a dia lado a lado —
+ * confirmar o pagamento (ex.: Pix que a plataforma não identificou) ou marcar o pedido como frustrado.
+ */
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePermission('finance.read');
   const sp = await searchParams;
   const bucket = (Object.keys(BUCKETS) as (keyof typeof BUCKETS)[]).find((k) => k === sp.bucket) ?? 'all';
   const page = Math.max(1, Number(sp.p) || 1);
-  const canReceive = ctx.permissions.has('finance.manage');
+  const canManage = ctx.permissions.has('finance.manage');
   const { rows, total, totalBalanceCents } = await asCurrentUser((tx) =>
     listReceivables(tx, ctx.org.organizationId, { bucket, q: sp.q || undefined, limit: LIMIT, offset: (page - 1) * LIMIT }));
   const today = businessDate();
+  const money = (c: number) => (c / 100).toFixed(2).replace('.', ',');
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Financeiro" title="Contas a receber" description="Pedidos confirmados com saldo em aberto. Pagamento após a entrega: cobre primeiro quem já recebeu há mais tempo." />
+      <PageHeader eyebrow="Financeiro" title="Receber de clientes"
+        description="Pedidos confirmados com saldo em aberto. Cliente pagou por Pix e a plataforma não identificou? Ache o pedido e confirme o pagamento. Não vai pagar? Marque como frustrado." />
       <FinanceNav current="/financeiro/receber" permissions={ctx.permissions} />
-      <div className="flex flex-wrap items-end justify-between gap-3">
+
+      <form className="card flex flex-wrap items-end gap-3">
+        <input type="hidden" name="bucket" value={bucket} />
+        <label className="label min-w-[16rem] flex-1">Achar o pedido
+          <input name="q" defaultValue={sp.q} placeholder="Nº do pedido, nome, telefone ou código da AfterPay" className="input mt-1" />
+        </label>
+        <button className="btn">Buscar</button>
+        {sp.q && <Link href={`?bucket=${bucket}`} className="text-sm font-semibold text-forest-400 hover:text-forest-900">Limpar</Link>}
+      </form>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">{(Object.keys(BUCKETS) as (keyof typeof BUCKETS)[]).map((k) => (
           <Link key={k} href={`?${new URLSearchParams({ bucket: k, ...(sp.q ? { q: sp.q } : {}) })}`}
             className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${bucket === k ? 'border-forest-900 bg-forest-900 text-white' : 'border-forest-100 bg-white text-forest-600 hover:border-leaf-400'}`}>{BUCKETS[k]}</Link>))}
         </div>
-        <form className="flex gap-2">
-          <input type="hidden" name="bucket" value={bucket} />
-          <input name="q" defaultValue={sp.q} placeholder="Nº do pedido ou cliente" className="input w-56" aria-label="Buscar" />
-          <button className="btn-secondary">Buscar</button>
-        </form>
+        {rows.length > 0 && <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-forest-900">{formatBRL(totalBalanceCents)}</b> em aberto</p>}
       </div>
-      {rows.length === 0 ? <EmptyState title="Nada a receber aqui" text="Pedidos confirmados com saldo aparecem nesta lista." /> : (
+
+      {rows.length === 0 ? (
+        <EmptyState title={sp.q ? 'Nenhum pedido em aberto com essa busca' : 'Nada a receber aqui'}
+          text={sp.q ? 'Confira o número ou o telefone. Pedido já pago ou frustrado não aparece nesta lista.' : 'Pedidos confirmados com saldo aparecem nesta lista.'} />
+      ) : (
         <>
-          <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-forest-900">{formatBRL(totalBalanceCents)}</b> em aberto</p>
-          <div className="card overflow-x-auto p-0">
-            <table className="table">
-              <thead><tr><th>Pedido</th><th>Cliente</th><th>Entrega</th><th className="text-right">Total</th><th className="text-right">Em aberto</th>{canReceive && <th>Registrar recebimento</th>}</tr></thead>
-              <tbody>{rows.map((r) => (
-                <tr key={r.id}>
-                  <td><Link href={`/pedidos/${r.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{r.number}</Link>
-                    {r.financial === 'partially_received' && <p className="text-[11px] text-amber-700">pago em parte</p>}</td>
-                  <td className="text-sm">{r.customerName ?? <span className="text-forest-300">oculto</span>}</td>
-                  <td className="whitespace-nowrap text-xs">
-                    <StatusBadge axis="logistics" status={r.logistics} />
-                    {r.deliveredAt && <p className={`mt-1 ${(r.daysSinceDelivery ?? 0) > 7 ? 'font-semibold text-red-600' : 'text-forest-400'}`}>
-                      {formatDateTime(r.deliveredAt)} · há {r.daysSinceDelivery} dia(s)</p>}
-                  </td>
-                  <td className="text-right tabular-nums">{formatBRL(r.totalCents)}</td>
-                  <td className="text-right font-semibold tabular-nums">{formatBRL(r.balanceCents)}</td>
-                  {canReceive && (
-                    <td>
-                      <ActionForm action={receiveFinanceAction} submit="Receber" submitClass="btn-secondary" inline className="flex flex-wrap items-center gap-1.5">
+          <ul className="space-y-3">{rows.map((r) => {
+            const late = (r.daysSinceDelivery ?? 0) > 7;
+            return (
+              <li key={r.id} className="card !p-0">
+                <div className="flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <Link href={`/pedidos/${r.id}`} className="text-base font-bold text-forest-900 hover:text-leaf-600">#{r.number}</Link>
+                      <span className="text-sm font-medium text-forest-700">{r.customerName ?? <span className="text-forest-300">cliente oculto</span>}</span>
+                      {r.financial === 'partially_received' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">pago em parte</span>}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-forest-400">
+                      <StatusBadge axis="logistics" status={r.logistics} />
+                      {r.deliveredAt && <span className={late ? 'font-semibold text-red-600' : ''}>entregue {formatDateTime(r.deliveredAt)} · há {r.daysSinceDelivery} dia(s)</span>}
+                      {r.customerPhone && <a href={`tel:${r.customerPhone}`} className="hover:text-leaf-600">{r.customerPhone}</a>}
+                      {r.externalCode && <span className="font-mono">AfterPay {r.externalCode}</span>}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`text-xl font-extrabold tabular-nums ${late ? 'text-red-600' : 'text-forest-900'}`}>{formatBRL(r.balanceCents)}</p>
+                    <p className="text-[11px] text-forest-400">em aberto{r.receivedCents > 0 && <> · de {formatBRL(r.totalCents)}</>}</p>
+                  </div>
+                </div>
+                {canManage && (
+                  <div className="grid gap-px overflow-hidden rounded-b-2xl border-t border-forest-100 bg-forest-100 sm:grid-cols-2">
+                    <details className="group bg-white">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-leaf-700 hover:bg-leaf-50/60">
+                        <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-leaf-500 text-[11px] text-white">✓</span> Confirmar pagamento
+                      </summary>
+                      <ActionForm action={receiveFinanceAction} submit="Confirmar pagamento" reset className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
                         <input type="hidden" name="orderId" value={r.id} />
-                        <input name="amountCents" required inputMode="decimal" defaultValue={(r.balanceCents / 100).toFixed(2).replace('.', ',')} className="input w-24" aria-label={`Valor recebido do pedido ${r.number}`} />
-                        <select name="method" defaultValue="pix" className="input w-32" aria-label="Forma de pagamento">
-                          {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
-                        <input type="date" name="paidAt" defaultValue={today} max={today} className="input w-36" aria-label="Data do pagamento" />
+                        <label className="label">Valor (R$)<input name="amountCents" required inputMode="decimal" defaultValue={money(r.balanceCents)} className="input mt-1" /></label>
+                        <label className="label">Forma<select name="method" defaultValue="pix" className="input mt-1">
+                          {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select></label>
+                        <label className="label">Data do pagamento<input type="date" name="paidAt" defaultValue={today} max={today} className="input mt-1" /></label>
+                        <label className="label">Observação<input name="note" maxLength={1000} placeholder="Ex.: Pix no Nubank, comprovante no WhatsApp" className="input mt-1" /></label>
                       </ActionForm>
-                    </td>
-                  )}
-                </tr>))}
-              </tbody>
-            </table>
-          </div>
+                    </details>
+                    <details className="group bg-white">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50/60">
+                        <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-red-500 text-[11px] text-white">✕</span> Marcar como frustrado
+                      </summary>
+                      <ActionForm action={markFrustratedAction} submit="Marcar como frustrado" submitClass="inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60"
+                        confirm={`Marcar o pedido #${r.number} como frustrado? Se o cliente pagar depois, é só confirmar o pagamento em Frustrados.`}
+                        className="grid gap-2 px-4 pb-4">
+                        <input type="hidden" name="orderId" value={r.id} />
+                        <label className="label">Motivo<input name="note" maxLength={1000} placeholder="Ex.: recusou na entrega, não responde há 15 dias" className="input mt-1" /></label>
+                      </ActionForm>
+                    </details>
+                  </div>
+                )}
+              </li>
+            );
+          })}</ul>
           <Pager page={page} total={total} limit={LIMIT} params={{ bucket, q: sp.q }} />
         </>
       )}

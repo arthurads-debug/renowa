@@ -1,6 +1,6 @@
 /** Assistente de IA: entradas das ações que a IA propõe e executa. */
 import { z } from 'zod';
-import { GOAL_METRICS, PAYMENT_METHODS, type GoalMetric } from '@nutra/shared';
+import { GOAL_METRICS, PAYABLE_CATEGORIES, PAYMENT_METHODS, type GoalMetric } from '@nutra/shared';
 import { day, empty, opt } from './common';
 import { uuid } from './organizations';
 import { RETURN_OUTCOMES, RETURN_REASONS } from './logistics';
@@ -45,3 +45,52 @@ export const claudiaArea = z.object({
   agrupar: z.enum(['day', 'seller', 'product']).default('day'),
 });
 export const claudiaMessage = z.string().trim().min(1, 'escreva uma mensagem').max(4000);
+
+// ---------------------------------------------------------------------
+// Nina: ações novas (financeiro, tarefas e CRM, clientes e pedidos, equipe). Valores em reais vêm como número (150.5 = R$ 150,50).
+// ---------------------------------------------------------------------
+const reais = z.coerce.number().min(0).max(10_000_000);
+const text = (max: number) => opt(z.string().trim().max(max));
+const metric = z.enum(Object.keys(GOAL_METRICS) as [GoalMetric, ...GoalMetric[]]);
+export const ninaTasks = z.object({ escopo: z.enum(['minhas', 'todas']).default('minhas'), situacao: z.enum(['open', 'done', 'canceled']).default('open') });
+export const ninaProducts = z.object({ busca: text(80) });
+export const ninaExpense = z.object({
+  descricao: z.string().trim().min(2).max(200), categoria: z.enum(PAYABLE_CATEGORIES), valor: reais.refine((v) => v > 0, 'informe o valor'),
+  vencimento: opt(day), ja_paga: z.boolean().default(false), forma: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')),
+  pago_em: opt(day), fornecedor: text(120), observacao: text(2000),
+});
+export const ninaPayExpense = z.object({ despesa_id: uuid, valor: reais.optional(), forma: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')), pago_em: opt(day) });
+export const ninaExpenseRef = z.object({ despesa_id: uuid });
+export const ninaTask = z.object({
+  titulo: z.string().trim().min(2).max(200), descricao: text(4000), prioridade: z.enum(['low', 'normal', 'high']).default('normal'),
+  prazo: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'prazo no formato AAAA-MM-DD ou AAAA-MM-DDTHH:MM')),
+  responsavel_id: opt(uuid), cliente_id: opt(uuid), pedido_id: opt(uuid),
+});
+export const ninaTaskStatus = z.object({ tarefa_id: uuid, situacao: z.enum(['done', 'canceled', 'open']).default('done') });
+export const ninaMoveDeal = z.object({ negocio_id: uuid, etapa_id: uuid });
+export const ninaDeal = z.object({
+  funil_id: uuid, etapa_id: uuid, titulo: z.string().trim().min(2).max(160), valor: reais.default(0), cliente_id: opt(uuid), responsavel_id: opt(uuid),
+});
+export const ninaCustomer = z.object({
+  nome: z.string().trim().min(2).max(160), telefone: text(30), email: text(254), observacoes: text(4000),
+});
+export const ninaCustomerUpdate = z.object({
+  cliente_id: uuid, nome: opt(z.string().trim().min(2).max(160)), telefone: text(30), email: text(254),
+  observacoes: text(4000), acrescentar_observacao: text(1000),
+});
+export const ninaOrder = z.object({
+  cliente_id: uuid,
+  itens: z.array(z.object({ produto_id: opt(uuid), kit_id: opt(uuid), quantidade: z.coerce.number().int().min(1).max(1000) })
+    .refine((i) => Boolean(i.produto_id) !== Boolean(i.kit_id), 'cada item tem produto_id ou kit_id')).min(1).max(50),
+  desconto: reais.default(0), frete: reais.default(0), observacao: text(4000), confirmar: z.boolean().default(false),
+});
+export const ninaTeamTargets = z.object({
+  meta_do_dia: reais.optional(), indicador_dia: metric.optional(),
+  meta_da_semana: reais.optional(), indicador_semana: metric.optional(),
+  meta_do_mes: reais.optional(), indicador_mes: metric.optional(),
+});
+export const ninaSellerTargets = z.object({
+  vendedor_id: uuid, indicador: metric.default('orders_confirmed_cents'),
+  diaria: reais.optional(), semanal: reais.optional(), mensal: reais.optional(),
+});
+export const ninaAward = z.object({ vendedor_id: uuid, titulo: z.string().trim().min(2).max(160), descricao: text(2000), valor: reais.optional() });

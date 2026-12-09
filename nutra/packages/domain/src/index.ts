@@ -27,3 +27,5 @@ export * from './sales-map';
 export * from './seller-panel';
 export * from './afterpay';
 export * from './nfe';
+export * from './nina-actions';
+export * from './nina-insights';

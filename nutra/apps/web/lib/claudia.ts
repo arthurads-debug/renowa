@@ -34,3 +34,22 @@ export async function claudiaDeps(ctx: AppContext): Promise<ClaudiaDeps> {
     canAct: claudiaCanAct(ctx.org.role),
   };
 }
+
+/**
+ * Resumo do dia da Nina: a IA escreve 2 a 4 frases a partir dos números que a pessoa pode ver (ninaBriefFacts).
+ * Uma chamada por pessoa e dia (guardado em assistant_daily_briefs). Falhou = sem resumo hoje, os avisos por regra continuam.
+ */
+export async function writeDailyBrief(who: string, facts: Record<string, unknown>): Promise<string | null> {
+  const e = aiEnv();
+  if (!e) return null;
+  const client = new Anthropic({ apiKey: e.apiKey, maxRetries: 1, timeout: 30_000 });
+  const res = await client.messages.create({
+    model: claudiaModel(), max_tokens: 400,
+    system: 'Você é a Nina, assistente da equipe de vendas no Nutra. Escreva o resumo do dia para a pessoa em português do Brasil: '
+      + '2 a 4 frases curtas, texto simples (sem listas, títulos ou marcações), começando pelo que mais importa, com os números exatos dos dados. '
+      + 'Termine com uma ação concreta para hoje. Use só os dados recebidos; não invente nada. Sem saudação longa: no máximo "Bom dia, <nome>."',
+    messages: [{ role: 'user', content: `Pessoa: ${who}\nDados de agora (JSON):\n${JSON.stringify(facts)}` }],
+  });
+  const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('').trim();
+  return text || null;
+}

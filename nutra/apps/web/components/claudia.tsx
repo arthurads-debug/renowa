@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { ClaudiaFace as Face, ClaudiaMascot } from '@/components/claudia-mascot';
 import { Icon } from '@/components/ui/icons';
 import {
-  claudiaConfirmAction, claudiaLoadAction, claudiaNotificationsAction, claudiaResetAction, claudiaSendAction,
-  type ClaudiaNotification, type ClaudiaView,
+  claudiaConfirmAction, claudiaLoadAction, claudiaNotificationsAction, claudiaResetAction, claudiaSendAction, ninaFeedAction, ninaSeenAction,
+  type ClaudiaNotification, type ClaudiaView, type NinaFeed,
 } from '@/app/(app)/claudia/actions';
 
 const SUGGESTIONS_ACT = [
@@ -45,14 +45,19 @@ function ago(iso: string): string {
 export interface ClaudiaTasks { count: number; overdue: number; next: string | null }
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** O que a Nina tem para avisar: tarefas abertas primeiro, depois notificações não lidas. */
-function nudgeFor(tasks: ClaudiaTasks | null, unread: number) {
+type Level = 'alert' | 'warn' | 'good' | 'info';
+interface Bubble { key: string; href: string | null; title: string; sub: string; level: Level; ttl: number; insight?: boolean }
+const DOT: Record<Level, string> = { alert: 'bg-amber-400', warn: 'bg-amber-300', good: 'bg-lime-400', info: 'bg-leaf-500' };
+const FEED_EVERY = 10 * 60_000;
+
+/** O que a Nina tem para avisar: tarefas abertas primeiro, depois notificações importantes não lidas (as de rotina ficam na aba). */
+function nudgeFor(tasks: ClaudiaTasks | null, unread: number): Bubble | null {
   if (tasks && tasks.count > 0) return {
-    key: `t${tasks.count}-${tasks.overdue}`, href: '/tarefas', badge: tasks.count,
+    key: `t${tasks.count}-${tasks.overdue}`, href: '/tarefas', level: tasks.overdue ? 'alert' : 'warn', ttl: 15000,
     title: `Você tem ${plural(tasks.count, 'tarefa aberta', 'tarefas abertas')}${tasks.overdue ? `, ${plural(tasks.overdue, 'atrasada', 'atrasadas')}` : ''}.`,
     sub: tasks.next ? `Próxima: ${tasks.next}` : 'Toque para ver.',
   };
-  if (unread > 0) return { key: `n${unread}`, href: '/notificacoes', badge: unread, title: `Você tem ${plural(unread, 'notificação nova', 'notificações novas')}.`, sub: 'Toque para ver.' };
+  if (unread > 0) return { key: `n${unread}`, href: '/notificacoes', level: 'warn', ttl: 15000, title: unread === 1 ? 'Tem 1 aviso importante para você.' : `Tem ${unread} avisos importantes para você.`, sub: 'Toque para ver.' };
   return null;
 }
 
@@ -68,6 +73,25 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   const input = useRef<HTMLTextAreaElement>(null);
   const nudge = nudgeFor(tasks, unread);
   const [seen, setSeen] = useState<string | null>(null);
+  // avisos por regra + resumo do dia: a Nina só aparece com novidade (o servidor controla o intervalo de 30 min)
+  const [feed, setFeed] = useState<NinaFeed | null>(null);
+  const [shown, setShown] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () => ninaFeedAction().then((f) => { if (alive) setFeed(f); }).catch(() => undefined);
+    const first = setTimeout(load, 2500); const every = setInterval(load, FEED_EVERY);
+    return () => { alive = false; clearTimeout(first); clearInterval(every); };
+  }, []);
+  const popup: Bubble | null = feed?.popup && !shown.includes(feed.popup.key)
+    ? { key: feed.popup.key, href: feed.popup.href, title: feed.popup.title, sub: feed.popup.body, level: feed.popup.level, ttl: feed.popup.href ? 20000 : 40000, insight: true }
+    : null;
+  const bubble: Bubble | null = nudge && seen !== nudge.key ? nudge : popup;
+  const [mode, setMode] = useState<'chat' | 'insights'>('chat');
+  const openInsights = () => {
+    setOpen(true); setMode('insights'); setNotifStep(null);
+    const keys = feed?.insights.map((i) => i.key) ?? [];
+    if (keys.length) ninaSeenAction(keys).catch(() => undefined);
+  };
   const [ready, setReady] = useState(false);
   const [cheer, setCheer] = useState(0);
   const [leaving, setLeaving] = useState(false);
@@ -78,12 +102,19 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   useEffect(() => { if (open && unread > 0 && notifAnswered !== unread && notifStep === null) setNotifStep('ask'); }, [open, unread, notifAnswered, notifStep]);
   const showNotifs = () => { setNotifAnswered(unread); start(async () => { setNotifs(await claudiaNotificationsAction()); setNotifStep('list'); }); };
   const skipNotifs = () => { setNotifAnswered(unread); setNotifStep(null); start(async () => setV(await claudiaResetAction())); };
-  const peek = !!nudge && !open && ready && seen !== nudge.key;
+  const peek = !!bubble && !open && ready;
   // saída suave do aviso (desce e some) antes de tirar da tela
-  const dismiss = (k: string) => { setLeaving(true); setTimeout(() => { setSeen(k); setLeaving(false); }, 240); };
+  const dismiss = (b: Bubble) => {
+    setLeaving(true);
+    setTimeout(() => { if (b.insight) setShown((x) => [...x, b.key]); else setSeen(b.key); setLeaving(false); }, 240);
+  };
   useEffect(() => { const t = setTimeout(() => setReady(true), 1500); return () => clearTimeout(t); }, []);
+  // aviso da Nina apareceu na tela: fica marcado como visto (não repete; próximo só com novidade e depois de 30 min)
+  useEffect(() => { if (peek && bubble?.insight) ninaSeenAction([bubble.key]).catch(() => undefined); }, [peek, bubble?.key]);
   // aviso some sozinho depois de um tempo; volta quando aparecer coisa nova
-  useEffect(() => { if (!peek || !nudge) return; const k = nudge.key; const t = setTimeout(() => dismiss(k), 15000); return () => clearTimeout(t); }, [peek, nudge?.key]);
+  useEffect(() => { if (!peek || !bubble) return; const b = bubble; const t = setTimeout(() => dismiss(b), b.ttl); return () => clearTimeout(t); }, [peek, bubble?.key]);
+  const late = !!tasks && tasks.overdue > 0;
+  const blinking = !!tasks && tasks.count > 0 && !open;
   useEffect(() => { if (!cheer) return; const t = setTimeout(() => setCheer(0), 2600); return () => clearTimeout(t); }, [cheer]);
 
   useEffect(() => { if (open && !v) start(async () => setV(await claudiaLoadAction())); }, [open, v]);
@@ -93,7 +124,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   const send = (t: string) => {
     const msg = t.trim();
     if (!msg || busy) return;
-    setText(''); setNotifStep(null);
+    setText(''); setNotifStep(null); setMode('chat');
     setV((cur) => cur && { ...cur, error: undefined, timeline: [...cur.timeline, { role: 'user', text: msg, at: new Date().toISOString() }] });
     start(async () => setV(await claudiaSendAction(msg)));
   };
@@ -124,27 +155,37 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
 
   return (
     <>
-      {peek && nudge && (
+      {peek && bubble && (
         <div className={`fixed bottom-[76px] right-3 z-40 flex items-end ${leaving ? 'claudia-leave' : ''}`} role="status">
-          <div className="claudia-bubble relative mb-14 mr-[-6px] max-w-[236px] rounded-2xl border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)]">
-            <button type="button" onClick={() => dismiss(nudge.key)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
-            <Link href={nudge.href} onClick={() => dismiss(nudge.key)} className="block">
-              <p className="text-[13px] font-semibold leading-snug text-forest-900">{nudge.title}</p>
-              <p className="mt-0.5 line-clamp-2 text-forest-500">{nudge.sub}</p>
-              <p className="mt-2 inline-flex items-center gap-1 font-semibold text-leaf-600">Ver agora <Icon name="arrow" className="h-3 w-3" /></p>
-            </Link>
+          <div className={`claudia-bubble relative mb-14 mr-[-6px] rounded-2xl border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)] ${bubble.href ? 'max-w-[236px]' : 'max-w-[300px]'}`}>
+            <button type="button" onClick={() => dismiss(bubble)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
+            {bubble.href ? (
+              <Link href={bubble.href} onClick={() => dismiss(bubble)} className="block">
+                <p className="flex items-start gap-1.5 text-[13px] font-semibold leading-snug text-forest-900"><span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${DOT[bubble.level]}`} />{bubble.title}</p>
+                <p className="mt-0.5 line-clamp-3 text-forest-500">{bubble.sub}</p>
+                <p className="mt-2 inline-flex items-center gap-1 font-semibold text-leaf-600">Ver agora <Icon name="arrow" className="h-3 w-3" /></p>
+              </Link>
+            ) : (
+              <button type="button" onClick={() => { dismiss(bubble); openInsights(); }} className="block text-left">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-leaf-600">{bubble.title}</p>
+                <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-forest-800">{plainText(bubble.sub)}</p>
+                <p className="mt-2 inline-flex items-center gap-1 font-semibold text-leaf-600">Ver todos os avisos <Icon name="arrow" className="h-3 w-3" /></p>
+              </button>
+            )}
             <span aria-hidden className="absolute -right-[7px] bottom-4 h-3.5 w-3.5 rotate-45 border-r border-t border-forest-100 bg-white" />
           </div>
-          <Link href={nudge.href} onClick={() => dismiss(nudge.key)} aria-label={nudge.title} className="block">
-            <ClaudiaMascot pose="notificando" height={128} motion="hop" enter alt="Nina com um aviso" />
+          <Link href={bubble.href ?? '#'} onClick={(e) => { if (!bubble.href) { e.preventDefault(); openInsights(); } dismiss(bubble); }} aria-label={bubble.title} className="block">
+            <ClaudiaMascot pose={bubble.level === 'good' ? 'aprovando' : 'notificando'} height={128} motion="hop" enter alt="Nina com um aviso" />
           </Link>
         </div>
       )}
 
-      <button type="button" onClick={() => { setOpen((o) => !o); if (nudge) setSeen(nudge.key); }} aria-expanded={open} aria-label={open ? 'Fechar a Nina' : 'Falar com a Nina'}
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70">
+      <button type="button" onClick={() => { setOpen((o) => !o); setMode('chat'); if (nudge) setSeen(nudge.key); }} aria-expanded={open}
+        aria-label={open ? 'Fechar a Nina' : tasks && tasks.count > 0 ? `Falar com a Nina: ${plural(tasks.count, 'tarefa aberta', 'tarefas abertas')}` : 'Falar com a Nina'}
+        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70 ${blinking ? `nina-alert ${late ? 'is-late' : ''}` : ''}`}>
         <span className="relative block"><Face size={34} live />
-          {nudge && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{nudge.badge > 9 ? '9+' : nudge.badge}</span>}
+          {blinking && <span aria-hidden className={`nina-light absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D] ${late ? 'bg-amber-300' : 'bg-lime-300'}`}>{tasks!.count > 9 ? '9+' : tasks!.count}</span>}
+          {!blinking && unread > 0 && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{unread > 9 ? '9+' : unread}</span>}
         </span>
         Nina
       </button>
@@ -157,26 +198,61 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
               <div><p className="text-sm font-bold leading-tight">Nina</p><p className="text-[11px] text-white/55">sua assistente no Nutra</p></div>
             </div>
             <div className="flex items-center gap-1">
-              {v && v.timeline.length > 0 && <button type="button" onClick={reset} disabled={busy} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 disabled:opacity-40">Nova conversa</button>}
+              {feed && feed.insights.length + (feed.brief ? 1 : 0) > 0 && (
+                <button type="button" onClick={() => (mode === 'insights' ? setMode('chat') : openInsights())} aria-pressed={mode === 'insights'}
+                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${mode === 'insights' ? 'bg-lime-300 text-forest-900' : 'text-white/70 hover:bg-white/10'}`}>
+                  Avisos{feed.insights.length ? ` (${feed.insights.length})` : ''}
+                </button>
+              )}
+              {mode === 'chat' && v && v.timeline.length > 0 && <button type="button" onClick={reset} disabled={busy} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-white/70 transition hover:bg-white/10 disabled:opacity-40">Nova conversa</button>}
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="grid h-8 w-8 place-items-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white">×</button>
             </div>
           </header>
 
           <div className="flex-1 space-y-3 overflow-y-auto bg-forest-50/40 px-4 py-4 text-sm">
-            {notifStep === 'ask' && (
+            {mode === 'insights' && feed && (
+              <div className="space-y-2">
+                {feed.brief && (
+                  <div className="rounded-xl border border-lime-200 bg-white p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-leaf-600">Resumo do dia</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[13px] leading-snug text-forest-800">{plainText(feed.brief)}</p>
+                  </div>
+                )}
+                {feed.insights.length === 0 && <p className="text-forest-500">Nada pedindo atenção agora.</p>}
+                <ul className="space-y-1.5">
+                  {feed.insights.map((i) => (
+                    <li key={i.key}>
+                      <Link href={i.href} onClick={() => setOpen(false)} className="flex gap-2.5 rounded-xl border border-forest-100 bg-white px-3 py-2.5 transition hover:border-lime-300 hover:bg-lime-50/50">
+                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[i.level]}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-semibold leading-snug text-forest-900">{i.title}</span>
+                          <span className="block text-xs text-forest-500">{i.body}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {v?.availability === 'ready' && feed.insights.length > 0 && (
+                  <button type="button" onClick={() => { setMode('chat'); send('Me ajude com os avisos de agora: o que devo fazer primeiro?'); }}
+                    className="w-full rounded-xl bg-[#0F241D] px-3 py-2 text-sm font-semibold text-white transition hover:bg-forest-800">Pedir ajuda à Nina com isso</button>
+                )}
+                <button type="button" onClick={() => setMode('chat')} className="w-full rounded-xl border border-forest-200 px-3 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50">Voltar à conversa</button>
+              </div>
+            )}
+            {mode === 'chat' && notifStep === 'ask' && (
               <div className="flex flex-col items-center gap-3 py-2 text-center">
                 <ClaudiaMascot pose="notificando" height={104} enter alt="" />
-                <p className="font-semibold text-forest-900">Você tem {unread === 1 ? 'uma nova notificação' : `${unread > 99 ? '99+' : unread} novas notificações`}. Deseja visualizar?</p>
+                <p className="font-semibold text-forest-900">Você tem {unread === 1 ? 'um aviso importante' : `${unread > 99 ? '99+' : unread} avisos importantes`}. Deseja ver?</p>
                 <div className="flex gap-2">
                   <button type="button" onClick={showNotifs} disabled={busy} className="rounded-xl bg-[#0F241D] px-5 py-2 text-sm font-semibold text-white transition hover:bg-forest-800 disabled:opacity-50">Sim</button>
                   <button type="button" onClick={skipNotifs} disabled={busy} className="rounded-xl border border-forest-200 px-5 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50 disabled:opacity-50">Não</button>
                 </div>
               </div>
             )}
-            {notifStep === 'list' && (
+            {mode === 'chat' && notifStep === 'list' && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-forest-500">Notificações</p>
+                  <p className="text-xs font-semibold text-forest-500">Avisos importantes</p>
                   <Link href="/notificacoes" onClick={() => setOpen(false)} className="text-xs font-semibold text-leaf-600 hover:underline">Ver todas</Link>
                 </div>
                 {notifs.length === 0 && <p className="text-forest-500">Nada novo por aqui.</p>}
@@ -204,7 +280,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
                 <button type="button" onClick={() => setNotifStep(null)} className="w-full rounded-xl border border-forest-200 px-3 py-2 text-sm font-semibold text-forest-700 transition hover:bg-forest-50">Falar com a Nina</button>
               </div>
             )}
-            {notifStep === null && <>
+            {mode === 'chat' && notifStep === null && <>
             {!v && <p className="text-forest-400">Carregando…</p>}
             {v && v.availability !== 'ready' && (
               <div className="rounded-xl border border-forest-100 bg-white p-3 text-forest-700">

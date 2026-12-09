@@ -4,7 +4,7 @@ import { NutraLogo } from '@/components/brand/logo';
 import { Icon } from '@/components/ui/icons';
 import { SidebarNav } from '@/components/ui/sidebar-nav';
 import { MobileMenu } from '@/components/ui/mobile-menu';
-import { myOpenTasks, unreadCount } from '@nutra/domain';
+import { importantUnread, myOpenTasks, unreadCount } from '@nutra/domain';
 import { appContext, asCurrentUser, screenRole, type AppContext } from '@/lib/session';
 import { signOut } from '../login/actions';
 import { createDemoAction, deleteDemoAction, switchOrg, switchView } from './actions';
@@ -69,6 +69,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const menu = buildMenu(ctx.permissions, view);
   const real = ctx.memberships.find((m) => !m.isDemo);
   const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
+  const alerts = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => importantUnread(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const tasks = ctx.permissions.has('tasks.read') ? await asCurrentUser((tx) => myOpenTasks(tx, ctx.org.organizationId)).catch(() => null) : null;
   return (
     <div className="relative flex min-h-screen">
@@ -93,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>
-      <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} tasks={tasks} unread={unread} />
+      <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} tasks={tasks} unread={alerts} />
     </div>
   );
 }

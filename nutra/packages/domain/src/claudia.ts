@@ -10,6 +10,7 @@ import { createGoal, goalProgress } from './team';
 import { stockEntry, stockOverview } from './inventory';
 import { DomainError } from './errors';
 import { CLAUDIA_AREAS, claudiaDefaultPeriod } from './claudia-areas';
+import { isNinaTool, NINA_TOOLS, ninaDescribe, ninaRead, ninaWrite } from './nina-actions';
 
 /**
  * Nina: assistente da equipe. Aqui ficam as ações que a IA pode pedir e a execução delas.
@@ -94,6 +95,7 @@ export const CLAUDIA_TOOLS: readonly ClaudiaTool[] = [
       produto_id: { type: 'string', description: 'id do produto, obtido com ver_estoque' }, tipo: { type: 'string', enum: ['purchase', 'loss', 'adjustment'] },
       quantidade: { type: 'integer' }, observacao: { type: 'string' },
     }, ['produto_id', 'tipo', 'quantidade']) },
+  ...NINA_TOOLS,
 ];
 
 export const isClaudiaWrite = (name: string) => CLAUDIA_TOOLS.find((t) => t.name === name)?.write === true;
@@ -194,6 +196,7 @@ export async function claudiaRead(tx: Tx, org: string, name: string, input: unkn
       return JSON.stringify(rows.map((m) => ({ usuario_id: m.userId, nome: m.name, cargo: m.role })));
     }
   }
+  if (isNinaTool(name)) return ninaRead(tx, org, name, input);
   throw new DomainError('invalid', `Ação desconhecida: ${name}`);
 }
 
@@ -239,6 +242,7 @@ export async function claudiaDescribe(tx: Tx, org: string, name: string, input: 
       return `Estoque de ${p.name}: ${kind} de ${i.quantidade} unidade(s)${i.observacao ? ` · ${i.observacao}` : ''}`;
     }
   }
+  if (isNinaTool(name)) return ninaDescribe(tx, org, name, input);
   throw new DomainError('invalid', `Ação desconhecida: ${name}`);
 }
 
@@ -280,6 +284,7 @@ export async function claudiaWrite(tx: Tx, org: string, name: string, input: unk
       return 'Feito: estoque atualizado.';
     }
   }
+  if (isNinaTool(name)) return ninaWrite(tx, org, name, input);
   throw new DomainError('invalid', `Ação desconhecida: ${name}`);
 }
 

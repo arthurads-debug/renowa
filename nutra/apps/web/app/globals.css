@@ -238,3 +238,13 @@
 @keyframes tvRing { from { stroke-dashoffset: var(--ring-c); } }
 @keyframes barUp { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .tv-bar, .tv-dot, .tv-ring { animation: none; } .tv-line { animation: none; stroke-dashoffset: 0; } }
+
+/* Nina com tarefa aberta: a luz do botão fica piscando até não haver tarefa (atrasada = âmbar e mais rápida) */
+.nina-alert { animation: ninaGlow 1.8s ease-in-out infinite; }
+.nina-alert.is-late { --nina-glow: 251, 191, 36; animation-duration: 1.1s; }
+@keyframes ninaGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--nina-glow, 190, 242, 100), 0), 0 10px 30px -10px rgba(15, 36, 29, .6); }
+  50% { box-shadow: 0 0 0 7px rgba(var(--nina-glow, 190, 242, 100), .38), 0 0 26px 4px rgba(var(--nina-glow, 190, 242, 100), .45); }
+}
+.nina-light { animation: ninaBlinkLight 1s ease-in-out infinite; }
+@keyframes ninaBlinkLight { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .25; transform: scale(.8); } }

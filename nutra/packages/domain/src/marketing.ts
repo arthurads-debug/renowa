@@ -416,4 +416,4 @@ export async function orderAdOrigin(tx: Tx, org: string, orderId: string): Promi
 
 /** Nome do anúncio e mensagem pronta para colar no Gerenciador de Anúncios. */
 export const adCodeAdName = (ad: string, code: string) => `${ad} [${code}]`;
-export const adCodeMessage = (code: string, message = 'Olá! Quero saber mais') => `${message} #${code}`;
+export const adCodeMessage = (code: string, message = 'Olá! Quero iniciar minha consulta gratuita!') => `${message} #${code}`;

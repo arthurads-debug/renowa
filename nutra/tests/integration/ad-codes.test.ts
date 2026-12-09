@@ -102,3 +102,10 @@ d('Rastreio por criativo: código no nome do anúncio e na mensagem (Postgres re
     expect(r.rows[0].f).toBeNull();
   });
 });
+
+describe('mensagem pronta do WhatsApp', () => {
+  it('termina com #código e é achada pelo Nutra', async () => {
+    const { adCodeMessage } = await import('@nutra/domain');
+    expect(adCodeMessage('WUL5R')).toBe('Olá! Quero iniciar minha consulta gratuita! #WUL5R');
+  });
+});

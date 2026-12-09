@@ -322,3 +322,10 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Limite: uma conversa por cliente na empresa (se o mesmo cliente falar com dois números, a conversa segue pelo último número usado) | 🟡 conhecido | — |
 | Assinar no app RENOWA IMOB os campos `history`, `smb_message_echoes`, `smb_app_state_sync` | ⏳ pede autorização do usuário (painel da Meta) | INTEGRATIONS.md |
 | Mídia (fotos/áudios) do histórico e dos echoes: registradas pelo tipo e legenda, sem baixar o arquivo | 🟡 | — |
+
+## Organização do código e da documentação (09/12/2026) — ✅ sem mudança de comportamento
+| Item | Estado | Evidência |
+|---|---|---|
+| `packages/validation` dividido por módulo (organizations, commercial, logistics, finance, conversations, marketing, whatsapp, automations, notifications, invoices, inventory, claudia, funnel; ajudantes internos em `common.ts`) | ✅ | o pacote exporta exatamente os mesmos 117 nomes de antes; `npm run check` e `npm run test:e2e` |
+| Mapa do código por módulo (rota → domínio → validação) | ✅ | ARCHITECTURE.md, "Mapa por módulo" |
+| README e ARCHITECTURE sem informações vencidas (estado atual, publicação, stack realmente usada) | ✅ | — |

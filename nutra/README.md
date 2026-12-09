@@ -1,8 +1,8 @@
 # Nutra — gestão operacional Pay After
 
-Sistema de gestão para empresa de produtos de saúde que vende no modelo **Pay After** (o cliente paga depois de receber). Publicado (quando autorizado) em `https://renowa-theta.vercel.app/nutra`.
+Sistema de gestão para empresas que vendem pelo WhatsApp no modelo **Pay After** (o cliente paga depois de receber): atendimento, funis de automação, pedidos, entrega, financeiro, tráfego e equipe, com várias organizações isoladas no mesmo sistema. No ar em `https://renowa-theta.vercel.app/nutra`.
 
-**Estado atual:** Fase 1 (fundação) implementada e testada localmente; aguardando credenciais do Supabase e do Redis para rodar de verdade. Veja [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+**Estado atual:** todos os módulos do menu estão implementados, testados e publicados. O que ainda depende de contas de terceiros (WhatsApp Cloud API, AfterPay, Focus NFe) está em [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Onde fica cada parte do código: [ARCHITECTURE.md](ARCHITECTURE.md#mapa-por-módulo).
 
 ## Começar
 ```bash

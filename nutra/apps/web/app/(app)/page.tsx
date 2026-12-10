@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { executiveSummary, type ExecutiveSummary } from '@nutra/domain';
+import { adCampaignsPanel, executiveSummary, servicePeriod, trafficDashboard, type ExecutiveSummary } from '@nutra/domain';
 import { buildMenu, formatBRL, GOAL_METRICS, ROLES, type GoalMetric } from '@nutra/shared';
 import { Icon } from '@/components/ui/icons';
-import { Bars, Progress } from '@/components/ui/bars';
+import { Progress } from '@/components/ui/bars';
+import { AutoRefresh } from '@/components/ui/auto-refresh';
+import { DailyChart } from '@/components/traffic/dashboard';
+import { CampaignTable, HourChart } from '@/components/home/ads-panel';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { integrationHub } from '@/lib/integration-hub';
-import { brDate, periodFrom, periodName, type Period } from '@/lib/period';
+import { periodFrom, periodName, type Period } from '@/lib/period';
 import { PeriodForm } from '@/components/ui/period-form';
 import { appContext, asCurrentUser, screenRole } from '@/lib/session';
 
@@ -36,15 +39,6 @@ const TONE: Record<Tone, string> = {
   good: 'text-leaf-600', warn: 'text-amber-600', bad: 'text-red-600', neutral: 'text-forest-900',
 };
 
-/** Variação contra ontem, em texto curto ("+12% vs ontem"). */
-function Delta({ now, before, label = 'vs ontem' }: { now: number; before: number; label?: string }) {
-  if (before === 0 && now === 0) return <span className="text-forest-400">sem vendas ontem e hoje</span>;
-  if (before === 0) return <span className="font-semibold text-leaf-600">ontem: nenhum</span>;
-  const p = Math.round(((now - before) / before) * 100);
-  const cls = p > 0 ? 'text-leaf-600' : p < 0 ? 'text-red-600' : 'text-forest-500';
-  return <span><b className={`font-semibold ${cls}`}>{p > 0 ? '▲' : p < 0 ? '▼' : '='} {Math.abs(p)}%</b> <span className="text-forest-400">{label}</span></span>;
-}
-
 function Kpi({ label, value, sub, href, tone = 'neutral', icon }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string; tone?: Tone; icon: string }) {
   const body = (
     <>
@@ -61,14 +55,26 @@ function Kpi({ label, value, sub, href, tone = 'neutral', icon }: { label: strin
     : <div className="card !p-4">{body}</div>;
 }
 
-function MonthItem({ label, value, sub, tone = 'neutral' }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: Tone }) {
+/** Indicador de anúncio (estilo UTMify): rótulo pequeno, número grande, explicação curta. */
+function Metric({ label, value, sub, title }: { label: string; value: React.ReactNode; sub?: React.ReactNode; title?: string }) {
   return (
-    <div className="min-w-0 px-4 py-3">
+    <div className="min-w-0 px-4 py-3.5" title={title}>
       <p className="text-xs text-forest-500">{label}</p>
-      <p className={`mt-1 truncate text-lg font-bold tabular-nums ${TONE[tone]}`}>{value}</p>
+      <p className="mt-1 truncate text-xl font-bold tabular-nums text-forest-900">{value}</p>
       {sub && <p className="truncate text-[11px] text-forest-400">{sub}</p>}
     </div>
   );
+}
+const per = (a: number, b: number) => (b > 0 ? a / b : null);
+const brlOr = (v: number | null) => (v === null ? '—' : formatBRL(Math.round(v)));
+
+/** Um ponto por dia do período (dias sem movimento entram com zero). */
+function fillDays(from: string, to: string, rows: { day: string; spend: number; revenue: number; orders: number }[]) {
+  const by = new Map(rows.map((r) => [r.day, r]));
+  const out: { day: string; spend: number; revenue: number; orders: number }[] = [];
+  const d = new Date(`${from}T12:00:00Z`); const end = new Date(`${to}T12:00:00Z`);
+  while (d <= end && out.length < 400) { const k = d.toISOString().slice(0, 10); out.push(by.get(k) ?? { day: k, spend: 0, revenue: 0, orders: 0 }); d.setUTCDate(d.getUTCDate() + 1); }
+  return out;
 }
 
 interface Alert { tone: 'bad' | 'warn'; text: string; href: string }
@@ -103,15 +109,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   const byKey = new Map(items.map((i) => [i.key, i]));
   const shortcuts = SHORTCUTS.filter((s) => byKey.has(s.key)).map((s) => ({ ...s, href: byKey.get(s.key)!.href }));
   const org = ctx.org.organizationId;
-  const period = periodFrom(await searchParams);
-  const [s, hub] = await Promise.all([
-    asCurrentUser((tx) => executiveSummary(tx, org, ctx.permissions, period)),
+  // tudo na tela é do período escolhido (padrão: hoje)
+  const period = periodFrom(await searchParams, 'hoje');
+  const canAds = ctx.permissions.has('marketing.read'); const canService = ctx.permissions.has('conversations.read');
+  const [[s, dash, campaigns, service], hub] = await Promise.all([
+    asCurrentUser(async (tx) => [
+      await executiveSummary(tx, org, ctx.permissions, period),
+      canAds ? await trafficDashboard(tx, org, { from: period.from, to: period.to }) : null,
+      canAds ? await adCampaignsPanel(tx, org, { from: period.from, to: period.to }) : [],
+      canService ? await servicePeriod(tx, org, period.from, period.to) : null,
+    ] as const),
     ctx.permissions.has('integrations.read') ? integrationHub(ctx).then((h) => h.items) : Promise.resolve([]),
   ]);
   const todo = hub.filter((i) => i.state === 'ready' || i.state === 'pending' || i.state === 'error');
   const alerts = alertsOf(s, period);
   const sa = s.sales, t = s.traffic, f = s.finance;
   const hasPanel = !!(sa || t || f);
+  const oneDay = period.from === period.to;
+  const ads = dash?.totals;
+  const linkClicks = campaigns.reduce((a, c) => a + c.linkClicks, 0);
+  const chartDays = dash ? dash.days.map((d) => ({ day: d.key.slice(0, 10), spend: d.spendCents, revenue: d.revenueCents, orders: d.orders })) : [];
 
   return (
     <div className="space-y-6">
@@ -121,54 +138,66 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           <h1 className="page-title mt-1">{ctx.org.organizationName}</h1>
           <p className="mt-1.5 text-sm text-forest-500">{hasPanel ? 'Como a operação está agora. Valores ao vivo, direto do banco.' : <>Você entrou como <b className="font-semibold text-forest-700">{ROLES[ctx.org.role].name}</b>.</>}</p>
         </div>
-        {byKey.has('visao-geral') && <Link href="/visao-geral" className="btn-secondary">Relatório completo <Icon name="arrow" /></Link>}
+        <div className="flex items-center gap-2">
+          {hasPanel && <AutoRefresh seconds={60} />}
+          {byKey.has('visao-geral') && <Link href="/visao-geral" className="btn-secondary">Relatório completo <Icon name="arrow" /></Link>}
+        </div>
       </header>
 
+      {hasPanel && <PeriodForm {...period} />}
+
       {hasPanel && (
-        <section aria-labelledby="hoje" className="space-y-3">
-          <h2 id="hoje" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Hoje</h2>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {sa && <Kpi icon="logistica" label="Pedidos agendados hoje" href="/pedidos" value={<>{sa.today.orders} <span className="text-base font-semibold text-forest-500">· {formatBRL(sa.today.cents)}</span></>}
-              sub={<Delta now={sa.today.cents} before={sa.yesterday.cents} />} />}
-            {t && <Kpi icon="marketing" label="Investido em tráfego hoje" href="/trafego" value={formatBRL(t.todayCents)}
-              sub={t.costPerOrderTodayCents !== null ? <>{formatBRL(t.costPerOrderTodayCents)} por pedido agendado</> : t.todayCents ? 'nenhum pedido agendado ainda' : 'sem investimento lançado hoje'} />}
-            {f && <Kpi icon="financeiro" label="Recebido hoje" href="/financeiro/pagamentos" tone={f.receivedTodayCents ? 'good' : 'neutral'} value={formatBRL(f.receivedTodayCents)}
-              sub={f.payablesTodayCount ? <>contas vencendo hoje: <b className="text-amber-600">{formatBRL(f.payablesTodayCents)}</b></> : 'nenhuma conta vence hoje'} />}
-            {f && <Kpi icon="check" label="Para receber agora" href="/financeiro/receber" tone={f.toCollectCents ? 'warn' : 'neutral'} value={formatBRL(f.toCollectCents)}
-              sub={<>{f.toCollectCount} entregue(s) sem pagamento · {formatBRL(f.inRouteCents)} a caminho</>} />}
+        <section aria-label={`Resultado · ${periodName(period)}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {sa && <Kpi icon="logistica" label="Faturamento agendado" href="/pedidos" value={formatBRL(sa.month.cents)}
+            sub={<>{sa.month.orders} pedido(s) · ticket {formatBRL(sa.month.ticketCents)}{sa.month.canceled ? ` · ${sa.month.canceled} cancelado(s)` : ''}</>} />}
+          {t && <Kpi icon="marketing" label="Investido em anúncios" href="/trafego" value={formatBRL(t.monthCents)}
+            sub={t.costPerOrderMonthCents !== null ? <>{formatBRL(t.costPerOrderMonthCents)} por pedido (CPA)</> : t.monthCents ? 'nenhum pedido no período' : 'sem investimento no período'} />}
+          {t && <Kpi icon="check" label="ROAS" href="/trafego" tone={t.roasMonth === null ? 'neutral' : t.roasMonth >= 2 ? 'good' : t.roasMonth >= 1 ? 'warn' : 'bad'}
+            value={t.roasMonth === null ? '—' : `${t.roasMonth.toFixed(2)}×`} sub="faturamento agendado ÷ investido" />}
+          {f && <Kpi icon="financeiro" label="Recebido" href="/financeiro/pagamentos" tone={f.receivedMonthCents ? 'good' : 'neutral'} value={formatBRL(f.receivedMonthCents)}
+            sub={sa?.month.cents ? `${Math.round((f.receivedMonthCents / sa.month.cents) * 100)}% do faturamento agendado` : 'pagamentos no período'} />}
+        </section>
+      )}
+
+      {(ads || service) && (
+        <section aria-labelledby="anuncios" className="space-y-3">
+          <h2 id="anuncios" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Anúncios e atendimento · {periodName(period)}</h2>
+          <div className="card grid grid-cols-2 divide-forest-50 !p-0 sm:grid-cols-4 xl:grid-cols-8 xl:divide-x">
+            {ads && <>
+              <Metric label="Conversas iniciadas" value={ads.conversations.toLocaleString('pt-BR')} sub="pelos anúncios" title="Conversas no WhatsApp que a Meta atribui aos anúncios" />
+              <Metric label="Custo por conversa" value={brlOr(per(ads.spendCents, ads.conversations))} sub="investido ÷ conversas" />
+              <Metric label="Cliques no link" value={linkClicks ? linkClicks.toLocaleString('pt-BR') : '—'} sub={`${ads.clicks.toLocaleString('pt-BR')} cliques no total`} />
+              <Metric label="CPC" value={brlOr(per(ads.spendCents, linkClicks))} sub="por clique no link" />
+              <Metric label="CTR" value={linkClicks && ads.impressions ? `${((linkClicks / ads.impressions) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '—'} sub="cliques no link ÷ impressões" />
+              <Metric label="CPM" value={brlOr(ads.impressions ? (ads.spendCents / ads.impressions) * 1000 : null)} sub="por mil impressões" />
+              <Metric label="Impressões" value={ads.impressions.toLocaleString('pt-BR')} sub={ads.orders ? `${formatBRL(Math.round(ads.spendCents / Math.max(1, ads.orders)))} por pedido` : 'vezes que os anúncios apareceram'} />
+            </>}
+            {service && <Metric label="Atendimentos" value={service.attended.toLocaleString('pt-BR')}
+              sub={`${service.started} nova(s) · ${service.closed} encerrada(s)`} title="Conversas no WhatsApp do Nutra com mensagem do cliente no período" />}
           </div>
         </section>
       )}
 
-      {(sa || t || f) && (
-        <section aria-labelledby="mes" className="space-y-3">
-          <h2 id="mes" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">No período · {periodName(period)}</h2>
-          <PeriodForm {...period} />
-          <div className="card grid grid-cols-2 divide-forest-50 !p-0 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x">
-            {sa && <MonthItem label="Faturamento agendado" value={formatBRL(sa.month.cents)} sub={`${sa.month.orders} pedidos`} />}
-            {sa && <MonthItem label="Ticket médio" value={formatBRL(sa.month.ticketCents)} sub={`${sa.month.canceled} cancelado(s)`} />}
-            {t && <MonthItem label="Investido em tráfego" value={formatBRL(t.monthCents)} sub={t.costPerOrderMonthCents !== null ? `${formatBRL(t.costPerOrderMonthCents)} por pedido` : 'sem pedidos'} />}
-            {t && <MonthItem label="ROAS agendado" tone={t.roasMonth === null ? 'neutral' : t.roasMonth >= 2 ? 'good' : t.roasMonth >= 1 ? 'warn' : 'bad'}
-              value={t.roasMonth === null ? '—' : `${t.roasMonth.toFixed(2)}x`} sub="vendido ÷ investido" />}
-            {f && <MonthItem label="Recebido" tone="good" value={formatBRL(f.receivedMonthCents)} sub={sa?.month.cents ? `${Math.round((f.receivedMonthCents / sa.month.cents) * 100)}% do agendado` : undefined} />}
-            {f && <MonthItem label="Frustração" tone={f.frustrationRate === null ? 'neutral' : f.frustrationRate >= 20 ? 'bad' : f.frustrationRate >= 10 ? 'warn' : 'good'}
-              value={f.frustrationRate === null ? '—' : `${f.frustrationRate}%`} sub="entregues sem pagar (60 dias)" />}
-          </div>
-        </section>
-      )}
-
-      {(sa || alerts.length > 0) && (
+      {(dash || alerts.length > 0) && (
         <div className="grid gap-4 lg:grid-cols-3">
-          {sa && (
+          {dash && (
             <section className="card lg:col-span-2">
-              <div className="mb-3 flex items-baseline justify-between gap-2">
-                <h2 className="font-semibold text-forest-900">Pedidos agendados · últimos 14 dias</h2>
-                <span className="text-xs tabular-nums text-forest-500">{formatBRL(sa.series.reduce((a, d) => a + d.cents, 0))} · {sa.series.reduce((a, d) => a + d.orders, 0)} pedidos</span>
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="font-semibold text-forest-900">{oneDay ? 'Conversas e pedidos por hora' : 'Investido × faturado por dia'}</h2>
+                <span className="flex items-center gap-3 text-xs text-forest-500">
+                  {oneDay ? <>
+                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-lime-300" />Conversas</span>
+                    <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-leaf-600" />Pedidos</span>
+                  </> : <>
+                    <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-forest-900" />Investido</span>
+                    <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-leaf-500" />Faturado</span>
+                  </>}
+                </span>
               </div>
-              <Bars data={sa.series.map((d) => d.cents)} format={(v) => formatBRL(v)} label={(i) => (sa.series[i] ? brDate(sa.series[i]!.day).slice(0, 5) : '')} />
+              {oneDay ? <HourChart hours={dash.hours} /> : <DailyChart days={fillDays(period.from, period.to, chartDays)} />}
             </section>
           )}
-          <section className={`card ${sa ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">
+          <section className={`card ${dash ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">
             <h2 id="saude" className="font-semibold text-forest-900">Saúde da operação</h2>
             {alerts.length === 0
               ? <p className="mt-3 flex items-center gap-2 text-sm text-leaf-600"><Icon name="check" /> Tudo em dia. Nada precisa de você agora.</p>
@@ -187,6 +216,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
         </div>
       )}
 
+      {canAds && <CampaignTable rows={campaigns} />}
+
+      {(s.logistics || s.service || s.goals.length > 0) && (
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Agora</h2>
+      )}
       {(s.logistics || s.service || s.goals.length > 0) && (
         <div className="grid gap-4 md:grid-cols-3">
           {s.logistics && (

@@ -22,6 +22,21 @@ export async function conversationSummary(tx: Tx, org: string): Promise<Conversa
   };
 }
 
+/** Atendimentos no período (dias no fuso do negócio): conversas com mensagem recebida, novas e encerradas. A RLS limita ao que a pessoa vê. */
+export interface ServicePeriod { attended: number; started: number; closed: number; replied: number }
+export async function servicePeriod(tx: Tx, org: string, from: string, to: string): Promise<ServicePeriod> {
+  await requirePermission(tx, org, 'conversations.read');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new DomainError('invalid', 'Período inválido.');
+  const r = (await guard(tx.query(`
+    with b as (select ($2::date)::timestamp at time zone 'America/Belem' as s, ($3::date + 1)::timestamp at time zone 'America/Belem' as e)
+    select (select count(distinct m.conversation_id) from public.conversation_messages m, b where m.organization_id = $1 and m.direction = 'in' and m.occurred_at >= b.s and m.occurred_at < b.e) as attended,
+           (select count(distinct m.conversation_id) from public.conversation_messages m, b where m.organization_id = $1 and m.direction = 'out' and m.occurred_at >= b.s and m.occurred_at < b.e) as replied,
+           (select count(*) from public.conversations c, b where c.organization_id = $1 and c.created_at >= b.s and c.created_at < b.e) as started,
+           (select count(*) from public.conversations c, b where c.organization_id = $1 and c.closed_at >= b.s and c.closed_at < b.e) as closed`,
+    [org, from, to]))).rows[0]!;
+  return { attended: n(r.attended), started: n(r.started), closed: n(r.closed), replied: n(r.replied) };
+}
+
 export interface ConversationRow {
   id: string; contactName: string | null; waId: string; customerId: string | null; customerName: string | null; status: string;
   assigneeId: string | null; assigneeName: string | null; unread: number; lastMessageAt: Date; lastInboundAt: Date | null; preview: string | null;

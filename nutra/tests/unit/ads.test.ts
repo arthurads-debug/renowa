@@ -31,14 +31,15 @@ describe('Meta Ads (respostas simuladas)', () => {
     const calls: string[] = [];
     const f = (async (url: string) => {
       calls.push(url);
-      if (!url.includes('after=')) return reply({ data: [{ campaign_id: '11', campaign_name: 'A', adset_id: '21', adset_name: 'Público', ad_id: '31', ad_name: 'Vídeo', spend: '10.5', impressions: '100', clicks: '5', account_currency: 'BRL', date_start: '2026-12-01' }], paging: { cursors: { after: 'C2' }, next: 'https://next' } });
+      if (url.includes('/campaigns')) return reply({ data: [{ id: '11', name: 'A', effective_status: 'ACTIVE' }, { id: '12', name: 'B', effective_status: 'PAUSED' }, { id: 'x y', name: 'inválida' }], paging: {} });
+      if (!url.includes('after=')) return reply({ data: [{ campaign_id: '11', campaign_name: 'A', adset_id: '21', adset_name: 'Público', ad_id: '31', ad_name: 'Vídeo', spend: '10.5', impressions: '100', clicks: '5', inline_link_clicks: '4', account_currency: 'BRL', date_start: '2026-12-01' }], paging: { cursors: { after: 'C2' }, next: 'https://next' } });
       return reply({ data: [{ campaign_id: '12', campaign_name: 'B', spend: '0.99', impressions: '7', clicks: '0', account_currency: 'BRL', date_start: '2026-12-02' }], paging: {} });
     }) as unknown as typeof fetch;
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-12-01', '2026-12-02', f);
     expect(r.currency).toBe('BRL');
     expect(r.rows).toEqual([
-      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5, conversations: 0, adId: '31', adName: 'Vídeo', adsetId: '21', adsetName: 'Público' },
-      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null },
+      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5, linkClicks: 4, conversations: 0, adId: '31', adName: 'Vídeo', adsetId: '21', adsetName: 'Público' },
+      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0, linkClicks: 0, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null },
     ]);
     expect(calls[0]).toContain('/act_123/insights');
     expect(calls[0]).toContain('appsecret_proof=');
@@ -46,9 +47,15 @@ describe('Meta Ads (respostas simuladas)', () => {
     expect(new URL(calls[0]!).searchParams.get('use_unified_attribution_setting')).toBe('true'); // mesma atribuição do Gerenciador
     expect(new URL(calls[0]!).searchParams.get('level')).toBe('ad');
     expect(new URL(calls[0]!).searchParams.get('fields')).toContain('ad_id,ad_name');
+    expect(new URL(calls[0]!).searchParams.get('fields')).toContain('inline_link_clicks');
+    // status de cada campanha (effective_status), igual ao Gerenciador
+    const camp = calls.find((c) => c.includes('/act_123/campaigns'))!;
+    expect(new URL(camp).searchParams.get('fields')).toBe('id,name,effective_status');
+    expect(r.campaigns).toEqual([{ id: '11', name: 'A', status: 'ACTIVE' }, { id: '12', name: 'B', status: 'PAUSED' }]);
   });
   it('conversas iniciadas vêm de actions (messaging_conversation_started_7d)', async () => {
     const f = (async (url: string) => {
+      if (url.includes('/campaigns')) return reply({ data: [], paging: {} });
       expect(new URL(url).searchParams.get('fields')).toContain('actions');
       return reply({ data: [{ campaign_id: '11', campaign_name: 'A', ad_id: '31', ad_name: 'CR [AB12C]', spend: '38.63', impressions: '2000', clicks: '60', account_currency: 'BRL', date_start: '2026-12-10',
         actions: [{ action_type: 'link_click', value: '60' }, { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: '9' }, { action_type: 'onsite_conversion.messaging_first_reply', value: '8' }] }], paging: {} });
@@ -61,18 +68,19 @@ describe('Meta Ads (respostas simuladas)', () => {
   it('sem detalhe por anúncio: pede por campanha', async () => {
     const levels: string[] = [];
     const f = (async (url: string) => {
+      if (url.includes('/campaigns')) return reply({ data: [], paging: {} });
       const level = new URL(url).searchParams.get('level')!; levels.push(level);
       if (level === 'ad') return reply({ data: [], paging: {} });
       return reply({ data: [{ campaign_id: '11', campaign_name: 'A', spend: '300.00', impressions: '900', clicks: '40', account_currency: 'BRL', date_start: '2026-12-09' }], paging: {} });
     }) as unknown as typeof fetch;
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09', f);
     expect(levels).toEqual(['ad', 'campaign']);
-    expect(r.rows).toEqual([{ day: '2026-12-09', campaignId: '11', campaignName: 'A', spendCents: 30000, impressions: 900, clicks: 40, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null }]);
+    expect(r.rows).toEqual([{ day: '2026-12-09', campaignId: '11', campaignName: 'A', spendCents: 30000, impressions: 900, clicks: 40, linkClicks: 0, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null }]);
     expect(r.emptyReason).toBeNull();
   });
   it('rápido (a cada minuto): sem entrega ainda não faz consultas extras nem grava motivo', async () => {
     const levels: string[] = [];
-    const f = (async (url: string) => { levels.push(new URL(url).searchParams.get('level')!); return reply({ data: [], paging: {} }); }) as unknown as typeof fetch;
+    const f = (async (url: string) => { if (url.includes('/insights')) levels.push(new URL(url).searchParams.get('level')!); return reply({ data: [], paging: {} }); }) as unknown as typeof fetch;
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-12-09', '2026-12-10', f, { quick: true });
     expect(levels).toEqual(['ad']);
     expect(r).toMatchObject({ rows: [], emptyReason: null });

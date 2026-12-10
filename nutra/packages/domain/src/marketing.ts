@@ -417,3 +417,47 @@ export async function orderAdOrigin(tx: Tx, org: string, orderId: string): Promi
 /** Nome do anúncio e mensagem pronta para colar no Gerenciador de Anúncios. */
 export const adCodeAdName = (ad: string, code: string) => `${ad} [${code}]`;
 export const adCodeMessage = (code: string, message = 'Olá! Quero iniciar minha consulta gratuita!') => `${message} #${code}`;
+
+// ---------------------------------------------------------------------
+// Painel inicial: campanhas da Meta no período (estilo UTMify)
+// ---------------------------------------------------------------------
+export interface AdCampaignPanelRow {
+  id: string; name: string; status: string | null; provider: string;
+  spendCents: number; impressions: number; clicks: number; linkClicks: number; conversations: number;
+  orders: number; revenueCents: number; roas: number | null;
+}
+
+/**
+ * Campanhas importadas das contas de anúncio com gasto no período ou ativas agora. Investimento, impressões,
+ * cliques no link e conversas vêm da plataforma; pedidos e faturamento, das vendas atribuídas à campanha.
+ */
+export async function adCampaignsPanel(tx: Tx, org: string, raw: unknown = {}): Promise<AdCampaignPanelRow[]> {
+  const p = period(raw);
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await guard(tx.query(`
+    select pc.id, pc.name, pc.status, pc.campaign_id, a.provider,
+           coalesce(sum(d.spend_cents), 0) as spend, coalesce(sum(d.impressions), 0) as impressions, coalesce(sum(d.clicks), 0) as clicks,
+           coalesce(sum(d.link_clicks), 0) as link_clicks, coalesce(sum(d.conversations), 0) as conversations
+      from public.ad_platform_campaigns pc
+      join public.ad_accounts a on a.id = pc.ad_account_id and a.enabled
+      left join public.ad_platform_daily d on d.platform_campaign_id = pc.id and d.day between $2::date and $3::date
+     where pc.organization_id = $1
+     group by pc.id, a.provider
+    having coalesce(sum(d.spend_cents), 0) > 0 or pc.status = 'ACTIVE'
+     order by coalesce(sum(d.spend_cents), 0) desc, pc.name
+     limit 200`, [org, p.from, p.to]));
+  const sales = new Map((await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign' })).rows.map((r) => [r.key, r]));
+  const used = new Set<string>();
+  return rows.map((r) => {
+    const key = r.campaign_id as string | null;
+    // a mesma campanha interna ligada a duas da plataforma: as vendas contam só na primeira (a que mais gastou)
+    const s = key && !used.has(key) ? sales.get(key) : undefined;
+    if (key) used.add(key);
+    const spend = n(r.spend); const revenue = s?.revenueCents ?? 0;
+    return {
+      id: String(r.id), name: String(r.name), status: (r.status as string | null) ?? null, provider: String(r.provider),
+      spendCents: spend, impressions: n(r.impressions), clicks: n(r.clicks), linkClicks: n(r.link_clicks), conversations: n(r.conversations),
+      orders: s?.orders ?? 0, revenueCents: revenue, roas: spend > 0 && s ? Math.round((revenue / spend) * 100) / 100 : null,
+    };
+  });
+}

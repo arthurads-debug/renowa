@@ -4,9 +4,14 @@ export interface AdAccountInfo { id: string; name: string; currency: string | nu
 export interface AdDailyRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number;
   /** Meta: conversas por mensagem iniciadas (Click-to-WhatsApp) que a Meta atribui ao anúncio naquele dia */
   conversations?: number;
+  /** Meta: cliques no link (inline_link_clicks) */
+  linkClicks?: number;
   /** Meta: anúncio (criativo) e conjunto; Google importa só por campanha */
   adId?: string | null; adName?: string | null; adsetId?: string | null; adsetName?: string | null }
+export interface AdCampaignStatus { id: string; name: string; status: string | null }
 export interface AdDailyResult { currency: string | null; rows: AdDailyRow[];
+  /** Meta: status de cada campanha da conta (effective_status) */
+  campaigns?: AdCampaignStatus[];
   /** Importação vazia: o que a plataforma mostra da conta (para dizer à pessoa por que não veio gasto) */
   emptyReason?: string | null }
 

@@ -9,7 +9,7 @@
  *   spend é texto decimal na moeda da conta (account_currency).
  */
 import { createHmac } from 'node:crypto';
-import { AdsApiError, decimalToCents, toInt, type AdAccountInfo, type AdDailyResult } from './ads';
+import { AdsApiError, decimalToCents, toInt, type AdAccountInfo, type AdCampaignStatus, type AdDailyResult } from './ads';
 
 export const META_VERSION = (v?: string | null) => (v && /^v\d{2}\.0$/.test(v) ? v : 'v26.0');
 export const META_SCOPES = ['ads_read'];
@@ -84,7 +84,8 @@ export async function metaListAccounts(app: MetaApp, token: string, f: typeof fe
   }));
 }
 
-const INSIGHT_FIELDS = 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions,account_currency,date_start';
+/** inline_link_clicks: cliques no link (reference/ad-account/insights, lida em 2026-12-10) */
+const INSIGHT_FIELDS = 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,inline_link_clicks,actions,account_currency,date_start';
 /** reference/ads-action-stats (lida em 2026-12-10): "Messaging Conversations Started", janela padrão 7d_click + 1d_view. */
 export const META_CONVERSATION_ACTION = 'onsite_conversion.messaging_conversation_started_7d';
 
@@ -98,7 +99,7 @@ export function metaConversations(actions: unknown): number {
 function toDailyRows(rows: Record<string, unknown>[]) {
   return rows.filter((r) => r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date_start))).map((r) => ({
     day: String(r.date_start), campaignId: String(r.campaign_id), campaignName: String(r.campaign_name ?? r.campaign_id),
-    spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks), conversations: metaConversations(r.actions),
+    spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks), linkClicks: toInt(r.inline_link_clicks), conversations: metaConversations(r.actions),
     adId: r.ad_id ? String(r.ad_id) : null, adName: r.ad_name ? String(r.ad_name) : null,
     adsetId: r.adset_id ? String(r.adset_id) : null, adsetName: r.adset_name ? String(r.adset_name) : null,
   }));
@@ -124,7 +125,7 @@ export async function metaDaily(app: MetaApp, token: string, accountId: string, 
   // rápido (a cada minuto): sem consultas extras quando ainda não houve entrega hoje
   if (!toDailyRows(raw).length && !opts.quick) {
     raw = await metaList(app, token, `${id}/insights`, {
-      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start', limit: '500', ...UNIFIED }, f);
+      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,actions,account_currency,date_start', limit: '500', ...UNIFIED }, f);
   }
   const rows = toDailyRows(raw);
   const first = raw.find((r) => typeof r.account_currency === 'string');
@@ -140,7 +141,19 @@ export async function metaDaily(app: MetaApp, token: string, accountId: string, 
         ? `A Meta não mostra gasto entre ${br(from)} e ${br(to)}. O último gasto desta conta foi no mês que termina em ${br(String(last.date_stop))}.`
         : `A Meta mostra gasto nesta conta até ${br(String(last.date_stop))}, mas não devolveu o detalhe por dia. Tente importar de novo em alguns minutos.`;
   }
-  return { currency: first ? String(first.account_currency) : null, rows, emptyReason };
+  return { currency: first ? String(first.account_currency) : null, rows, emptyReason, campaigns: await metaCampaignStatus(app, token, id, f) };
+}
+
+/**
+ * Status de cada campanha (GET act_X/campaigns, fields effective_status; reference/ad-account/campaigns e
+ * reference/ad-campaign-group, lidas em 2026-12-10). Sem filtro a Meta devolve as não arquivadas nem apagadas.
+ */
+export async function metaCampaignStatus(app: MetaApp, token: string, accountId: string, f: typeof fetch = fetch): Promise<AdCampaignStatus[]> {
+  const id = accountId.startsWith('act_') ? accountId : `act_${accountId}`;
+  const rows = await metaList(app, token, `${id}/campaigns`, { fields: 'id,name,effective_status', limit: '200' }, f, 10);
+  return rows.filter((r) => /^[A-Za-z0-9_-]{1,40}$/.test(String(r.id ?? ''))).map((r) => ({
+    id: String(r.id), name: String(r.name ?? r.id), status: typeof r.effective_status === 'string' ? r.effective_status : null,
+  }));
 }
 
 /**

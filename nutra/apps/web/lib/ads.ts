@@ -1,7 +1,7 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
 import {
-  adAccountsDiscovered, adAppCredentials, adLoginFailed, adLoginToken, adSyncClaim, adSyncFailed, adSyncRelease, adSyncTargets, getAdAccount, storeAdSync, type AdProvider,
+  adAccountsDiscovered, adAppCredentials, adLoginFailed, adLoginToken, adSyncClaim, adSyncFailed, adSyncRelease, adSyncTargets, getAdAccount, storeAdCampaignStatus, storeAdSync, type AdProvider,
 } from '@nutra/domain';
 import { AdsApiError, googleAds, metaAds } from '@nutra/integrations';
 import { businessDate } from '@nutra/shared';
@@ -105,6 +105,7 @@ export async function syncAccount(run: Runner, org: string, accountId: string, o
       return { ok: false, message: `A conta usa ${currency}; só contas em reais são importadas.` };
     }
     const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, res.rows, currency));
+    if (res.campaigns?.length) await run((tx) => storeAdCampaignStatus(tx, org, accountId, res.campaigns!));
     if (!res.rows.length && res.emptyReason) {
       // importação feita, mas sem gasto: guarda o motivo para aparecer na conta em Conexões
       await run((tx) => adSyncFailed(tx, org, accountId, res.emptyReason!));

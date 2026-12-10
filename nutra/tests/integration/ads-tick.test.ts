@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it, describe } from 'vitest';
 import type { Db } from '@nutra/database';
-import { adAccountsDiscovered, adSyncClaim, adSyncRelease, chooseAdAccounts, createOrganization, listAdAccounts, storeAdLogin, storeAdSync } from '@nutra/domain';
+import { adAccountsDiscovered, adCampaignsPanel, adSyncClaim, adSyncRelease, chooseAdAccounts, createOrganization, listAdAccounts, servicePeriod, storeAdCampaignStatus, storeAdLogin, storeAdSync } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
 const d = hasDb() ? describe : describe.skip;
@@ -50,5 +50,40 @@ d('Importação a cada minuto: o banco reserva cada conta no máximo 1x por minu
 
     // ninguém de fora chama a reserva
     await expect(asUser(db, owner.id, (tx) => adSyncClaim(tx, 5))).rejects.toThrow();
+  });
+
+  it('painel inicial: status, cliques no link e métricas das campanhas só do período; atendimentos do período', async () => {
+    await asService(db, (tx) => storeAdSync(tx, org, acc, ago(29), today(), [
+      { day: today(), campaignId: 'C1', campaignName: 'Uro ativa', spendCents: 5000, impressions: 2000, clicks: 80, linkClicks: 50, conversations: 10, adId: 'A1', adName: 'Vídeo' },
+      { day: ago(3), campaignId: 'C1', campaignName: 'Uro ativa', spendCents: 9999, impressions: 1, clicks: 1, linkClicks: 1, conversations: 1, adId: 'A1', adName: 'Vídeo' },
+      { day: today(), campaignId: 'C2', campaignName: 'Pausada com gasto', spendCents: 1000, impressions: 500, clicks: 9, linkClicks: 7, conversations: 2 },
+    ], 'BRL'));
+    await asUser(db, owner.id, (tx) => storeAdCampaignStatus(tx, org, acc, [
+      { id: 'C1', name: 'Uro ativa', status: 'ACTIVE' }, { id: 'C2', name: 'Pausada com gasto', status: 'PAUSED' },
+      { id: 'C3', name: 'Ativa sem gasto', status: 'ACTIVE' }, { id: 'C4', name: 'Pausada sem gasto', status: 'PAUSED' }, { id: 'bad id', name: 'x', status: 'ACTIVE' },
+    ]));
+    const rows = await asUser(db, owner.id, (tx) => adCampaignsPanel(tx, org, { from: today(), to: today() }));
+    // só o dia escolhido; ativa sem gasto aparece; pausada sem gasto e id inválido não
+    expect(rows.map((r) => [r.name, r.status, r.spendCents, r.linkClicks, r.conversations, r.impressions])).toEqual([
+      ['Uro ativa', 'ACTIVE', 5000, 50, 10, 2000], ['Pausada com gasto', 'PAUSED', 1000, 7, 2, 500], ['Ativa sem gasto', 'ACTIVE', 0, 0, 0, 0],
+    ]);
+    const week = await asUser(db, owner.id, (tx) => adCampaignsPanel(tx, org, { from: ago(6), to: today() }));
+    expect(week.find((r) => r.name === 'Uro ativa')).toMatchObject({ spendCents: 14999, linkClicks: 51 });
+    // status inválido vira nulo; ninguém de fora grava status
+    await asUser(db, owner.id, (tx) => storeAdCampaignStatus(tx, org, acc, [{ id: 'C4', name: 'Pausada sem gasto', status: 'pausada; drop' }]));
+    const outsider = await createUser(db, 'tick-fora');
+    await expect(asUser(db, outsider.id, (tx) => storeAdCampaignStatus(tx, org, acc, [{ id: 'C9', name: 'x', status: 'ACTIVE' }]))).rejects.toThrow();
+    await expect(asUser(db, outsider.id, (tx) => adCampaignsPanel(tx, org, { from: today(), to: today() }))).rejects.toThrow();
+
+    // atendimentos: conversa com mensagem do cliente hoje conta; a de 3 dias atrás só na semana
+    await asService(db, async (tx) => {
+      const c1 = (await tx.query("insert into public.conversations (organization_id, contact_wa_id, contact_name) values ($1, '5591900000001', 'A') returning id", [org])).rows[0]!.id;
+      const c2 = (await tx.query("insert into public.conversations (organization_id, contact_wa_id, contact_name, created_at) values ($1, '5591900000002', 'B', now() - interval '3 days') returning id", [org])).rows[0]!.id;
+      await tx.query("insert into public.conversation_messages (organization_id, conversation_id, direction, body) values ($1, $2, 'in', 'oi'), ($1, $2, 'out', 'olá')", [org, c1]);
+      await tx.query("insert into public.conversation_messages (organization_id, conversation_id, direction, body, occurred_at) values ($1, $2, 'in', 'oi', now() - interval '3 days')", [org, c2]);
+    });
+    expect(await asUser(db, owner.id, (tx) => servicePeriod(tx, org, today(), today()))).toEqual({ attended: 1, started: 1, closed: 0, replied: 1 });
+    expect(await asUser(db, owner.id, (tx) => servicePeriod(tx, org, ago(6), today()))).toMatchObject({ attended: 2, started: 2 });
+    await expect(asUser(db, owner.id, (tx) => servicePeriod(tx, org, 'ontem', today()))).rejects.toThrow();
   });
 });

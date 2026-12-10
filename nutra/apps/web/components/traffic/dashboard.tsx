@@ -139,7 +139,7 @@ function Panel({ i, title, aside, children }: { i: number; title: string; aside?
 }
 
 /** Investido × faturado por dia, com a linha se desenhando e leitura ao passar o mouse. */
-function DailyChart({ days }: { days: { day: string; spend: number; revenue: number; orders: number }[] }) {
+export function DailyChart({ days }: { days: { day: string; spend: number; revenue: number; orders: number }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 720; const H = 280; const P = { l: 4, r: 4, t: 12, b: 24 };
   const max = Math.max(1, ...days.map((d) => Math.max(d.spend, d.revenue)));

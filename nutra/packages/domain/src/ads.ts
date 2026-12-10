@@ -123,14 +123,21 @@ export async function getAdAccount(tx: Tx, org: string, accountId: string): Prom
     status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error } : null;
 }
 
-export interface SyncRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number; conversations?: number;
+export interface SyncRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number; conversations?: number; linkClicks?: number;
   adId?: string | null; adName?: string | null; adsetId?: string | null; adsetName?: string | null }
 
 export async function storeAdSync(tx: Tx, org: string, accountId: string, from: string, to: string, rows: SyncRow[], currency: string | null): Promise<number> {
-  const payload = rows.map((r) => ({ day: r.day, campaign_id: r.campaignId, campaign_name: r.campaignName, spend_cents: r.spendCents, impressions: r.impressions, clicks: r.clicks, conversations: Math.max(0, Math.floor(r.conversations ?? 0)),
+  const payload = rows.map((r) => ({ day: r.day, campaign_id: r.campaignId, campaign_name: r.campaignName, spend_cents: r.spendCents, impressions: r.impressions, clicks: r.clicks, conversations: Math.max(0, Math.floor(r.conversations ?? 0)), link_clicks: Math.max(0, Math.floor(r.linkClicks ?? 0)),
     ad_id: r.adId ?? null, ad_name: r.adName ?? null, adset_id: r.adsetId ?? null, adset_name: r.adsetName ?? null }));
   const { rows: out } = await guard(tx.query<{ n: number }>('select public.ad_sync_store($1,$2,$3,$4,$5::jsonb,$6) as n',
     [org, accountId, from, to, JSON.stringify(payload), currency]));
+  return Number(out[0]!.n);
+}
+
+/** Status das campanhas da conta (Meta effective_status). */
+export async function storeAdCampaignStatus(tx: Tx, org: string, accountId: string, rows: { id: string; name: string; status: string | null }[]): Promise<number> {
+  const { rows: out } = await guard(tx.query<{ n: number }>('select public.ad_campaigns_status_store($1,$2,$3::jsonb) as n',
+    [org, accountId, JSON.stringify(rows.slice(0, 5000))]));
   return Number(out[0]!.n);
 }
 

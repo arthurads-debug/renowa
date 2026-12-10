@@ -16,7 +16,7 @@ const money = (v: number | null) => (v === null ? '—' : brl(Math.round(v)));
 export function HourChart({ hours }: { hours: { h: number; conversations: number; orders: number }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const total = hours.reduce((a, h) => a + h.conversations + h.orders, 0);
-  if (total === 0) return <p className="grid h-[240px] place-items-center text-sm text-forest-400">Ainda sem conversas ou pedidos neste dia.</p>;
+  if (total === 0) return <p className="grid h-[240px] place-items-center text-sm text-forest-400">Ainda sem pedidos ou conversas neste dia.</p>;
   const max = Math.max(1, ...hours.map((h) => Math.max(h.conversations, h.orders)));
   const h = hover !== null ? hours[hover] : null;
   return (
@@ -73,7 +73,7 @@ const COLS: { key: SortKey | null; label: string; title?: string }[] = [
 
 function metrics(r: AdCampaignPanelRow) {
   return {
-    cpl: div(r.spendCents, r.conversations), ctr: div(r.linkClicks, r.impressions), cpc: div(r.spendCents, r.linkClicks),
+    cpl: div(r.spendCents, r.conversations), ctr: r.linkClicks ? div(r.linkClicks, r.impressions) : null, cpc: div(r.spendCents, r.linkClicks),
     cpm: r.impressions > 0 ? (r.spendCents / r.impressions) * 1000 : null,
   };
 }
@@ -167,7 +167,7 @@ export function CampaignTable({ rows }: { rows: AdCampaignPanelRow[] }) {
                 <td className="px-3 py-3 text-right tabular-nums">{int(t.conversations)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(div(t.spendCents, t.conversations))}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{t.linkClicks ? int(t.linkClicks) : '—'}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{pct(div(t.linkClicks, t.impressions))}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{pct(t.linkClicks ? div(t.linkClicks, t.impressions) : null)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(div(t.spendCents, t.linkClicks))}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{money(t.impressions > 0 ? (t.spendCents / t.impressions) * 1000 : null)}</td>
                 <td className="px-3 py-3 text-right tabular-nums">{t.orders}</td>

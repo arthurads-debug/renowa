@@ -155,7 +155,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           {t && <Kpi icon="check" label="ROAS" href="/trafego" tone={t.roasMonth === null ? 'neutral' : t.roasMonth >= 2 ? 'good' : t.roasMonth >= 1 ? 'warn' : 'bad'}
             value={t.roasMonth === null ? '—' : `${t.roasMonth.toFixed(2)}×`} sub="faturamento agendado ÷ investido" />}
           {f && <Kpi icon="financeiro" label="Recebido" href="/financeiro/pagamentos" tone={f.receivedMonthCents ? 'good' : 'neutral'} value={formatBRL(f.receivedMonthCents)}
-            sub={sa?.month.cents ? `${Math.round((f.receivedMonthCents / sa.month.cents) * 100)}% do faturamento agendado` : 'pagamentos no período'} />}
+            sub="pagamentos que entraram no período (de qualquer pedido)" />}
         </section>
       )}
 
@@ -170,7 +170,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
               <Metric label="CPC" value={brlOr(per(ads.spendCents, linkClicks))} sub="por clique no link" />
               <Metric label="CTR" value={linkClicks && ads.impressions ? `${((linkClicks / ads.impressions) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '—'} sub="cliques no link ÷ impressões" />
               <Metric label="CPM" value={brlOr(ads.impressions ? (ads.spendCents / ads.impressions) * 1000 : null)} sub="por mil impressões" />
-              <Metric label="Impressões" value={ads.impressions.toLocaleString('pt-BR')} sub={ads.orders ? `${formatBRL(Math.round(ads.spendCents / Math.max(1, ads.orders)))} por pedido` : 'vezes que os anúncios apareceram'} />
+              <Metric label="Impressões" value={ads.impressions.toLocaleString('pt-BR')} sub="vezes que os anúncios apareceram" />
             </>}
             {service && <Metric label="Atendimentos" value={service.attended.toLocaleString('pt-BR')}
               sub={`${service.started} nova(s) · ${service.closed} encerrada(s)`} title="Conversas no WhatsApp do Nutra com mensagem do cliente no período" />}
@@ -183,7 +183,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           {dash && (
             <section className="card lg:col-span-2">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-semibold text-forest-900">{oneDay ? 'Conversas e pedidos por hora' : 'Investido × faturado por dia'}</h2>
+                <h2 className="font-semibold text-forest-900">{oneDay ? 'Pedidos e conversas do WhatsApp por hora' : 'Investido × faturado por dia'}</h2>
                 <span className="flex items-center gap-3 text-xs text-forest-500">
                   {oneDay ? <>
                     <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-lime-300" />Conversas</span>
@@ -194,7 +194,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
                   </>}
                 </span>
               </div>
-              {oneDay ? <HourChart hours={dash.hours} /> : <DailyChart days={fillDays(period.from, period.to, chartDays)} />}
+              {oneDay ? <><HourChart hours={dash.hours} />{dash.hours.every((h) => h.conversations === 0) && ads && ads.conversations > 0 && <p className="mt-2 text-xs text-forest-400">As {ads.conversations} conversas dos anúncios vêm da Meta sem a hora; por hora contam só as que chegam pelo WhatsApp oficial no Nutra.</p>}</> : <DailyChart days={fillDays(period.from, period.to, chartDays)} />}
             </section>
           )}
           <section className={`card ${dash ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">

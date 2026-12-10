@@ -55,7 +55,7 @@ As **notificações** em si são gravadas por gatilhos na mesma transação da m
 
 A atribuição de conversas e pedidos é gravada nas próprias linhas (`campaign_id`, `attribution`) e aparece na auditoria das tabelas `conversations`/`orders`; não há evento próprio.
 
-## Automações visuais (fluxos) — migration `20261219000200_flows.sql` (ainda não aplicada em produção)
+## Automações visuais (fluxos) — migration `20261219000200_flows.sql` (aplicada em produção em 10/12/2026)
 | Tipo | Origem | Observação |
 |---|---|---|
 | `flow.published` | `public.flow_publish` | `{flow_id, version, version_id, actor_user_id}`; chave `flow-pub:{version_id}` |

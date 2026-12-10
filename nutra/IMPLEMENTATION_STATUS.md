@@ -338,14 +338,14 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Mapa do código por módulo (rota → domínio → validação) | ✅ | ARCHITECTURE.md, "Mapa por módulo" |
 | README e ARCHITECTURE sem informações vencidas (estado atual, publicação, stack realmente usada) | ✅ | — |
 
-## Automações visuais (fluxos no-code com editor e motor no servidor) (09/12/2026) — ✅ código e testes · ⏳ migrations `20261219000100_rbac_seed_flows` e `20261219000200_flows` **não aplicadas em produção** (esperam OK) · 🟡 nunca executado contra WhatsApp/Anthropic reais · 🟡 editor não conferido num navegador
+## Automações visuais (fluxos no-code com editor e motor no servidor) (09/12/2026) — ✅ código e testes · ✅ migrations `20261219000100_rbac_seed_flows` e `20261219000200_flows` aplicadas em produção (10/12/2026, autorizado; texto gravado conferido com o arquivo) e publicado · 🟡 nunca executado contra WhatsApp/Anthropic reais · 🟡 editor não conferido num navegador
 Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs, telas, webhook, segurança, limites).
 
 | Item | Situação | Evidência |
 |---|---|---|
 | Node Registry único (65 tipos: gatilhos, comunicação, lógica, atendimento, Nutra, externas, IA, encerramento) com schema zod, padrão, portas, campos, validação e variáveis; tela e motor usam o mesmo contrato | ✅ | `packages/validation/src/flows/registry.ts`, `tests/unit/flows.test.ts` |
 | Variáveis `{{caminho \| padrão}}` sem `eval`, condições, fuso/expediente, agendamento | ✅ | idem |
-| Banco: fluxos, versões imutáveis, gatilhos, execuções, passos, caixa de entrada, efeitos, credenciais (Vault), webhooks, agentes, conhecimento, setores, opt-out, configurações; RLS por `automations.*`, auditoria | ✅ código · ⏳ produção | `supabase/migrations/20261219000200_flows.sql` |
+| Banco: fluxos, versões imutáveis, gatilhos, execuções, passos, caixa de entrada, efeitos, credenciais (Vault), webhooks, agentes, conhecimento, setores, opt-out, configurações; RLS por `automations.*`, auditoria | ✅ código e produção (RLS ligado nas 15 tabelas; aviso pendente: `private.flow_version_immutable` sem `search_path` fixo, só levanta erro) | `supabase/migrations/20261219000200_flows.sql` |
 | Motor: interpretador único (motor e simulador), estado persistido a cada bloco, esperas longas em `wake_at` (sobrevivem a deploy), trava por execução com `lock_token`, nova tentativa com espera crescente, limites (passos, mensagens, duração), transferência em falha, efeitos externos com chave idempotente e **resultado desconhecido nunca repetido** | ✅ | `packages/automation-engine/src/flows/`, `tests/integration/flows.test.ts` |
 | Gatilhos pelo outbox (consumidor `flows` antes de `funnels`), dedupe e reentrada, exclusão mútua com os funis, robô para quando uma pessoa responde | ✅ | idem |
 | WhatsApp: texto, mídia, botões, lista, modelo, "digitando…", janela de 24 h, opt-out por palavra, limite diário por contato, horário de silêncio | ✅ código · 🟡 só com `fetch` simulado | idem |

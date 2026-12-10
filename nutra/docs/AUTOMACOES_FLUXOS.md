@@ -113,4 +113,4 @@ Webhooks e chamadas HTTP de saída assinam do mesmo jeito (`x-nutra-signature`) 
 - O editor **não foi visto rodando num navegador** nesta etapa (a prévia local sem banco foi recusada pelo controle de permissões); a lógica do canvas tem testes unitários e o build compila, mas a interação (arrastar, conectar, painel) precisa de uma conferência na tela.
 - Converter funil em fluxo e mostrar os fluxos na jornada do contato: não feitos.
 - Fila em Postgres com rotina de 1 minuto: esperas longas podem atrasar até 1 min (respostas do cliente são processadas na hora).
-- Migrations `20261219000100` e `20261219000200` **não aplicadas em produção** (esperam o OK do usuário).
+- Migrations `20261219000100` e `20261219000200` aplicadas em produção em 10/12/2026 (autorizado).

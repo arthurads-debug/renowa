@@ -8,6 +8,7 @@ import { asCurrentUser, requirePermission } from '@/lib/session';
 import { brDate, periodFrom, periodName } from '@/lib/period';
 import { AdCodes } from '@/components/traffic/ad-codes';
 import { AutoTracking } from '@/components/traffic/auto-tracking';
+import { AdsAutoSync } from '@/components/traffic/ads-auto-sync';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
 import { PeriodForm } from '@/components/ui/period-form';
 import { ActionForm } from '@/components/ui/action-form';
@@ -63,6 +64,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <PageHeader eyebrow="Marketing" title="Tracking"
         description="De onde vêm as conversas e os pedidos. A atribuição é automática pelo anúncio Click-to-WhatsApp ou pelo código #XXXXX na mensagem; a equipe pode informar a origem no atendimento ou no pedido." />
       <MarketingNav current="/tracking" permissions={ctx.permissions} />
+      {ctx.permissions.has('marketing.manage') && <AdsAutoSync />}
       <PeriodForm from={from} to={to} preset={preset} />
       {capi && (
         <AutoTracking

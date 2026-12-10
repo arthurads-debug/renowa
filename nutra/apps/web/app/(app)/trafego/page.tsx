@@ -8,6 +8,7 @@ import { PeriodForm } from '@/components/ui/period-form';
 import { Tone } from '@/components/ui/status-badge';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { TrafficDashboard } from '@/components/traffic/dashboard';
+import { AdsAutoSync } from '@/components/traffic/ads-auto-sync';
 import { MarketingNav, roasText } from './nav';
 
 export const metadata = { title: 'Dashboard de tráfego' };
@@ -37,6 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         <AutoRefresh seconds={60} />
       </PageHeader>
       <MarketingNav current="/trafego" permissions={ctx.permissions} />
+      {ctx.permissions.has('marketing.manage') && <AdsAutoSync />}
       <TrafficDashboard data={dash} today={businessDate()} accounts={live.length}
         lastSync={synced ? formatDateTime(synced) : null}
         connectHref={ctx.permissions.has('marketing.manage') ? '/trafego/conexoes' : null} />

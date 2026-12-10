@@ -6,7 +6,7 @@ import { AdsApiError } from '@nutra/integrations';
 import { adAppInput, adChooseInput, adLoginInput, adSyncInput } from '@nutra/validation';
 import { checkAdApp, discoverAccounts, syncAccount, syncMany, type Runner } from '@/lib/ads';
 import { act, fields, toState, type ActionState } from '@/lib/actions';
-import { asCurrentUser, requirePermission } from '@/lib/session';
+import { appContext, asCurrentUser, requirePermission } from '@/lib/session';
 
 const PATHS = ['/trafego', '/trafego/conexoes', '/trafego/investimento', '/trafego/campanhas', '/admin/integracoes'];
 const userRun: Runner = (fn) => asCurrentUser((tx) => fn(tx));
@@ -46,6 +46,28 @@ export async function syncAllAction(): Promise<ActionState> {
     refresh();
     return r.errors.length ? { ok: r.ok > 0, message: `${r.ok} de ${ids.length} atualizada(s). ${r.errors[0]}` } : { ok: true, message: `${r.ok} conta(s) atualizada(s).` };
   } catch (e) { unstable_rethrow(e); return toState(e); }
+}
+
+/** Meia hora sem importar: a Meta já tem números novos (a rotina da Vercel só roda 1x por dia). */
+const STALE_MS = 30 * 60_000;
+
+/**
+ * Chamada pelas telas de Tráfego e Tracking ao abrir: importa as contas ativas paradas há mais de 30 min.
+ * Só para quem gerencia marketing (a importação grava como o usuário logado); para os outros não faz nada.
+ */
+export async function refreshStaleAdsAction(): Promise<number> {
+  try {
+    const ctx = await appContext();
+    if (!ctx.permissions.has('marketing.manage')) return 0;
+    const org = ctx.org.organizationId;
+    const now = Date.now();
+    const ids = (await asCurrentUser((tx) => listAdAccounts(tx, org)))
+      .filter((a) => a.enabled && a.available && (!a.lastSyncedAt || now - new Date(a.lastSyncedAt).getTime() > STALE_MS)).map((a) => a.id);
+    if (!ids.length) return 0;
+    const r = await syncMany(userRun, org, ids);
+    refresh(); revalidatePath('/tracking');
+    return r.ok;
+  } catch (e) { unstable_rethrow(e); console.error('[ads auto-sync]', e instanceof Error ? e.message : e); return 0; }
 }
 
 /** Importa uma conta. */

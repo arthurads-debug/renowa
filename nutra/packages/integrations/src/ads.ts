@@ -4,7 +4,9 @@ export interface AdAccountInfo { id: string; name: string; currency: string | nu
 export interface AdDailyRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number;
   /** Meta: anúncio (criativo) e conjunto; Google importa só por campanha */
   adId?: string | null; adName?: string | null; adsetId?: string | null; adsetName?: string | null }
-export interface AdDailyResult { currency: string | null; rows: AdDailyRow[] }
+export interface AdDailyResult { currency: string | null; rows: AdDailyRow[];
+  /** Importação vazia: o que a plataforma mostra da conta (para dizer à pessoa por que não veio gasto) */
+  emptyReason?: string | null }
 
 /** "5339.5" → 533950 sem erro de ponto flutuante (Meta devolve spend como texto decimal). */
 export function decimalToCents(v: unknown): number {

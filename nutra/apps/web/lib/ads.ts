@@ -100,6 +100,11 @@ export async function syncAccount(run: Runner, org: string, accountId: string): 
       return { ok: false, message: `A conta usa ${currency}; só contas em reais são importadas.` };
     }
     const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, res.rows, currency));
+    if (!res.rows.length && res.emptyReason) {
+      // importação feita, mas sem gasto: guarda o motivo para aparecer na conta em Conexões
+      await run((tx) => adSyncFailed(tx, org, accountId, res.emptyReason!));
+      return { ok: true, message: res.emptyReason };
+    }
     return { ok: true, message: `Importado: ${n} dia(s) de campanha entre ${from.split('-').reverse().join('/')} e ${to.split('-').reverse().join('/')}.` };
   } catch (e) {
     console.error('[ads sync]', acc.provider, errDetail(e));

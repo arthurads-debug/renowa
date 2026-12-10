@@ -46,6 +46,33 @@ describe('Meta Ads (respostas simuladas)', () => {
     expect(new URL(calls[0]!).searchParams.get('level')).toBe('ad');
     expect(new URL(calls[0]!).searchParams.get('fields')).toContain('ad_id,ad_name');
   });
+  it('sem detalhe por anúncio: pede por campanha', async () => {
+    const levels: string[] = [];
+    const f = (async (url: string) => {
+      const level = new URL(url).searchParams.get('level')!; levels.push(level);
+      if (level === 'ad') return reply({ data: [], paging: {} });
+      return reply({ data: [{ campaign_id: '11', campaign_name: 'A', spend: '300.00', impressions: '900', clicks: '40', account_currency: 'BRL', date_start: '2026-12-09' }], paging: {} });
+    }) as unknown as typeof fetch;
+    const r = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09', f);
+    expect(levels).toEqual(['ad', 'campaign']);
+    expect(r.rows).toEqual([{ day: '2026-12-09', campaignId: '11', campaignName: 'A', spendCents: 30000, impressions: 900, clicks: 40, adId: null, adName: null, adsetId: null, adsetName: null }]);
+    expect(r.emptyReason).toBeNull();
+  });
+  it('importação vazia explica: último gasto antes do período ou nenhum gasto', async () => {
+    const months = (data: unknown[]) => (async (url: string) => {
+      const q = new URL(url).searchParams;
+      if (q.get('level') !== 'account') return reply({ data: [], paging: {} });
+      expect(q.get('date_preset')).toBe('maximum');
+      expect(q.get('time_increment')).toBe('monthly');
+      return reply({ data, paging: {} });
+    }) as unknown as typeof fetch;
+    const old = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09',
+      months([{ spend: '50.00', date_start: '2026-08-01', date_stop: '2026-08-31' }, { spend: '0', date_start: '2026-09-01', date_stop: '2026-09-30' }]));
+    expect(old.rows).toEqual([]);
+    expect(old.emptyReason).toContain('31/08/2026');
+    const none = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09', months([]));
+    expect(none.emptyReason).toMatch(/nenhum gasto/);
+  });
   it('token expirado vira mensagem clara', async () => {
     const f = (async () => reply({ error: { code: 190, message: 'expired' } }, 400)) as unknown as typeof fetch;
     await expect(metaAds.metaListAccounts(app, 'tok', f)).rejects.toThrow(/expirou/);

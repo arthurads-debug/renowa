@@ -84,22 +84,46 @@ export async function metaListAccounts(app: MetaApp, token: string, f: typeof fe
   }));
 }
 
+const INSIGHT_FIELDS = 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,account_currency,date_start';
+
+function toDailyRows(rows: Record<string, unknown>[]) {
+  return rows.filter((r) => r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date_start))).map((r) => ({
+    day: String(r.date_start), campaignId: String(r.campaign_id), campaignName: String(r.campaign_name ?? r.campaign_id),
+    spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks),
+    adId: r.ad_id ? String(r.ad_id) : null, adName: r.ad_name ? String(r.ad_name) : null,
+    adsetId: r.adset_id ? String(r.adset_id) : null, adsetName: r.adset_name ? String(r.adset_name) : null,
+  }));
+}
+
+const br = (d: string) => d.split('-').reverse().join('/');
+
+/**
+ * Gasto diário por anúncio. Se a Meta não devolver nada por anúncio, pede de novo por campanha; se ainda vier vazio,
+ * consulta o gasto mensal da conta inteira (level=account, date_preset=maximum, time_increment=monthly) só para explicar o motivo.
+ */
 export async function metaDaily(app: MetaApp, token: string, accountId: string, from: string, to: string, f: typeof fetch = fetch): Promise<AdDailyResult> {
   const id = accountId.startsWith('act_') ? accountId : `act_${accountId}`;
-  const rows = await metaList(app, token, `${id}/insights`, {
-    level: 'ad', time_increment: '1', time_range: JSON.stringify({ since: from, until: to }),
-    fields: 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,account_currency,date_start', limit: '500',
-  }, f);
-  const first = rows.find((r) => typeof r.account_currency === 'string');
-  return {
-    currency: first ? String(first.account_currency) : null,
-    rows: rows.filter((r) => r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date_start))).map((r) => ({
-      day: String(r.date_start), campaignId: String(r.campaign_id), campaignName: String(r.campaign_name ?? r.campaign_id),
-      spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks),
-      adId: r.ad_id ? String(r.ad_id) : null, adName: r.ad_name ? String(r.ad_name) : null,
-      adsetId: r.adset_id ? String(r.adset_id) : null, adsetName: r.adset_name ? String(r.adset_name) : null,
-    })),
-  };
+  const time_range = JSON.stringify({ since: from, until: to });
+  let raw = await metaList(app, token, `${id}/insights`, { level: 'ad', time_increment: '1', time_range, fields: INSIGHT_FIELDS, limit: '500' }, f);
+  if (!toDailyRows(raw).length) {
+    raw = await metaList(app, token, `${id}/insights`, {
+      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,account_currency,date_start', limit: '500' }, f);
+  }
+  const rows = toDailyRows(raw);
+  const first = raw.find((r) => typeof r.account_currency === 'string');
+  let emptyReason: string | null = null;
+  if (!rows.length) {
+    const months = (await metaList(app, token, `${id}/insights`, { level: 'account', date_preset: 'maximum', time_increment: 'monthly', fields: 'spend,date_start,date_stop', limit: '100' }, f, 5))
+      .filter((m) => decimalToCents(m.spend) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(m.date_stop)))
+      .sort((a, b) => String(b.date_stop).localeCompare(String(a.date_stop)));
+    const last = months[0];
+    emptyReason = !last
+      ? 'A Meta não mostra nenhum gasto nesta conta para o login conectado. Confira no Gerenciador de Anúncios se é a conta certa e se esse login vê as campanhas.'
+      : String(last.date_stop) < from
+        ? `A Meta não mostra gasto entre ${br(from)} e ${br(to)}. O último gasto desta conta foi no mês que termina em ${br(String(last.date_stop))}.`
+        : `A Meta mostra gasto nesta conta até ${br(String(last.date_stop))}, mas não devolveu o detalhe por dia. Tente importar de novo em alguns minutos.`;
+  }
+  return { currency: first ? String(first.account_currency) : null, rows, emptyReason };
 }
 
 /**

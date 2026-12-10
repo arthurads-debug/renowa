@@ -110,18 +110,26 @@ const br = (d: string) => d.split('-').reverse().join('/');
  * Gasto diário por anúncio. Se a Meta não devolver nada por anúncio, pede de novo por campanha; se ainda vier vazio,
  * consulta o gasto mensal da conta inteira (level=account, date_preset=maximum, time_increment=monthly) só para explicar o motivo.
  */
-export async function metaDaily(app: MetaApp, token: string, accountId: string, from: string, to: string, f: typeof fetch = fetch): Promise<AdDailyResult> {
+/**
+ * use_unified_attribution_setting=true: usa a atribuição de cada conjunto, a mesma do Gerenciador de Anúncios
+ * (reference/ad-account/insights, lida em 2026-12-10). Sem isso a API usa 7d_click + 1d_view e as conversas não batem.
+ */
+const UNIFIED = { use_unified_attribution_setting: 'true' };
+
+export async function metaDaily(app: MetaApp, token: string, accountId: string, from: string, to: string, f: typeof fetch = fetch,
+  opts: { quick?: boolean } = {}): Promise<AdDailyResult> {
   const id = accountId.startsWith('act_') ? accountId : `act_${accountId}`;
   const time_range = JSON.stringify({ since: from, until: to });
-  let raw = await metaList(app, token, `${id}/insights`, { level: 'ad', time_increment: '1', time_range, fields: INSIGHT_FIELDS, limit: '500' }, f);
-  if (!toDailyRows(raw).length) {
+  let raw = await metaList(app, token, `${id}/insights`, { level: 'ad', time_increment: '1', time_range, fields: INSIGHT_FIELDS, limit: '500', ...UNIFIED }, f);
+  // rápido (a cada minuto): sem consultas extras quando ainda não houve entrega hoje
+  if (!toDailyRows(raw).length && !opts.quick) {
     raw = await metaList(app, token, `${id}/insights`, {
-      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start', limit: '500' }, f);
+      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start', limit: '500', ...UNIFIED }, f);
   }
   const rows = toDailyRows(raw);
   const first = raw.find((r) => typeof r.account_currency === 'string');
   let emptyReason: string | null = null;
-  if (!rows.length) {
+  if (!rows.length && !opts.quick) {
     const months = (await metaList(app, token, `${id}/insights`, { level: 'account', date_preset: 'maximum', time_increment: 'monthly', fields: 'spend,date_start,date_stop', limit: '100' }, f, 5))
       .filter((m) => decimalToCents(m.spend) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(m.date_stop)))
       .sort((a, b) => String(b.date_stop).localeCompare(String(a.date_stop)));

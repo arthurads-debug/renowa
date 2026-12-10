@@ -144,6 +144,15 @@ export async function linkPlatformCampaign(tx: Tx, org: string, raw: unknown): P
   await guard(tx.query('select public.ad_platform_campaign_link($1,$2,$3)', [org, v.platformCampaignId, v.campaignId]));
 }
 
+/** Importação a cada minuto (somente serviço): reserva as contas na hora de importar; full = refazer 30 dias. */
+export async function adSyncClaim(tx: Tx, limit = 20): Promise<{ organizationId: string; accountId: string; full: boolean }[]> {
+  const { rows } = await tx.query('select * from public.ad_sync_claim($1)', [limit]);
+  return rows.map((r) => ({ organizationId: r.organization_id as string, accountId: r.account_id as string, full: r.full_sync === true }));
+}
+export async function adSyncRelease(tx: Tx, accountId: string): Promise<void> {
+  await tx.query('select public.ad_sync_release($1)', [accountId]);
+}
+
 /** Sincronização agendada (somente serviço). */
 export async function adSyncTargets(tx: Tx, minAgeHours = 0) {
   const { rows } = await tx.query('select * from public.ad_sync_targets(make_interval(hours => $1))', [Math.max(0, Math.floor(minAgeHours))]);

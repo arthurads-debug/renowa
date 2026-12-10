@@ -11,9 +11,8 @@ export const dynamic = 'force-dynamic';
 export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await requirePermission('reports.read');
   const sp = await searchParams;
-  // padrão: pedidos recentes, de ontem até hoje (o filtro de período mostra os mais antigos); no máximo 400 dias
-  const own = Boolean(sp.p || sp.de || sp.ate);
-  const period = own ? periodFrom(sp, 'hoje') : (() => { const t = periodFrom({}, 'hoje').to; return { from: addDays(t, -1), to: t, preset: 'custom' as const }; })();
+  // padrão: hoje (o filtro de período mostra os mais antigos); no máximo 400 dias
+  const period = periodFrom(sp, 'hoje');
   const to = period.to;
   const from = Date.parse(to) - Date.parse(period.from) > 400 * 86400000 ? addDays(to, -400) : period.from;
   const org = ctx.org.organizationId;

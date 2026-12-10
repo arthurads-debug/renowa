@@ -19,9 +19,10 @@ describe('Período dos painéis', () => {
   it('URL: atalho, personalizado (invertido), inválido cai no padrão', () => {
     expect(periodFrom({ de: '2026-10-15', ate: '2026-10-01' })).toEqual({ from: '2026-10-01', to: '2026-10-15', preset: 'custom' });
     expect(periodFrom({ p: 'ano' }).preset).toBe('ano');
-    expect(periodFrom({ p: 'xyz' }).preset).toBe('mes');
+    expect(periodFrom({ p: 'xyz' }).preset).toBe('hoje');
     expect(periodFrom({}, '3m').preset).toBe('3m');
-    expect(periodFrom({ de: '2026-13-45' }).preset).toBe('mes');
+    expect(periodFrom({ de: '2026-13-45' }).preset).toBe('hoje');
+    expect(periodFrom({}).preset).toBe('hoje'); // todas as telas abrem em Hoje
   });
   it('série agrupada: dia até 62, semana até 186, mês acima', () => {
     const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), cents: 1 }));

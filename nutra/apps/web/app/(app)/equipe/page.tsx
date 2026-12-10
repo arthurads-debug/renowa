@@ -14,7 +14,7 @@ export const metadata = { title: 'Colaboradores' };
 export default async function Page() {
   const ctx = await requirePermission('team.read');
   const org = ctx.org.organizationId;
-  const period = periodFrom({});
+  const period = periodFrom({}, 'mes'); // sem filtro nesta tela: desempenho do mês
   const canManage = ctx.permissions.has('team.manage');
   const [members, perf, phones] = await asCurrentUser((tx) => Promise.all([listActiveMembers(tx, org), teamPerformance(tx, org, period),
     canManage ? teamWhatsapp(tx, org) : Promise.resolve(new Map<string, string | null>())]));

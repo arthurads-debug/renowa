@@ -2,7 +2,7 @@ import { businessDate } from '@nutra/shared';
 
 /**
  * Período dos painéis, vindo da URL: ?p=hoje|ontem|semana|mes|3m|6m|ano, ou ?de=&ate= (personalizado).
- * Datas AAAA-MM-DD no fuso do negócio. Sem nada na URL, vale o padrão da tela (em geral "este mês").
+ * Datas AAAA-MM-DD no fuso do negócio. Sem nada na URL, abre em "Hoje".
  */
 export const PERIOD_PRESETS = {
   hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', mes: 'Este mês',
@@ -35,7 +35,8 @@ export function presetRange(p: PeriodPreset, today = businessDate()): { from: st
   }
 }
 
-export function periodFrom(sp: { p?: string; de?: string; ate?: string }, fallback: PeriodPreset = 'mes'): Period {
+/** Sem nada na URL, todas as telas abrem em "Hoje" (pedido do usuário em 10/12/2026). */
+export function periodFrom(sp: { p?: string; de?: string; ate?: string }, fallback: PeriodPreset = 'hoje'): Period {
   if (sp.p && sp.p in PERIOD_PRESETS) return { ...presetRange(sp.p as PeriodPreset), preset: sp.p as PeriodPreset };
   const de = ok(sp.de), ate = ok(sp.ate);
   if (de || ate) {

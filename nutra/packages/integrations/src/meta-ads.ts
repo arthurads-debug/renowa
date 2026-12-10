@@ -84,12 +84,21 @@ export async function metaListAccounts(app: MetaApp, token: string, f: typeof fe
   }));
 }
 
-const INSIGHT_FIELDS = 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,account_currency,date_start';
+const INSIGHT_FIELDS = 'campaign_id,campaign_name,adset_id,adset_name,ad_id,ad_name,spend,impressions,clicks,actions,account_currency,date_start';
+/** reference/ads-action-stats (lida em 2026-12-10): "Messaging Conversations Started", janela padrão 7d_click + 1d_view. */
+export const META_CONVERSATION_ACTION = 'onsite_conversion.messaging_conversation_started_7d';
+
+/** Conversas iniciadas na lista `actions` ([{action_type, value}], value é texto numérico). */
+export function metaConversations(actions: unknown): number {
+  if (!Array.isArray(actions)) return 0;
+  const a = actions.find((x) => x && typeof x === 'object' && (x as Record<string, unknown>).action_type === META_CONVERSATION_ACTION) as Record<string, unknown> | undefined;
+  return a ? toInt(a.value) : 0;
+}
 
 function toDailyRows(rows: Record<string, unknown>[]) {
   return rows.filter((r) => r.campaign_id && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date_start))).map((r) => ({
     day: String(r.date_start), campaignId: String(r.campaign_id), campaignName: String(r.campaign_name ?? r.campaign_id),
-    spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks),
+    spendCents: decimalToCents(r.spend), impressions: toInt(r.impressions), clicks: toInt(r.clicks), conversations: metaConversations(r.actions),
     adId: r.ad_id ? String(r.ad_id) : null, adName: r.ad_name ? String(r.ad_name) : null,
     adsetId: r.adset_id ? String(r.adset_id) : null, adsetName: r.adset_name ? String(r.adset_name) : null,
   }));
@@ -107,7 +116,7 @@ export async function metaDaily(app: MetaApp, token: string, accountId: string, 
   let raw = await metaList(app, token, `${id}/insights`, { level: 'ad', time_increment: '1', time_range, fields: INSIGHT_FIELDS, limit: '500' }, f);
   if (!toDailyRows(raw).length) {
     raw = await metaList(app, token, `${id}/insights`, {
-      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,account_currency,date_start', limit: '500' }, f);
+      level: 'campaign', time_increment: '1', time_range, fields: 'campaign_id,campaign_name,spend,impressions,clicks,actions,account_currency,date_start', limit: '500' }, f);
   }
   const rows = toDailyRows(raw);
   const first = raw.find((r) => typeof r.account_currency === 'string');

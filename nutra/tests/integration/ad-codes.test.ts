@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  adAccountsDiscovered, adCodesReport, addMember, attributeInbound, chooseAdAccounts, createAdCodes, createCustomer, createOrder, createOrganization,
+  adAccountsDiscovered, adCodesReport, addMember, marketingReport, attributeInbound, chooseAdAccounts, createAdCodes, createCustomer, createOrder, createOrganization,
   deleteAdCode, ingestInbound, listAdAccounts, orderAdOrigin, saveProduct, setOrderAdCode, storeAdLogin, storeAdSync, transitionOrder,
 } from '@nutra/domain';
 import { adCodesInput } from '@nutra/validation';
@@ -52,13 +52,16 @@ d('Rastreio por criativo: código no nome do anúncio e na mensagem (Postgres re
     await asUser(db, owner.id, (tx) => chooseAdAccounts(tx, org, { loginId, accountIds: [acc.id] }));
     await asService(db, (tx) => storeAdSync(tx, org, acc.id, ago(29), today(), [
       { day: ago(1), campaignId: '61', campaignName: 'Urovix Dezembro (nome diferente)', spendCents: 10000, impressions: 900, clicks: 40,
-        adId: '7001', adName: `Vídeo depoimento [${video.code}]`, adsetId: '51', adsetName: 'Homens 45+' },
+        adId: '7001', adName: `Vídeo depoimento [${video.code}]`, adsetId: '51', adsetName: 'Homens 45+', conversations: 7 },
       { day: ago(1), campaignId: '61', campaignName: 'Urovix Dezembro (nome diferente)', spendCents: 5000, impressions: 300, clicks: 9,
         adId: '7002', adName: `Médico — #${medico.code.toLowerCase()}`, adsetId: '52', adsetName: 'Aberto' },
     ], 'BRL'));
     rep = await asUser(db, owner.id, (tx) => adCodesReport(tx, org, { from: ago(30), to: today() }));
-    expect(rep.find((r) => r.id === video.id)).toMatchObject({ adId: '7001', spendCents: 10000, clicks: 40 });
-    expect(rep.find((r) => r.id === medico.id)).toMatchObject({ adId: '7002', spendCents: 5000 });
+    // sem o WhatsApp oficial: as conversas iniciadas que a Meta contou aparecem no criativo
+    expect(rep.find((r) => r.id === video.id)).toMatchObject({ adId: '7001', spendCents: 10000, clicks: 40, conversations: 7 });
+    expect(rep.find((r) => r.id === medico.id)).toMatchObject({ adId: '7002', spendCents: 5000, conversations: 0 });
+    const camp7 = (await asUser(db, owner.id, (tx) => marketingReport(tx, org, { from: ago(30), to: today(), group: 'campaign' }))).rows.find((r) => r.key === camp);
+    expect(camp7).toMatchObject({ spendCents: 15000, conversations: 7 });
     // a campanha da Meta passa a contar na campanha dos códigos (sem criar outra)
     const links = await asService(db, (tx) => tx.query('select campaign_id from public.ad_platform_campaigns where organization_id = $1', [org]));
     expect(links.rows.map((r) => r.campaign_id)).toEqual([camp]);
@@ -83,7 +86,8 @@ d('Rastreio por criativo: código no nome do anúncio e na mensagem (Postgres re
       await attributeInbound(tx, org, '5591972000003', `quero #${video.code}`, null);
     });
     rep = await asUser(db, owner.id, (tx) => adCodesReport(tx, org, { from: ago(30), to: today() }));
-    expect(rep.find((r) => r.id === video.id)).toMatchObject({ orders: 1, revenueCents: 30000, conversations: 1 });
+    // a mesma conversa não conta duas vezes: vale o maior número (Meta 7 × WhatsApp 1 no vídeo; Meta 0 × WhatsApp 1 no médico)
+    expect(rep.find((r) => r.id === video.id)).toMatchObject({ orders: 1, revenueCents: 30000, conversations: 7 });
     expect(rep.find((r) => r.id === medico.id)).toMatchObject({ orders: 0, conversations: 1 });
     expect((await asUser(db, owner.id, (tx) => adCodesReport(tx, org, { from: ago(90), to: ago(60) }))).every((r) => r.spendCents === 0 && r.orders === 0)).toBe(true);
 

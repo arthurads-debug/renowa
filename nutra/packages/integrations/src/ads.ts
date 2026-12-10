@@ -2,6 +2,8 @@
 export interface AdAccountInfo { id: string; name: string; currency: string | null; status: string | null; managerId?: string | null }
 /** Linha dia × campanha, dinheiro em centavos da moeda da conta. */
 export interface AdDailyRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number;
+  /** Meta: conversas por mensagem iniciadas (Click-to-WhatsApp) que a Meta atribui ao anúncio naquele dia */
+  conversations?: number;
   /** Meta: anúncio (criativo) e conjunto; Google importa só por campanha */
   adId?: string | null; adName?: string | null; adsetId?: string | null; adsetName?: string | null }
 export interface AdDailyResult { currency: string | null; rows: AdDailyRow[];

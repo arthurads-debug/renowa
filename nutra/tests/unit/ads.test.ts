@@ -37,14 +37,25 @@ describe('Meta Ads (respostas simuladas)', () => {
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-12-01', '2026-12-02', f);
     expect(r.currency).toBe('BRL');
     expect(r.rows).toEqual([
-      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5, adId: '31', adName: 'Vídeo', adsetId: '21', adsetName: 'Público' },
-      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0, adId: null, adName: null, adsetId: null, adsetName: null },
+      { day: '2026-12-01', campaignId: '11', campaignName: 'A', spendCents: 1050, impressions: 100, clicks: 5, conversations: 0, adId: '31', adName: 'Vídeo', adsetId: '21', adsetName: 'Público' },
+      { day: '2026-12-02', campaignId: '12', campaignName: 'B', spendCents: 99, impressions: 7, clicks: 0, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null },
     ]);
     expect(calls[0]).toContain('/act_123/insights');
     expect(calls[0]).toContain('appsecret_proof=');
     expect(calls[0]).toContain('time_increment=1');
     expect(new URL(calls[0]!).searchParams.get('level')).toBe('ad');
     expect(new URL(calls[0]!).searchParams.get('fields')).toContain('ad_id,ad_name');
+  });
+  it('conversas iniciadas vêm de actions (messaging_conversation_started_7d)', async () => {
+    const f = (async (url: string) => {
+      expect(new URL(url).searchParams.get('fields')).toContain('actions');
+      return reply({ data: [{ campaign_id: '11', campaign_name: 'A', ad_id: '31', ad_name: 'CR [AB12C]', spend: '38.63', impressions: '2000', clicks: '60', account_currency: 'BRL', date_start: '2026-12-10',
+        actions: [{ action_type: 'link_click', value: '60' }, { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: '9' }, { action_type: 'onsite_conversion.messaging_first_reply', value: '8' }] }], paging: {} });
+    }) as unknown as typeof fetch;
+    const r = await metaAds.metaDaily(app, 'tok', '123', '2026-12-10', '2026-12-10', f);
+    expect(r.rows[0]).toMatchObject({ spendCents: 3863, conversations: 9 });
+    expect(metaAds.metaConversations(undefined)).toBe(0);
+    expect(metaAds.metaConversations([{ action_type: 'onsite_conversion.messaging_conversation_started_7d', value: 'x' }])).toBe(0);
   });
   it('sem detalhe por anúncio: pede por campanha', async () => {
     const levels: string[] = [];
@@ -55,7 +66,7 @@ describe('Meta Ads (respostas simuladas)', () => {
     }) as unknown as typeof fetch;
     const r = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09', f);
     expect(levels).toEqual(['ad', 'campaign']);
-    expect(r.rows).toEqual([{ day: '2026-12-09', campaignId: '11', campaignName: 'A', spendCents: 30000, impressions: 900, clicks: 40, adId: null, adName: null, adsetId: null, adsetName: null }]);
+    expect(r.rows).toEqual([{ day: '2026-12-09', campaignId: '11', campaignName: 'A', spendCents: 30000, impressions: 900, clicks: 40, conversations: 0, adId: null, adName: null, adsetId: null, adsetName: null }]);
     expect(r.emptyReason).toBeNull();
   });
   it('importação vazia explica: último gasto antes do período ou nenhum gasto', async () => {

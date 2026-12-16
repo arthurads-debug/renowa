@@ -100,6 +100,11 @@ describe('Meta Ads (respostas simuladas)', () => {
     const none = await metaAds.metaDaily(app, 'tok', '123', '2026-11-10', '2026-12-09', months([]));
     expect(none.emptyReason).toMatch(/nenhum gasto/);
   });
+  it('login feito com o app anterior (appsecret_proof inválido) pede para conectar de novo', async () => {
+    const f = (async () => reply({ error: { code: 100, message: 'Invalid appsecret_proof provided in the API argument' } }, 400)) as unknown as typeof fetch;
+    await expect(metaAds.metaListAccounts(app, 'tok', f)).rejects.toThrow(/app anterior.*Conectar com o Facebook/);
+  });
+
   it('token expirado vira mensagem clara', async () => {
     const f = (async () => reply({ error: { code: 190, message: 'expired' } }, 400)) as unknown as typeof fetch;
     await expect(metaAds.metaListAccounts(app, 'tok', f)).rejects.toThrow(/expirou/);

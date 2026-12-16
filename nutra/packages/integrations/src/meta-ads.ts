@@ -32,7 +32,10 @@ async function json(res: Response): Promise<Record<string, unknown>> {
 function fail(status: number, body: Record<string, unknown>): never {
   const e = (body.error ?? {}) as Record<string, unknown>;
   const code = Number(e.code ?? 0);
+  // appsecret_proof inválido: o login foi feito com outro app da plataforma (ex.: o app foi trocado). Esperar não resolve.
+  const otherApp = code === 100 && /appsecret_proof/i.test(String(e.message ?? ''));
   const msg = code === 190 ? 'O login do Facebook expirou ou foi removido. Conecte de novo.'
+    : otherApp ? 'Este login do Facebook foi feito com o app anterior da plataforma. Clique em "Conectar com o Facebook" e entre de novo.'
     : code === 200 || code === 10 ? 'O login do Facebook não tem permissão para ler os anúncios (ads_read). Conecte de novo e aceite as permissões.'
     : [4, 17, 32, 613, 80000, 80004].includes(code) ? 'A Meta limitou as consultas por agora. A sincronização tenta de novo mais tarde.'
     : 'A Meta não respondeu como esperado. Tente de novo em alguns minutos.';

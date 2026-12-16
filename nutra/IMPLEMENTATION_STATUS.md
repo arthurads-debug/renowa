@@ -333,7 +333,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Conversa guarda o número por onde chegou; resposta, funis, automações e aviso à atendente saem por esse número com o token dele | ✅ código · testes existentes verdes | `whatsapp-coexistence.test.ts`, `funnels.test.ts`, `whatsapp-automations.test.ts` |
 | Conversa nova de um número vai para a atendente responsável dele (só quem pode responder atendimentos) | ✅ | `whatsapp-coexistence.test.ts` |
 | Limite: uma conversa por cliente na empresa (se o mesmo cliente falar com dois números, a conversa segue pelo último número usado) | 🟡 conhecido | — |
-| Assinar no app RENOWA IMOB os campos `history`, `smb_message_echoes`, `smb_app_state_sync` | ⏳ pede autorização do usuário (painel da Meta) | INTEGRATIONS.md |
+| Assinar `history`, `smb_message_echoes`, `smb_app_state_sync` (e `messages`, `account_update`) no webhook do app da plataforma | ✅ 16/12/2026 no app novo Renowa Nutra (BM Renowa); falta publicar o app e pedir acesso avançado | INTEGRATIONS.md |
 | Mídia (fotos/áudios) do histórico e dos echoes: registradas pelo tipo e legenda, sem baixar o arquivo | 🟡 | — |
 
 ## Organização do código e da documentação (09/12/2026) — ✅ sem mudança de comportamento

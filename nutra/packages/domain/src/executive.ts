@@ -45,7 +45,7 @@ export interface ExecutiveSummary {
 
 const iso = (d: Date | string) => (typeof d === 'string' ? d.slice(0, 10) : d.toISOString().slice(0, 10));
 
-export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<string>, period?: Period): Promise<ExecutiveSummary> {
+export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<string>, period?: Period, adAccounts: string[] | null = null): Promise<ExecutiveSummary> {
   const can = (p: string) => perms.has(p);
   const chosen = period ? checkPeriod(period) : null;
   const out: ExecutiveSummary = { today: '', monthStart: '', periodEnd: '', sales: null, traffic: null, finance: null, logistics: null, service: null, stock: null, goals: [] };
@@ -68,17 +68,19 @@ export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<s
   }
 
   if (can('marketing.read')) {
-    const r = await marketingReport(tx, org, { from: out.monthStart, to: out.periodEnd, group: 'day' });
+    const r = await marketingReport(tx, org, { from: out.monthStart, to: out.periodEnd, group: 'day', accounts: adAccounts });
     const t = chosen && (out.today < out.monthStart || out.today > out.periodEnd)
-      ? await marketingReport(tx, org, { from: out.today, to: out.today, group: 'day' }) : r;
+      ? await marketingReport(tx, org, { from: out.today, to: out.today, group: 'day', accounts: adAccounts }) : r;
     const todayCents = t.rows.filter((x) => x.key === out.today).reduce((a, x) => a + x.spendCents, 0);
     const monthCents = r.rows.reduce((a, x) => a + x.spendCents, 0);
     const per = (cents: number, orders: number | undefined) => (cents > 0 && orders ? Math.round(cents / orders) : null);
     out.traffic = {
       todayCents, monthCents,
-      costPerOrderTodayCents: per(todayCents, out.sales?.today.orders),
-      costPerOrderMonthCents: per(monthCents, out.sales?.month.orders),
-      roasMonth: monthCents > 0 && out.sales ? Math.round((out.sales.month.cents / monthCents) * 100) / 100 : null,
+      costPerOrderTodayCents: per(todayCents, adAccounts?.length ? t.rows.find((x) => x.key === out.today)?.orders : out.sales?.today.orders),
+      costPerOrderMonthCents: adAccounts?.length ? r.totals.cpaCents : per(monthCents, out.sales?.month.orders),
+      // contas escolhidas: o retorno compara com as vendas atribuídas a elas, não com todas as vendas da empresa
+      roasMonth: adAccounts?.length ? r.totals.roasBooked
+        : monthCents > 0 && out.sales ? Math.round((out.sales.month.cents / monthCents) * 100) / 100 : null,
     };
   }
 

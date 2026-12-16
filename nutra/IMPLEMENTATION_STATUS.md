@@ -373,3 +373,6 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Vários perfis do Facebook na mesma empresa, cada um com suas contas, somando no mesmo relatório | ✅ já existia; botão "Adicionar outro perfil do Facebook" e explicação na tela | Conexões |
 | Outros perfis/clientes só conseguem entrar depois de o app Renowa Nutra ser publicado com acesso avançado (antes disso, só quem tem função no app ou na BM Renowa) | ⏳ publicar o app | INTEGRATIONS.md |
 | Login feito com o app anterior pede para conectar de novo (em vez de "tente em alguns minutos") | ✅ | `tests/unit/ads.test.ts` |
+| Escolher no painel o que ver: todas as contas, um perfil inteiro ou contas avulsas; muda Início (investido, CPA, ROAS, campanhas, anúncios, horários) e Tráfego na hora | ✅ código · testes | `tests/integration/ads-view.test.ts` |
+| A escolha fica guardada neste navegador (cookie por empresa) e vale nas duas telas; conta desmarcada em Conexões sai da escolha sozinha | ✅ | `apps/web/lib/ads-view.ts` |
+| Com contas escolhidas, o lançamento manual de investimento não entra (não pertence a uma conta) e só contam conversas/pedidos das campanhas ligadas a elas | 🟡 regra conhecida | migration `20261219000700_ads_view_filter` |

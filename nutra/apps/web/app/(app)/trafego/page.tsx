@@ -10,6 +10,8 @@ import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { TrafficDashboard } from '@/components/traffic/dashboard';
 import { AdsAutoSync } from '@/components/traffic/ads-auto-sync';
 import { MarketingNav, roasText } from './nav';
+import { AdsViewPicker } from '@/components/traffic/ads-view-picker';
+import { adsView } from '@/lib/ads-view';
 
 export const metadata = { title: 'Dashboard de tráfego' };
 const GROUPS = { campaign: 'Por campanha', platform: 'Por plataforma', day: 'Por dia' } as const;
@@ -20,13 +22,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams;
   const { from, to, preset } = periodFrom(sp);
   const group = (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).find((k) => k === sp.por) ?? 'campaign';
-  const [r, dash, accounts] = await asCurrentUser(async (tx) => [
-    await marketingReport(tx, ctx.org.organizationId, { from, to, group }),
-    await trafficDashboard(tx, ctx.org.organizationId, { from, to }),
-    await listAdAccounts(tx, ctx.org.organizationId),
-  ] as const);
+  const [view, r, dash, accountList] = await asCurrentUser(async (tx) => {
+    const view = await adsView(tx, ctx.org.organizationId);
+    const accounts = view.selected;
+    return [
+      view,
+      await marketingReport(tx, ctx.org.organizationId, { from, to, group, accounts }),
+      await trafficDashboard(tx, ctx.org.organizationId, { from, to, accounts }),
+      await listAdAccounts(tx, ctx.org.organizationId),
+    ] as const;
+  });
   const t = r.totals;
-  const live = accounts.filter((a) => a.enabled && a.available);
+  const live = accountList.filter((a) => a.enabled && a.available && (!view.selected || view.selected.includes(a.id)));
   const synced = live.map((a) => a.lastSyncedAt).filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const label = (k: string | null, key: string) => key === 'none' ? 'Sem origem identificada'
     : group === 'platform' ? CAMPAIGN_PLATFORM[key] ?? key : group === 'day' ? brDate(key) : k ?? key;
@@ -39,6 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </PageHeader>
       <MarketingNav current="/trafego" permissions={ctx.permissions} />
       {ctx.permissions.has('marketing.manage') && <AdsAutoSync />}
+      <AdsViewPicker profiles={view.profiles} selected={view.selected} />
       <TrafficDashboard data={dash} today={businessDate()} accounts={live.length}
         lastSync={synced ? formatDateTime(synced) : null}
         connectHref={ctx.permissions.has('marketing.manage') ? '/trafego/conexoes' : null} />

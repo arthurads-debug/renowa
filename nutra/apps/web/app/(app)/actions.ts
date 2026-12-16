@@ -6,6 +6,7 @@ import { getDb, withUser } from '@nutra/database';
 import { createDemoOrganization, deleteDemoOrganization } from '@nutra/domain';
 import { appContext, currentUser, ORG_COOKIE, VIEW_COOKIE } from '@/lib/session';
 import { toState, type ActionState } from '@/lib/actions';
+import { ADS_VIEW_COOKIE, encodeAdsView } from '@/lib/ads-view';
 
 export async function switchOrg(form: FormData) {
   const ctx = await appContext();
@@ -48,4 +49,15 @@ export async function switchView(form: FormData) {
   if (to === 'seller') store.set(VIEW_COOKIE, 'seller', orgCookie); else store.delete({ name: VIEW_COOKIE, path: '/nutra' });
   revalidatePath('/', 'layout');
   redirect(to === 'seller' ? '/vendedor' : '/');
+}
+
+/** Quais perfis/contas de anúncio os painéis mostram (cookie deste navegador; "todas" apaga a escolha). */
+export async function setAdsView(form: FormData) {
+  const ctx = await appContext();
+  if (!ctx.permissions.has('marketing.read')) redirect('/sem-acesso');
+  const store = await cookies();
+  const ids = form.getAll('accountIds').map(String);
+  if (form.get('all') || !ids.length) store.delete({ name: ADS_VIEW_COOKIE, path: '/nutra' });
+  else store.set(ADS_VIEW_COOKIE, encodeAdsView(ctx.org.organizationId, ids), { ...orgCookie, maxAge: 60 * 60 * 24 * 365 });
+  revalidatePath('/', 'layout');
 }

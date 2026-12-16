@@ -11,6 +11,8 @@ import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { integrationHub } from '@/lib/integration-hub';
 import { periodFrom, periodName, type Period } from '@/lib/period';
 import { PeriodForm } from '@/components/ui/period-form';
+import { AdsViewPicker } from '@/components/traffic/ads-view-picker';
+import { adsView, type AdsView } from '@/lib/ads-view';
 import { appContext, asCurrentUser, screenRole } from '@/lib/session';
 
 export const metadata = { title: 'Início' };
@@ -112,13 +114,19 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   // tudo na tela é do período escolhido (padrão: hoje)
   const period = periodFrom(await searchParams, 'hoje');
   const canAds = ctx.permissions.has('marketing.read'); const canService = ctx.permissions.has('conversations.read');
-  const [[s, dash, campaigns, service], hub] = await Promise.all([
-    asCurrentUser(async (tx) => [
-      await executiveSummary(tx, org, ctx.permissions, period),
-      canAds ? await trafficDashboard(tx, org, { from: period.from, to: period.to }) : null,
-      canAds ? await adCampaignsPanel(tx, org, { from: period.from, to: period.to }) : [],
-      canService ? await servicePeriod(tx, org, period.from, period.to) : null,
-    ] as const),
+  const [[view, s, dash, campaigns, service], hub] = await Promise.all([
+    asCurrentUser(async (tx) => {
+      // contas de anúncio escolhidas para ver (todas, um perfil ou contas avulsas)
+      const view: AdsView | null = canAds ? await adsView(tx, org) : null;
+      const accounts = view?.selected ?? null;
+      return [
+        view,
+        await executiveSummary(tx, org, ctx.permissions, period, accounts),
+        canAds ? await trafficDashboard(tx, org, { from: period.from, to: period.to, accounts }) : null,
+        canAds ? await adCampaignsPanel(tx, org, { from: period.from, to: period.to, accounts }) : [],
+        canService ? await servicePeriod(tx, org, period.from, period.to) : null,
+      ] as const;
+    }),
     ctx.permissions.has('integrations.read') ? integrationHub(ctx).then((h) => h.items) : Promise.resolve([]),
   ]);
   const todo = hub.filter((i) => i.state === 'ready' || i.state === 'pending' || i.state === 'error');
@@ -145,6 +153,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       </header>
 
       {hasPanel && <PeriodForm {...period} />}
+      {hasPanel && view && <AdsViewPicker profiles={view.profiles} selected={view.selected} />}
 
       {hasPanel && (
         <section aria-label={`Resultado · ${periodName(period)}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

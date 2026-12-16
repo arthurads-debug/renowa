@@ -120,13 +120,13 @@ function period(raw: unknown) {
   const def = defaultPeriod();
   const from = f.from ?? def.from; const to = f.to ?? def.to;
   if (to < from) throw new DomainError('invalid', 'o fim deve ser depois do início');
-  return { from, to, group: f.group };
+  return { from, to, group: f.group, accounts: f.accounts?.length ? f.accounts : null };
 }
 
 export async function marketingReport(tx: Tx, org: string, raw: unknown = {}): Promise<MarketingReport> {
   const p = period(raw);
   await requirePermission(tx, org, 'marketing.read');
-  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.marketing_report($1,$2,$3,$4) as r', [org, p.from, p.to, p.group]))).rows[0]!.r;
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.marketing_report($1,$2,$3,$4,$5::uuid[]) as r', [org, p.from, p.to, p.group, p.accounts]))).rows[0]!.r;
   const t = r.totals as Record<string, unknown>;
   return {
     ...p,
@@ -238,8 +238,8 @@ export interface TrafficAd {
 
 interface AdsReport { costs: Map<string, number>; ads: TrafficAd[] }
 
-async function adsReport(tx: Tx, org: string, from: string, to: string): Promise<AdsReport> {
-  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_ads($1,$2,$3) as r', [org, from, to]))).rows[0]!.r;
+async function adsReport(tx: Tx, org: string, from: string, to: string, accounts: string[] | null): Promise<AdsReport> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_ads($1,$2,$3,$4::uuid[]) as r', [org, from, to, accounts]))).rows[0]!.r;
   const costs = new Map(((r.costs as Record<string, unknown>[]) ?? []).map((c) => [String(c.key), n(c.cost_cents)]));
   const ads = ((r.ads as Record<string, unknown>[]) ?? []).map((a) => ({
     adId: String(a.ad_id), name: (a.name as string | null) ?? null, adset: (a.adset as string | null) ?? null, campaign: (a.campaign as string | null) ?? null,
@@ -273,13 +273,14 @@ export async function trafficDashboard(tx: Tx, org: string, raw: unknown = {}): 
   const len = Math.round((Date.parse(`${p.to}T12:00:00Z`) - Date.parse(`${p.from}T12:00:00Z`)) / 86400000) + 1;
   const prevTo = shift(p.from, -1); const prevFrom = shift(prevTo, -(len - 1));
   // em sequência: a mesma transação não aceita consultas em paralelo
-  const byCampaign = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign' });
-  const byDay = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'day' });
-  const byPlatform = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'platform' });
-  const prev = await marketingReport(tx, org, { from: prevFrom, to: prevTo, group: 'platform' });
-  const h = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_hours($1,$2,$3) as r', [org, p.from, p.to]))).rows[0]!.r;
-  const ads = await adsReport(tx, org, p.from, p.to);
-  const prevAds = await adsReport(tx, org, prevFrom, prevTo);
+  const acc = p.accounts;
+  const byCampaign = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign', accounts: acc });
+  const byDay = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'day', accounts: acc });
+  const byPlatform = await marketingReport(tx, org, { from: p.from, to: p.to, group: 'platform', accounts: acc });
+  const prev = await marketingReport(tx, org, { from: prevFrom, to: prevTo, group: 'platform', accounts: acc });
+  const h = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.traffic_hours($1,$2,$3,$4::uuid[]) as r', [org, p.from, p.to, acc]))).rows[0]!.r;
+  const ads = await adsReport(tx, org, p.from, p.to, acc);
+  const prevAds = await adsReport(tx, org, prevFrom, prevTo, acc);
   return {
     from: p.from, to: p.to, prevFrom, prevTo,
     totals: totalsOf(byCampaign, attributedCost(ads.costs)), prev: totalsOf(prev, attributedCost(prevAds.costs)),
@@ -441,12 +442,12 @@ export async function adCampaignsPanel(tx: Tx, org: string, raw: unknown = {}): 
       from public.ad_platform_campaigns pc
       join public.ad_accounts a on a.id = pc.ad_account_id and a.enabled
       left join public.ad_platform_daily d on d.platform_campaign_id = pc.id and d.day between $2::date and $3::date
-     where pc.organization_id = $1
+     where pc.organization_id = $1 and ($4::uuid[] is null or a.id = any($4::uuid[]))
      group by pc.id, a.provider
     having coalesce(sum(d.spend_cents), 0) > 0 or pc.status = 'ACTIVE'
      order by coalesce(sum(d.spend_cents), 0) desc, pc.name
-     limit 200`, [org, p.from, p.to]));
-  const sales = new Map((await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign' })).rows.map((r) => [r.key, r]));
+     limit 200`, [org, p.from, p.to, p.accounts]));
+  const sales = new Map((await marketingReport(tx, org, { from: p.from, to: p.to, group: 'campaign', accounts: p.accounts })).rows.map((r) => [r.key, r]));
   const used = new Set<string>();
   return rows.map((r) => {
     const key = r.campaign_id as string | null;

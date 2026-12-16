@@ -28,6 +28,8 @@ export const adSpendInput = z.object({
 export const marketingFilter = z.object({
   from: opt(day), to: opt(day),
   group: z.preprocess(empty, z.enum(['campaign', 'platform', 'day']).default('campaign')),
+  /** Contas de anúncio a mostrar (visualização); vazio/ausente = todas as contas marcadas. */
+  accounts: z.array(z.string().uuid()).max(500).nullish(),
 });
 export const conversationCampaignInput = z.object({ conversationId: uuid, campaignId: opt(uuid) });
 export const orderCampaignInput = z.object({ orderId: uuid, campaignId: opt(uuid) });

@@ -362,3 +362,14 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Telas: Visão geral (KPIs com filtros), Meus fluxos (busca, filtros, duplicar, pausar, arquivar, importar/exportar), editor React Flow (biblioteca, arrastar, campos inline, saída por opção, curvas, minimapa, seleção múltipla, copiar/colar, desfazer/refazer, auto layout, salvamento automático com revisão, Validar/Testar/Publicar, versões), Modelos, Execuções (detalhe e repetição segura), Logs e erros, Agentes, Credenciais, Configurações; "Colocar no fluxo" na conversa; funis movidos para `/automacoes/funis`; menu "Automações" | ✅ código, typecheck, build · 🟡 **não aberto num navegador** (a prévia local sem banco foi recusada pelo controle de permissões) | `apps/web/app/(app)/automacoes/*`, `apps/web/components/flows/*`, testes do modelo do canvas em `tests/unit/flows.test.ts`, `pages-smoke.test.ts` |
 | Arquivar fluxo cancela as execuções em andamento | ✅ | `tests/integration/flows.test.ts` |
 | Converter funil em fluxo; fluxos na jornada do contato | ❌ não feito | — |
+
+## Anúncios: contas em outra moeda e vários perfis (16/12/2026)
+| Item | Estado | Evidência |
+|---|---|---|
+| Conta em dólar (ou outra moeda cotada pelo BC) entra no relatório convertida para reais pela PTAX de venda do dia do gasto | ✅ código · testes | `tests/unit/ptax.test.ts`, `tests/integration/ads.test.ts` |
+| Cotação usada em cada dia guardada (`ad_fx_daily`, só leitura para quem vê marketing) | ✅ | `tests/integration/ads.test.ts` |
+| Hoje antes do fechamento usa o último boletim do dia; ajusta sozinho na reimportação de cada minuto | ✅ | `tests/unit/ptax.test.ts` |
+| IOF e taxa do cartão não entram (cotação oficial, não valor da fatura) | 🟡 conhecido | INTEGRATIONS.md |
+| Vários perfis do Facebook na mesma empresa, cada um com suas contas, somando no mesmo relatório | ✅ já existia; botão "Adicionar outro perfil do Facebook" e explicação na tela | Conexões |
+| Outros perfis/clientes só conseguem entrar depois de o app Renowa Nutra ser publicado com acesso avançado (antes disso, só quem tem função no app ou na BM Renowa) | ⏳ publicar o app | INTEGRATIONS.md |
+| Login feito com o app anterior pede para conectar de novo (em vez de "tente em alguns minutos") | ✅ | `tests/unit/ads.test.ts` |

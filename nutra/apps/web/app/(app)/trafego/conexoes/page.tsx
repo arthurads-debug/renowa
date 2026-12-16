@@ -62,14 +62,14 @@ function ChooseAccounts({ loginId, label, provider, accounts }: { loginId: strin
         <ActionForm action={chooseAccountsAction} submit="Salvar e importar" className="space-y-3">
           <input type="hidden" name="loginId" value={loginId} />
           <ul className="divide-y divide-forest-50 rounded-xl border border-forest-100">{accounts.map((a) => {
-            const off = a.currency !== null && a.currency !== 'BRL';
+            const fx = a.currency !== null && a.currency !== 'BRL';
             return (
               <li key={a.id}>
-                <label className={`flex cursor-pointer items-center gap-3 p-3 ${off ? 'opacity-60' : 'hover:bg-forest-50'}`}>
-                  <input type="checkbox" name="accountIds" value={a.id} defaultChecked={anyEnabled ? a.enabled : !off && (a.status ?? 'Ativa') === 'Ativa'} disabled={off} className="h-5 w-5 accent-brand-600" />
+                <label className={`flex cursor-pointer items-center gap-3 p-3 hover:bg-forest-50`}>
+                  <input type="checkbox" name="accountIds" value={a.id} defaultChecked={anyEnabled ? a.enabled : (a.status ?? 'Ativa') === 'Ativa'} className="h-5 w-5 accent-brand-600" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-forest-900">{a.name}</span>
-                    <span className="block text-xs text-forest-400">{a.externalId}{a.currency ? ` · ${a.currency}` : ''}{a.status ? ` · ${a.status}` : ''}{off ? ' · só contas em reais entram no relatório' : ''}</span>
+                    <span className="block text-xs text-forest-400">{a.externalId}{a.currency ? ` · ${a.currency}` : ''}{a.status ? ` · ${a.status}` : ''}{fx ? ' · convertida para reais pela cotação do dia (PTAX)' : ''}</span>
                   </span>
                 </label>
               </li>);
@@ -166,7 +166,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
               {canManage && ready && !ctx.org.isDemo && (
                 // Link comum: a rota confere sessão e permissão e leva ao login da plataforma
                 <a href={`/nutra/api/oauth/${p}`} className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold shadow-sm transition ${COLOR[p]}`}>
-                  {mine.length ? `${BUTTON[p]} (outra conta)` : BUTTON[p]}</a>
+                  {mine.length ? (p === 'meta' ? 'Adicionar outro perfil do Facebook' : `${BUTTON[p]} (outra conta)`) : BUTTON[p]}</a>
+              )}
+              {canManage && ready && !ctx.org.isDemo && mine.length > 0 && (
+                <p className="text-xs text-forest-400">{p === 'meta'
+                  ? 'Cada perfil traz as contas de anúncio que ele enxerga; todas as marcadas somam no mesmo relatório. A Meta usa o perfil aberto no navegador: para outro perfil, troque de perfil no facebook.com antes de clicar. Se o mesmo perfil entrar de novo, só renova o acesso.'
+                  : 'Cada conta Google traz as contas de anúncio que ela enxerga; todas as marcadas somam no mesmo relatório.'}</p>
               )}
             </div>
           );

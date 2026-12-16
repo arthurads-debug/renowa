@@ -5,3 +5,4 @@ export * from './ads';
 export * as metaCapi from './meta-capi';
 export * as webhook from './webhook';
 export * as geo from './geo';
+export * as ptax from './ptax';

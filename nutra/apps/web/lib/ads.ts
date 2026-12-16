@@ -1,9 +1,9 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
 import {
-  adAccountsDiscovered, adAppCredentials, adLoginFailed, adLoginToken, adSyncClaim, adSyncFailed, adSyncRelease, adSyncTargets, getAdAccount, storeAdCampaignStatus, storeAdSync, type AdProvider,
+  adAccountsDiscovered, adAppCredentials, adLoginFailed, adLoginToken, adSyncClaim, adSyncFailed, adSyncRelease, adSyncTargets, getAdAccount, storeAdCampaignStatus, storeAdSync, storeAdFx, type AdProvider,
 } from '@nutra/domain';
-import { AdsApiError, googleAds, metaAds } from '@nutra/integrations';
+import { AdsApiError, googleAds, metaAds, ptax } from '@nutra/integrations';
 import { businessDate } from '@nutra/shared';
 import { adsEnv } from './env';
 
@@ -100,11 +100,13 @@ export async function syncAccount(run: Runner, org: string, accountId: string, o
       res = await googleAds.googleDaily(c.google, await googleAds.googleAccessToken(c.google, secret), acc.externalId, acc.managerId, from, to);
     }
     const currency = res.currency ?? acc.currency;
-    if (currency && currency !== 'BRL') {
-      await run((tx) => adSyncFailed(tx, org, accountId, `A conta usa ${currency}. Só contas em reais (BRL) entram no investimento.`));
-      return { ok: false, message: `A conta usa ${currency}; só contas em reais são importadas.` };
-    }
-    const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, res.rows, currency));
+    // Conta em outra moeda (ex.: USD): o gasto de cada dia vira reais pela PTAX de venda daquele dia (Banco Central).
+    const foreign = currency && currency !== 'BRL' ? currency : null;
+    const rates = foreign ? await ptax.ptaxDailyRates(foreign, from, to, fetch, acc.provider) : [];
+    const rateOf = new Map(rates.map((r) => [r.day, r.rate]));
+    const rows = foreign ? res.rows.map((r) => ({ ...r, spendCents: ptax.convertCents(r.spendCents, rateOf.get(r.day)!) })) : res.rows;
+    const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, rows, currency));
+    if (foreign) await run((tx) => storeAdFx(tx, org, accountId, foreign, rates));
     if (res.campaigns?.length) await run((tx) => storeAdCampaignStatus(tx, org, accountId, res.campaigns!));
     if (!res.rows.length && res.emptyReason) {
       // importação feita, mas sem gasto: guarda o motivo para aparecer na conta em Conexões
@@ -116,7 +118,7 @@ export async function syncAccount(run: Runner, org: string, accountId: string, o
     console.error('[ads sync]', acc.provider, errDetail(e));
     const limited = e instanceof AdsApiError && /limitou/.test(e.message);
     if (!(opts.quiet && limited)) await run((tx) => adSyncFailed(tx, org, accountId, errText(e)));
-    if (e instanceof AdsApiError && /expirou|removido/.test(e.message)) await run((tx) => adLoginFailed(tx, org, acc.loginId!, e.message));
+    if (e instanceof AdsApiError && /expirou|removido|app anterior/.test(e.message)) await run((tx) => adLoginFailed(tx, org, acc.loginId!, e.message));
     return { ok: false, message: errText(e) };
   }
 }

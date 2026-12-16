@@ -3,7 +3,7 @@ import type { Db } from '@nutra/database';
 import {
   adAccountsDiscovered, adAppCredentials, adAppStatus, amPlatformAdmin, adLoginToken, addMember, adSyncTargets, beginAdOAuth, chooseAdAccounts, createCampaign, createDemoOrganization,
   attributeInbound, createOrganization, finishAdOAuth, ingestInbound, trafficDashboard, linkPlatformCampaign, listAdAccounts, listAdLogins, listAdSpend, listCampaigns, listIntegrations,
-  listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdLogin, storeAdSync,
+  listPlatformCampaigns, marketingReport, recordAdSpend, removeAdApp, removeAdLogin, saveAdApp, storeAdFx, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -71,7 +71,13 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     const conv = async () => (await asService(db, (tx) => tx.query('select campaign_id, attribution from public.conversations where organization_id = $1 and contact_wa_id = $2', [org, '5591971000001']))).rows[0]!;
     expect((await conv()).campaign_id).toBeNull();
     expect(await asService(db, (tx) => storeAdSync(tx, org, brl.id, ago(89), today(), rows, 'BRL'))).toBe(3);
-    await asService(db, (tx) => storeAdSync(tx, org, usd.id, ago(89), today(), [{ day: ago(1), campaignId: '777', campaignName: 'Fora', spendCents: 99999, impressions: 1, clicks: 1 }], 'USD'));
+    // conta em dólar: a importação já grava em reais (US$ 10,00 × PTAX 5,73440 = R$ 57,34) e guarda a cotação usada
+    await asService(db, (tx) => storeAdSync(tx, org, usd.id, ago(89), today(), [{ day: ago(1), campaignId: '777', campaignName: 'Dólar', spendCents: 5734, impressions: 1, clicks: 1 }], 'USD'));
+    expect(await asService(db, (tx) => storeAdFx(tx, org, usd.id, 'USD', [{ day: ago(1), rate: '5.73440', quoteDate: ago(1), bulletin: 'Fechamento' }]))).toBe(1);
+    expect((await asUser(db, owner.id, (tx) => tx.query('select currency, rate::text, bulletin from public.ad_fx_daily where ad_account_id = $1', [usd.id]))).rows)
+      .toEqual([{ currency: 'USD', rate: '5.73440', bulletin: 'Fechamento' }]);
+    await expect(asUser(db, seller.id, (tx) => storeAdFx(tx, org, usd.id, 'USD', [{ day: ago(1), rate: '1.00000', quoteDate: ago(1), bulletin: 'Fechamento' }]))).rejects.toThrow();
+    await expect(asService(db, (tx) => storeAdFx(tx, org, usd.id, 'BRL', [{ day: ago(1), rate: '1.00000', quoteDate: ago(1), bulletin: 'Fechamento' }]))).rejects.toThrow();
 
     const camps = await asUser(db, owner.id, (tx) => listCampaigns(tx, org));
     const reels = camps.find((c) => c.name === 'Reels')!;
@@ -90,9 +96,9 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     expect(dash.ads.find((a) => a.adId === '9002')!.spendCents).toBe(2000);
     await expect(asUser(db, seller.id, (tx) => tx.query('select public.traffic_ads($1,$2,$3)', [org, ago(10), today()]))).rejects.toThrow();
 
-    // relatório: importado entra; manual do mesmo dia/campanha é substituído; conta USD não soma
+    // relatório: importado entra; manual do mesmo dia/campanha é substituído; conta em dólar soma já convertida
     let rep = await asUser(db, owner.id, (tx) => marketingReport(tx, org, { from: ago(10), to: today() }));
-    expect(rep.totals.spendCents).toBe(17000);
+    expect(rep.totals.spendCents).toBe(17000 + 5734);
 
     // ajuste manual: 501 vai para "Stories"; reimportar não desfaz
     await asUser(db, owner.id, (tx) => linkPlatformCampaign(tx, org, { platformCampaignId: platform.find((p) => p.externalId === '501')!.id, campaignId: stories }));
@@ -102,11 +108,11 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     await asUser(db, owner.id, (tx) => linkPlatformCampaign(tx, org, { platformCampaignId: platform.find((p) => p.externalId === '502')!.id, campaignId: '' }));
     await asService(db, (tx) => storeAdSync(tx, org, brl.id, ago(29), today(), rows, 'BRL'));
     rep = await asUser(db, owner.id, (tx) => marketingReport(tx, org, { from: ago(10), to: today() }));
-    expect(rep.totals.spendCents).toBe(15000);
+    expect(rep.totals.spendCents).toBe(15000 + 5734);
 
     // desmarcar a conta tira o importado
     await asUser(db, owner.id, (tx) => chooseAdAccounts(tx, org, { loginId, accountIds: [usd.id] }));
-    expect((await asUser(db, owner.id, (tx) => listAdSpend(tx, org))).filter((s) => s.source !== 'manual')).toHaveLength(0);
+    expect((await asUser(db, owner.id, (tx) => listAdSpend(tx, org))).filter((s) => s.source !== 'manual').map((s) => [s.campaignName, s.spendCents])).toEqual([['Dólar', 5734]]);
     await asUser(db, owner.id, (tx) => chooseAdAccounts(tx, org, { loginId, accountIds: [brl.id] }));
 
     // rotina diária: só contas marcadas com login; com idade mínima, pula as recém-importadas

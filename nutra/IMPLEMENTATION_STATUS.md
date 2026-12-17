@@ -1,6 +1,6 @@
 # Status de implementação — Nutra
 
-Atualizado em 2026-12-03. Legenda: ✅ feito e testado · 🟡 feito, falta validar com credenciais reais · ⏳ não iniciado.
+Atualizado em 2026-12-17. Legenda: ✅ feito e testado · 🟡 feito, falta validar com credenciais reais · ⏳ não iniciado.
 
 ## Fase 1 · Fundação — ✅ código, testes e web publicada / 🟡 worker sem host
 | Item | Estado | Evidência |
@@ -376,3 +376,12 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Escolher no painel o que ver: todas as contas, um perfil inteiro ou contas avulsas; muda Início (investido, CPA, ROAS, campanhas, anúncios, horários) e Tráfego na hora | ✅ código · testes | `tests/integration/ads-view.test.ts` |
 | A escolha fica guardada neste navegador (cookie por empresa) e vale nas duas telas; conta desmarcada em Conexões sai da escolha sozinha | ✅ | `apps/web/lib/ads-view.ts` |
 | Com contas escolhidas, o lançamento manual de investimento não entra (não pertence a uma conta) e só contam conversas/pedidos das campanhas ligadas a elas | 🟡 regra conhecida | migration `20261219000700_ads_view_filter` |
+
+## Varredura das telas em produção, logado como proprietário (17/12/2026)
+| Item | Estado | Evidência |
+|---|---|---|
+| As 63 telas do menu (inclusive pedido, cliente, fluxo e funil abertos, e as páginas de integração) abertas no site publicado, uma a uma, no navegador | ✅ nenhuma quebra, nenhum "undefined/NaN/Invalid Date" na tela | varredura com janela auxiliar no Chrome logado; erros do servidor dos últimos 7 dias (Vercel) só da Meta fora do ar/limite e da troca de app em 16/12 |
+| Pedido antigo da AfterPay que chega pelo aviso já concluído/furtado era gravado com a hora do aviso (6 pedidos, #931–#936; #936 aparecia como venda de hoje) | ✅ corrigido no código · ⏳ migration `20261219000800_afterpay_created_at` não aplicada em produção | `afterpay_set_created` corrige a data quando a listagem da API traz `created_at` mais antigo; a migration volta o cursor para 10/12 e a conferência relê esses pedidos. Teste em `afterpay.test.ts` |
+| Gráfico "Entradas e saídas" com período de um dia repetia a data três vezes | ✅ corrigido | `financeiro/page.tsx` |
+| Aviso do `pg` "client.query() quando já está executando" em várias telas (consultas em paralelo na mesma transação) | 🟡 conhecido, sem erro hoje; quebra só no pg 9 | logs da Vercel |
+| Dados que dependem do cadastro: 1 produto (Urovix) com custo R$ 0 (margem aparece 100%), estoque sem contagem, 1 pessoa na equipe | ⏳ cadastro do usuário | telas Produtos e Estoque |

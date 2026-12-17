@@ -93,5 +93,9 @@ export interface AfterpayApplyInput {
 export async function afterpayApply(tx: Tx, orgId: string, i: AfterpayApplyInput): Promise<string> {
   const { rows } = await tx.query<{ r: string }>('select public.afterpay_apply($1,$2,$3,$4,$5,$6,$7) as r',
     [orgId, i.key, i.status, JSON.stringify(i.order), JSON.stringify(i.extra), i.at, i.quiet]);
+  // O aviso (webhook) não traz a data da venda; a listagem traz: corrige pedido gravado com a hora do aviso.
+  const created = i.extra.created_at && !Number.isNaN(Date.parse(i.extra.created_at)) ? new Date(i.extra.created_at) : null;
+  const code = typeof i.order.code === 'string' ? i.order.code : null;
+  if (created && code) await tx.query('select public.afterpay_set_created($1,$2,$3)', [orgId, code, created]);
   return rows[0]?.r ?? '';
 }

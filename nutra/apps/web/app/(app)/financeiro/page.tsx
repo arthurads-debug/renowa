@@ -127,8 +127,8 @@ function CashChart({ series }: { series: { key: string; label: string; in: numbe
         })}
       </svg>
       {series.length > 0 && (
-        <div className="mt-2 flex justify-between text-[10px] text-forest-300">
-          <span>{series[0]!.label}</span><span>{series[Math.floor((series.length - 1) / 2)]!.label}</span><span>{series[series.length - 1]!.label}</span>
+        <div className={`mt-2 flex text-[10px] text-forest-300 ${series.length === 1 ? 'justify-center' : 'justify-between'}`}>
+          {[...new Set([0, Math.floor((series.length - 1) / 2), series.length - 1])].map((i) => <span key={i}>{series[i]!.label}</span>)}
         </div>
       )}
     </div>

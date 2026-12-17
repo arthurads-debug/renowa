@@ -115,6 +115,25 @@ d('AfterPay: pedidos importados e situação acompanhada (Postgres real)', () =>
     expect(await row('ORD-AP0005')).toMatchObject({ logistics_status: 'returned', financial_status: 'frustrated' });
   });
 
+  it('pedido antigo que chega pelo aviso já concluído volta para a data real da venda quando a listagem a traz', async () => {
+    await apply('idem-0016-aaaa', 'furtado', order('ORDOLD0001'), { label: 'Pedido Furtado' });
+    const before = await row('ORDOLD0001');
+    expect(Date.now() - new Date(before.created_at).getTime()).toBeLessThan(60_000); // aviso não traz a data: hora do aviso
+    const real = '2026-11-20T15:30:00Z';
+    // listagem da API (sem chave), com created_at
+    await asService(db, async (tx) => (await import('@nutra/domain')).afterpayApply(tx, org,
+      { key: null, status: 'furtado', order: order('ORDOLD0001'), extra: { created_at: real }, at: new Date(), quiet: false }));
+    const after = await row('ORDOLD0001');
+    expect(new Date(after.created_at).toISOString()).toBe('2026-11-20T15:30:00.000Z');
+    expect(new Date(after.confirmed_at).toISOString()).toBe('2026-11-20T15:30:00.000Z');
+    // data mais nova que a gravada não muda nada
+    await asService(db, async (tx) => (await import('@nutra/domain')).afterpayApply(tx, org,
+      { key: null, status: 'furtado', order: order('ORDOLD0001'), extra: { created_at: '2026-12-01T00:00:00Z' }, at: new Date(), quiet: false }));
+    expect(new Date((await row('ORDOLD0001')).created_at).toISOString()).toBe('2026-11-20T15:30:00.000Z');
+    // só o serviço chama
+    await expect(asUser(db, owner.id, (tx) => tx.query('select public.afterpay_set_created($1,$2,$3)', [org, 'ORDOLD0001', real]))).rejects.toThrow();
+  });
+
   it('histórico entra em silêncio: sem notificação, sem baixa de estoque, sem eventos de automação', async () => {
     // automações, Meta e avisos só reagem a *_status_changed e notification.created (o registro de auditoria não dispara nada)
     const acting = "select count(*)::int n from public.outbox_events where organization_id = $1 and (event_type like 'order.%status_changed' or event_type = 'notification.created')";

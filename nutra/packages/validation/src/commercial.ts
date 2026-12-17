@@ -170,3 +170,22 @@ export const commissionVersionInput = z.object({
 });
 export const reportInput = z.object({ from: day, to: day, group: z.enum(['day', 'seller', 'product']).default('day') })
   .refine((p) => p.to >= p.from, 'o fim deve ser depois do início');
+
+/** Lançamento rápido de pedido pela vendedora: cliente, endereço e itens numa tela só. */
+export const quickOrderInput = z.object({
+  name: z.string().trim().min(2, 'nome do cliente').max(160),
+  phone: phoneBR,
+  cpf: opt(cpf),
+  zip: z.preprocess(digits, z.string().length(8, 'CEP com 8 dígitos')),
+  street: z.string().trim().min(2, 'rua').max(200),
+  number: z.string().trim().min(1, 'número').max(20),
+  complement: opt(z.string().trim().max(120)),
+  district: z.string().trim().min(2, 'bairro').max(120),
+  city: z.string().trim().min(2, 'cidade').max(120),
+  state: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'UF com 2 letras'),
+  items: z.array(z.object({ productId: opt(uuid), kitId: opt(uuid), quantity: z.coerce.number().int().min(1).max(1000) })
+    .refine((i) => Boolean(i.productId) !== Boolean(i.kitId), 'escolha um produto ou um kit')).min(1, 'adicione ao menos um item').max(30),
+  discountCents: brl, shippingCents: brl,
+  notes: opt(z.string().trim().max(4000)),
+  confirm: z.preprocess((v) => v === undefined || v === null || v === '' ? true : v === true || v === 'on' || v === 'true' || v === '1', z.boolean()),
+});

@@ -144,3 +144,69 @@ export async function revenueTiersCheck(tx: Tx): Promise<number> {
   const { rows } = await guard(tx.query<{ n: number }>('select public.revenue_tiers_check() as n'));
   return n(rows[0]?.n);
 }
+
+// =====================================================================
+// Painel completo (estilo Kiwify) de uma vendedora num período
+// =====================================================================
+export interface SellerDashboard {
+  userId: string; userName: string | null; today: string; from: string; to: string; hourly: boolean;
+  series: { k: number; sold: number; orders: number; paid: number; spend: number | null }[];
+  totals: { soldCents: number; soldCount: number; paidCents: number; paidCount: number; frustrated: number; delivered: number;
+    prevSoldCents: number; prevSoldCount: number; prevPaidCents: number };
+  ads: { spend: number; impressions: number; clicks: number; conversations: number; prevSpend: number; campaigns: number;
+    byCampaign: { name: string; spend: number; conversations: number }[] };
+  commission: { rateBp: number; period: number; today: number; week: number; month: number; all: number; forecast: number; forecastOrders: number; lost: number };
+  tiers: SellerTier[];
+  topProducts: { name: string; qty: number; cents: number }[];
+  recent: { id: string; number: number; totalCents: number; commercial: string; logistics: string; financial: string; at: string; customer: string | null }[];
+}
+
+const dayStr = { parse(v: string) { if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) throw new DomainError('invalid', 'Data inválida.'); return v; } };
+
+/** Painel de uma vendedora; sem userId é a própria pessoa logada (ver outra pessoa exige team.read, conferido no banco). */
+export async function sellerDashboard(tx: Tx, org: string, raw: { userId?: string | null; from: string; to: string }): Promise<SellerDashboard> {
+  await requirePermission(tx, org, 'dashboard.read');
+  const userId = raw.userId ? uuid.parse(raw.userId) : null;
+  const from = dayStr.parse(raw.from), to = dayStr.parse(raw.to);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { rows } = await guard(tx.query<{ j: any }>('select public.seller_dashboard($1,$2,$3,$4) as j', [org, userId, from, to]));
+  const j = rows[0]!.j;
+  const t = j.totals ?? {};
+  const a = j.ads ?? {};
+  const c = j.commission ?? {};
+  return {
+    userId: j.user_id, userName: j.user_name ?? null, today: j.today, from: j.from, to: j.to, hourly: j.hourly === true,
+    series: (j.series ?? []).map((s: Record<string, Num>) => ({ k: n(s.k), sold: n(s.sold), orders: n(s.orders), paid: n(s.paid), spend: s.spend === null ? null : n(s.spend) })),
+    totals: { soldCents: n(t.sold_cents), soldCount: n(t.sold_count), paidCents: n(t.paid_cents), paidCount: n(t.paid_count), frustrated: n(t.frustrated),
+      delivered: n(t.delivered), prevSoldCents: n(t.prev_sold_cents), prevSoldCount: n(t.prev_sold_count), prevPaidCents: n(t.prev_paid_cents) },
+    ads: { spend: n(a.spend), impressions: n(a.impressions), clicks: n(a.clicks), conversations: n(a.conversations), prevSpend: n(a.prev_spend), campaigns: n(a.campaigns),
+      byCampaign: (a.by_campaign ?? []).map((x: { name: string; spend: Num; conversations: Num }) => ({ name: x.name, spend: n(x.spend), conversations: n(x.conversations) })) },
+    commission: { rateBp: n(c.rate_bp), period: n(c.period), today: n(c.today), week: n(c.week), month: n(c.month), all: n(c.all),
+      forecast: n(c.forecast), forecastOrders: n(c.forecast_orders), lost: n(c.lost) },
+    tiers: (j.tiers ?? []).map((x: { id: string; name: string; threshold: Num; reward: string | null; scope: 'month' | 'all'; metric: SellerTier['metric']; actual: Num; reached_at: string | null }) => ({
+      id: x.id, name: x.name, threshold: n(x.threshold), reward: x.reward ?? null, scope: x.scope, metric: x.metric, actual: n(x.actual), reachedAt: x.reached_at ?? null })),
+    topProducts: (j.top_products ?? []).map((x: { name: string; qty: Num; cents: Num }) => ({ name: x.name, qty: n(x.qty), cents: n(x.cents) })),
+    recent: (j.recent ?? []).map((x: { id: string; number: Num; total_cents: Num; commercial_status: string; logistics_status: string; financial_status: string; at: string; customer: string | null }) => ({
+      id: x.id, number: n(x.number), totalCents: n(x.total_cents), commercial: x.commercial_status, logistics: x.logistics_status, financial: x.financial_status, at: x.at, customer: x.customer })),
+  };
+}
+
+/** Campanhas do Facebook/Google com a vendedora dona de cada uma e o gasto dos últimos 30 dias. */
+export async function listSellerCampaigns(tx: Tx, org: string) {
+  await requirePermission(tx, org, 'marketing.read');
+  const { rows } = await guard(tx.query(`select pc.id, pc.name, a.name as account, pc.status, pc.seller_user_id,
+      (select coalesce(sum(d.spend_cents), 0) from public.ad_platform_daily d where d.platform_campaign_id = pc.id and d.day >= current_date - 30) as spend30
+    from public.ad_platform_campaigns pc join public.ad_accounts a on a.id = pc.ad_account_id
+   where pc.organization_id = $1 and a.enabled
+   order by spend30 desc, pc.name limit 300`, [org]));
+  return rows.map((r) => ({ id: r.id as string, name: r.name as string, account: r.account as string, status: r.status as string | null,
+    sellerId: r.seller_user_id as string | null, spend30: n(r.spend30) }));
+}
+
+/** Marca de qual vendedora é a campanha (o gasto dela entra no painel e no CPA da vendedora). */
+export async function setCampaignSeller(tx: Tx, org: string, raw: { campaignId: string; userId?: string | null }): Promise<void> {
+  const campaignId = uuid.parse(raw.campaignId);
+  const userId = raw.userId ? uuid.parse(raw.userId) : null;
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.ad_campaign_set_seller($1,$2,$3)', [org, campaignId, userId]));
+}

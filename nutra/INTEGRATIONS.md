@@ -243,3 +243,10 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
   - Cada pedido gera uma emissão (`public.nfe_emissions`). A rotina reserva o trabalho com `nfe_claim_work` (skip locked) e grava o resultado com `nfe_apply`.
   - Uma nota autorizada em **produção** vira registro em `public.invoices`, com DANFE pelo Nutra. O cancelamento autorizado marca a nota como cancelada.
   - Só emite para pedido confirmado, com CPF do cliente e endereço completo. Hoje só regime Simples Nacional (CSOSN); regime normal (CST com base e alíquota) não está implementado.
+
+## Lançamento rápido de pedido: endereço pelo CEP (ViaCEP, lido em 2026-12-17)
+- **ViaCEP** `GET https://viacep.com.br/ws/{cep}/json/` → `{ cep, logradouro, complemento, bairro, localidade, uf, ibge, … }`; CEP inexistente traz `"erro": "true"` (conferido em https://viacep.com.br/ e numa chamada real). Chamado pela Server Action `lookupCepAction` (o navegador não fala com terceiros), com limite de 5 s e cache; a vendedora só confere e completa o número. Uma chamada por CEP digitado, nunca em massa.
+
+## 123log (fulfillment) — pesquisa em 2026-12-17, sem documentação pública
+- Site oficial https://www.123log.com.br/ (123 LOGISTICA LTDA): estoque, separação, embalagem e postagem pelos Correios. Não há link de API, portal nem documentação aberta; `app.123log.com.br` responde 403 de fora (inclusive `/api/docs`, `/swagger`). O case da desenvolvedora (https://t4egroup.com.br/cases/123log) cita "API REST própria documentada", importação automática de Braip, Monetizze, Pag2Pay e Pagah, e rastreio por WhatsApp.
+- **Não confirmado:** URL base, autenticação, campos do pedido, estoque, webhooks e se aceitam pagamento na entrega. Nada foi escrito de memória: o Nutra ainda não envia pedidos à 123log. Próximo passo: pedir a documentação da API e um token de teste à 123log.

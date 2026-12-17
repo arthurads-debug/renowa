@@ -385,3 +385,16 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Gráfico "Entradas e saídas" com período de um dia repetia a data três vezes | ✅ corrigido | `financeiro/page.tsx` |
 | Aviso do `pg` "client.query() quando já está executando" em várias telas (consultas em paralelo na mesma transação) | 🟡 conhecido, sem erro hoje; quebra só no pg 9 | logs da Vercel |
 | Dados que dependem do cadastro: 1 produto (Urovix) com custo R$ 0 (margem aparece 100%), estoque sem contagem, 1 pessoa na equipe | ⏳ cadastro do usuário | telas Produtos e Estoque |
+
+## Painel da vendedora (estilo Kiwify) e lançamento rápido de pedido (17/12/2026) — ✅ código e testes · ✅ migration `20261220000100_seller_dashboard` aplicada em produção (17/12/2026, autorizado) · ⏳ envio à 123log
+| Item | Estado | Evidência |
+|---|---|---|
+| Meu painel: vendas do período (Hoje por hora, Ontem, 7 dias, 30 dias, Este mês) com gráfico vendido × recebido e comparação com o período anterior | ✅ | `public.seller_dashboard`; `tests/integration/seller-dashboard.test.ts` |
+| Placas acumuladas em pedidos pagos (10K → 50K → 100K → 250K → 500K → 1 Milhão), barra até a próxima | ✅ | a migration criou as 6 placas só nas organizações reais que ainda não têm placas acumuladas; editáveis em Equipe › Premiações |
+| Comissão hoje, semana, mês e total; liberada (recebido), prevista (a caminho) e perdida (frustrado/estorno) | ✅ | mesma regra de percentual do relatório de comissões |
+| Gasto com anúncio por vendedora (pela campanha), CPA por pedido e por pedido pago, custo por conversa, ROAS e lucro sobre anúncio | ✅ | gestor marca a dona de cada campanha em Tráfego › Campanhas (`public.ad_campaign_set_seller`, exige marketing.manage) |
+| Gestor vê o painel de qualquer vendedora (seletor "Ver painel de") | ✅ | exige team.read, conferido no banco |
+| Estoque, mais vendidos e últimos pedidos no painel | ✅ | |
+| Lançar pedido numa tela: WhatsApp acha cliente já cadastrado, CEP preenche o endereço (ViaCEP), produtos com estoque, já confirmado em nome da vendedora, "copiar resumo para o WhatsApp" | ✅ código e testes · 🟡 tela não conferida num navegador | `quickOrder`; uma transação só |
+| Envio automático à 123log | ⏳ | sem documentação pública da API (INTEGRATIONS.md); o pedido fica "aguardando envio" |
+| Vendedoras da AfterPay (códigos USER…) ainda sem login no Nutra | ⏳ configuração | o painel mostra dados de quem tem login; ligar o código da AfterPay a cada vendedora depois do convite |

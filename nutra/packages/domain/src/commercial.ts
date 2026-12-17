@@ -1,7 +1,7 @@
 import type { Tx } from '@nutra/database';
 import {
   addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderInput,
-  orderReceiveInput, orderTransitionInput, pipelineInput, productInput, stageInput, uuid,
+  orderReceiveInput, orderTransitionInput, phoneBR, pipelineInput, productInput, quickOrderInput, stageInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
@@ -308,4 +308,56 @@ export async function moveDeal(tx: Tx, org: string, raw: unknown): Promise<void>
 export async function listActiveMembers(tx: Tx, org: string): Promise<{ userId: string; name: string; role: string }[]> {
   const { rows } = await tx.query('select user_id, name, role_key from public.member_directory($1)', [org]);
   return rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role_key }));
+}
+
+/**
+ * Lançamento rápido pela vendedora: acha o cliente pelo telefone (ou cadastra), guarda o CPF e o endereço,
+ * cria o pedido em nome de quem lançou e, por padrão, já confirma (vai para "aguardando envio").
+ * Tudo na mesma transação: se algo falhar, nada fica pela metade.
+ */
+export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const q = quickOrderInput.parse(raw);
+  await requirePermission(tx, org, 'orders.create');
+  await requirePermission(tx, org, 'customers.manage');
+  await requirePermission(tx, org, 'customers.pii');
+  const found = await tx.query<{ id: string }>('select id from public.customers where organization_id = $1 and phone = $2', [org, q.phone]);
+  let customerId = found.rows[0]?.id;
+  if (!customerId) {
+    const { rows } = await guard(tx.query<{ id: string }>(
+      'insert into public.customers (organization_id, name, phone, owner_user_id) values ($1,$2,$3,auth.uid()) returning id', [org, q.name, q.phone]));
+    customerId = rows[0]!.id;
+  }
+  if (q.cpf) {
+    await guard(tx.query(`insert into public.customer_private (customer_id, organization_id, cpf) values ($2, $1, $3)
+      on conflict (customer_id) do update set cpf = excluded.cpf`, [org, customerId, q.cpf]));
+  }
+  const same = await tx.query<{ id: string }>(`select id from public.customer_addresses where organization_id = $1 and customer_id = $2
+      and zip = $3 and lower(trim(street)) = lower($4) and lower(trim(number)) = lower($5) and coalesce(lower(trim(complement)), '') = lower($6) limit 1`,
+    [org, customerId, q.zip, q.street, q.number, q.complement ?? '']);
+  let addressId = same.rows[0]?.id;
+  if (addressId) {
+    await guard(tx.query('update public.customer_addresses set is_default = (id = $3) where organization_id = $1 and customer_id = $2', [org, customerId, addressId]));
+  } else {
+    addressId = await addAddress(tx, org, customerId, { label: 'Entrega', zip: q.zip, street: q.street, number: q.number, complement: q.complement,
+      district: q.district, city: q.city, state: q.state });
+  }
+  const orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents: q.discountCents, shippingCents: q.shippingCents, notes: q.notes });
+  if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
+  return orderId;
+}
+
+/** Cliente pelo telefone, para o lançamento rápido preencher nome, CPF e último endereço. Sem permissão de dados pessoais, só o nome. */
+export async function findCustomerByPhone(tx: Tx, org: string, rawPhone: string) {
+  await requirePermission(tx, org, 'customers.read');
+  const parsed = phoneBR.safeParse(rawPhone);
+  if (!parsed.success) return null;
+  const { rows } = await tx.query<{ id: string; name: string }>('select id, name from public.customers where organization_id = $1 and phone = $2', [org, parsed.data]);
+  const c = rows[0];
+  if (!c) return null;
+  const pii = await has(tx, org, 'customers.pii');
+  if (!pii) return { id: c.id, name: c.name, cpf: null, address: null };
+  const cpf = (await tx.query<{ cpf: string | null }>('select cpf from public.customer_private where customer_id = $1', [c.id])).rows[0]?.cpf ?? null;
+  const a = (await tx.query(`select zip, street, number, complement, district, city, state from public.customer_addresses
+      where organization_id = $1 and customer_id = $2 order by is_default desc, updated_at desc limit 1`, [org, c.id])).rows[0] ?? null;
+  return { id: c.id, name: c.name, cpf, address: a as { zip: string; street: string; number: string; complement: string | null; district: string; city: string; state: string } | null };
 }

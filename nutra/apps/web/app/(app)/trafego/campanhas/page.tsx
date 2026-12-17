@@ -1,4 +1,6 @@
-import { listCampaigns } from '@nutra/domain';
+import { listActiveMembers, listCampaigns, listSellerCampaigns } from '@nutra/domain';
+import { formatBRL } from '@nutra/shared';
+import { setCampaignSellerAction } from '../../vendedor/actions';
 import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
@@ -28,7 +30,13 @@ function Fields({ c }: { c?: { name: string; platform: string; adIds: string[]; 
 export default async function Page() {
   const ctx = await requirePermission('marketing.read');
   const canManage = ctx.permissions.has('marketing.manage');
-  const rows = await asCurrentUser((tx) => listCampaigns(tx, ctx.org.organizationId, { includeArchived: true }));
+  const org = ctx.org.organizationId;
+  const [rows, platform, members] = await asCurrentUser(async (tx) => [
+    await listCampaigns(tx, org, { includeArchived: true }),
+    await listSellerCampaigns(tx, org),
+    canManage ? await listActiveMembers(tx, org) : [],
+  ] as const);
+  const nameOf = new Map(members.map((m) => [m.userId, m.name]));
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Campanhas"
@@ -41,6 +49,31 @@ export default async function Page() {
           <ActionForm action={createCampaignAction} submit="Criar campanha" reset className="mt-4 grid items-end gap-3 sm:grid-cols-6"><Fields /></ActionForm>
         </details>
       )}
+
+      {/* Campanhas do Facebook/Google por vendedora: o gasto vai para o painel dela (CPA, ROAS) */}
+      <section id="vendedoras" className="card">
+        <h2 className="font-bold text-forest-900">Campanhas dos anúncios por vendedora</h2>
+        <p className="mt-1 text-sm text-forest-500">Marque de quem é cada campanha. O gasto dela entra no painel da vendedora, com CPA, custo por conversa e ROAS.</p>
+        {platform.length === 0 ? <p className="mt-4 text-sm text-forest-400">Nenhuma campanha importada das contas de anúncio ativas.</p> : (
+          <ul className="mt-4 divide-y divide-forest-100">{platform.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-forest-900">{c.name}</p>
+                <p className="text-xs text-forest-400">{c.account} · {formatBRL(c.spend30)} nos últimos 30 dias</p>
+              </div>
+              {canManage ? (
+                <ActionForm action={setCampaignSellerAction} submit="Salvar" submitClass="btn-secondary !py-1.5" inline className="flex items-center gap-2">
+                  <input type="hidden" name="campaignId" value={c.id} />
+                  <select name="userId" defaultValue={c.sellerId ?? ''} className="input !w-52 !py-1.5" aria-label={`Vendedora da campanha ${c.name}`}>
+                    <option value="">Sem vendedora</option>
+                    {members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+                  </select>
+                </ActionForm>
+              ) : <span className="text-sm text-forest-500">{c.sellerId ? nameOf.get(c.sellerId) ?? 'Vendedora' : 'Sem vendedora'}</span>}
+            </li>))}
+          </ul>
+        )}
+      </section>
 
       {rows.length === 0 ? <EmptyState title="Nenhuma campanha" text={canManage ? 'Crie a primeira campanha para gerar o código e os links de rastreio.' : 'As campanhas criadas pelo marketing aparecem aqui.'} /> : (
         <ul className="space-y-3">{rows.map((c) => (

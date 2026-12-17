@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { sellerPanel, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
-import { formatBRL, GOAL_METRICS, type GoalMetric } from '@nutra/shared';
+import { listActiveMembers, listProducts, sellerDashboard, sellerPanel, type SellerDashboard, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
+import { businessDate, formatBRL, GOAL_METRICS, type GoalMetric } from '@nutra/shared';
 import { Icon } from '@/components/ui/icons';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { AskClaudia } from './ask-claudia';
+import { SalesChart, SpendBars, type Point } from './charts';
 
 export const metadata = { title: 'Meu painel' };
 export const dynamic = 'force-dynamic';
@@ -119,20 +120,101 @@ function FollowItem({ n, label, href, tone = 'warn' }: { n: number; label: strin
   );
 }
 
-export default async function Page() {
+
+// ---------------------------------------------------------------------
+// Período (Hoje abre por hora, como a Kiwify) e comparação com o período anterior
+// ---------------------------------------------------------------------
+const PERIODS = { hoje: 'Hoje', ontem: 'Ontem', '7d': '7 dias', '30d': '30 dias', mes: 'Este mês' } as const;
+type PeriodKey = keyof typeof PERIODS;
+const addDays = (iso: string, d: number) => { const t = new Date(`${iso}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+function range(k: PeriodKey, today: string): { from: string; to: string } {
+  if (k === 'ontem') return { from: addDays(today, -1), to: addDays(today, -1) };
+  if (k === '7d') return { from: addDays(today, -6), to: today };
+  if (k === '30d') return { from: addDays(today, -29), to: today };
+  if (k === 'mes') return { from: `${today.slice(0, 8)}01`, to: today };
+  return { from: today, to: today };
+}
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const div = (a: number, b: number) => (b > 0 ? a / b : null);
+const money = (v: number | null) => (v === null ? '—' : formatBRL(Math.round(v)));
+const pctTxt = (v: number | null) => (v === null ? '—' : `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`);
+
+function Delta({ now, before, invert = false }: { now: number; before: number; invert?: boolean }) {
+  if (before <= 0) return now > 0 ? <span className="text-xs font-semibold text-leaf-600">novo</span> : null;
+  const d = (now - before) / before;
+  const good = invert ? d <= 0 : d >= 0;
+  return <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${good ? 'bg-leaf-500/10 text-leaf-600' : 'bg-red-500/10 text-red-600'}`}>{d >= 0 ? '▲' : '▼'} {Math.abs(Math.round(d * 100))}%</span>;
+}
+
+function Kpi({ label, value, sub, children }: { label: string; value: string; sub?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="card !p-4">
+      <p className="flex items-center justify-between gap-2 text-[13px] font-medium text-forest-500"><span>{label}</span>{children}</p>
+      <p className="mt-1 text-[22px] font-bold tabular-nums text-forest-900">{value}</p>
+      {sub && <p className="text-xs text-forest-400">{sub}</p>}
+    </div>
+  );
+}
+
+const STATUS: Record<string, [string, string]> = {
+  awaiting_shipment: ['Aguardando envio', 'bg-amber-500/10 text-amber-700'], posted: ['Postado', 'bg-sky-500/10 text-sky-700'],
+  in_transit: ['Em trânsito', 'bg-sky-500/10 text-sky-700'], out_for_delivery: ['Saiu para entrega', 'bg-sky-500/10 text-sky-700'],
+  delivered: ['Entregue', 'bg-leaf-500/10 text-leaf-700'], awaiting_pickup: ['Aguardando retirada', 'bg-amber-500/10 text-amber-700'],
+  returning: ['Voltando', 'bg-red-500/10 text-red-600'], returned: ['Devolvido', 'bg-red-500/10 text-red-600'], incident: ['Ocorrência', 'bg-red-500/10 text-red-600'],
+};
+function OrderBadge({ o }: { o: SellerDashboard['recent'][number] }) {
+  if (o.commercial === 'draft') return <span className="rounded-full bg-forest-50 px-2 py-0.5 text-[11px] text-forest-500">Rascunho</span>;
+  if (o.financial === 'received') return <span className="rounded-full bg-leaf-500/10 px-2 py-0.5 text-[11px] font-semibold text-leaf-700">Pago</span>;
+  if (o.financial === 'frustrated') return <span className="rounded-full bg-red-500/10 px-2 py-0.5 text-[11px] text-red-600">Frustrado</span>;
+  const [t, c] = STATUS[o.logistics] ?? [o.logistics, 'bg-forest-50 text-forest-500'];
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] ${c}`}>{t}</span>;
+}
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; v?: string }> }) {
   const ctx = await requirePermission('conversations.reply');
   const org = ctx.org.organizationId;
-  const [p, name] = await asCurrentUser(async (tx) => [
-    await sellerPanel(tx, org),
+  const sp = await searchParams;
+  const period: PeriodKey = sp.p && sp.p in PERIODS ? (sp.p as PeriodKey) : 'hoje';
+  const canTeam = ctx.permissions.has('team.read');
+  const viewing = canTeam && sp.v && /^[0-9a-f-]{36}$/i.test(sp.v) && sp.v !== ctx.user.id ? sp.v : null;
+  const today = businessDate();
+  const { from, to } = range(period, today);
+  const [p, d, name, members, products] = await asCurrentUser(async (tx) => [
+    viewing ? null : await sellerPanel(tx, org),
+    await sellerDashboard(tx, org, { userId: viewing, from, to }),
     (await tx.query<{ n: string | null }>('select full_name as n from public.profiles where id = auth.uid()')).rows[0]?.n ?? null,
-  ] as [SellerPanel, string | null]);
-  const first = name?.trim().split(/\s+/)[0] ?? '';
-  const u = p.urgent;
-  const tracks = (['all', 'month'] as const).map((sc) => p.tiers.filter((t) => t.scope === sc)).filter((g) => g.length > 0);
-  const followTotal = p.follow.unpaid + p.follow.drafts + p.follow.incidents + p.follow.awaitingShipment;
+    canTeam ? await listActiveMembers(tx, org) : [],
+    await listProducts(tx, org, true).catch(() => []),
+  ] as [SellerPanel | null, SellerDashboard, string | null, { userId: string; name: string; role: string }[], Awaited<ReturnType<typeof listProducts>>]);
+  const first = (viewing ? d.userName : name)?.trim().split(/\s+/)[0] ?? '';
+  const qs = (o: { p?: string; v?: string | null }) => {
+    const u = new URLSearchParams(); const pp = o.p ?? period; const vv = o.v === undefined ? viewing : o.v;
+    if (pp !== 'hoje') u.set('p', pp); if (vv) u.set('v', vv);
+    const s = u.toString(); return s ? `/vendedor?${s}` : '/vendedor';
+  };
+
+  const t = d.totals;
+  const points: Point[] = d.series.map((s) => ({
+    label: d.hourly ? `${String(s.k).padStart(2, '0')}h` : ddmm(addDays(d.from, s.k)), sold: s.sold, paid: s.paid, orders: s.orders, spend: s.spend,
+  }));
+  const ticket = div(t.soldCents, t.soldCount);
+  const a = d.ads;
+  const cpaOrder = div(a.spend, t.soldCount);
+  const cpaPaid = div(a.spend, t.paidCount);
+  const cpConv = div(a.spend, a.conversations);
+  const roas = div(t.paidCents, a.spend);
+  const c = d.commission;
+  const rate = (c.rateBp / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const allTiers = d.tiers.filter((x) => x.scope === 'all');
+  const monthTiers = d.tiers.filter((x) => x.scope === 'month');
+  const stockRows = products.filter((x) => x.stock !== null).sort((x, y) => (x.stock ?? 0) - (y.stock ?? 0));
+  const noStockCount = products.length - stockRows.length;
+
+  const u = p?.urgent ?? null;
+  const followTotal = p ? p.follow.unpaid + p.follow.drafts + p.follow.incidents + p.follow.awaitingShipment : 0;
   const prompts = [
     u && u.count > 0 ? 'Quais leads urgentes devo atender primeiro e o que falar com cada um?' : 'Quais clientes eu deveria chamar hoje?',
-    p.targets.length ? 'Quanto falta para eu bater minha meta e como chegar lá?' : 'Como estão minhas vendas este mês?',
+    'Quanto falta para a próxima placa e como chegar lá?',
     'Quais pedidos meus foram entregues e ainda não foram pagos?',
   ];
 
@@ -140,122 +222,233 @@ export default async function Page() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="page-eyebrow">Meu painel</p>
-          <h1 className="mt-1 text-2xl font-bold text-forest-900 sm:text-3xl">{greeting()}{first ? `, ${first}` : ''}</h1>
+          <p className="page-eyebrow">{viewing ? 'Painel da vendedora' : 'Meu painel'}</p>
+          <h1 className="mt-1 text-2xl font-bold text-forest-900 sm:text-3xl">{viewing ? d.userName ?? 'Vendedora' : `${greeting()}${first ? `, ${first}` : ''}`}</h1>
           <p className="text-sm capitalize text-forest-400">{longDate()}</p>
         </div>
-        {p.rank.sellers > 1 && (
-          <span className="inline-flex items-center gap-2 rounded-full border border-forest-100 bg-white px-3 py-1.5 text-sm text-forest-700">
-            <Icon name="trophy" className="h-4 w-4 text-leaf-600" /> <strong>{p.rank.position}º</strong> de {p.rank.sellers} no mês
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {p && p.rank.sellers > 1 && (
+            <span className="inline-flex items-center gap-2 rounded-full border border-forest-100 bg-white px-3 py-1.5 text-sm text-forest-700">
+              <Icon name="trophy" className="h-4 w-4 text-leaf-600" /> <strong>{p.rank.position}º</strong> de {p.rank.sellers} no mês
+            </span>
+          )}
+          {ctx.permissions.has('orders.create') && !viewing && (
+            <Link href="/vendedor/pedido" className="btn inline-flex items-center gap-2"><Icon name="bag" className="h-4 w-4" /> Lançar pedido</Link>
+          )}
+        </div>
       </header>
 
+      {/* Filtros: período e, para gestores, de quem é o painel */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="inline-flex rounded-full border border-forest-100 bg-white p-1 text-sm" aria-label="Período">
+          {(Object.keys(PERIODS) as PeriodKey[]).map((k) => (
+            <Link key={k} href={qs({ p: k })} className={`rounded-full px-3 py-1.5 transition ${k === period ? 'bg-forest-900 font-semibold text-white' : 'text-forest-500 hover:text-forest-900'}`}>{PERIODS[k]}</Link>
+          ))}
+        </nav>
+        {canTeam && members.length > 0 && (
+          <form action="/vendedor" className="flex items-center gap-2 text-sm">
+            {period !== 'hoje' && <input type="hidden" name="p" value={period} />}
+            <label className="text-forest-500" htmlFor="v">Ver painel de</label>
+            <select id="v" name="v" defaultValue={viewing ?? ''} className="input !w-auto !py-1.5">
+              <option value="">Mim</option>
+              {members.filter((m) => m.userId !== ctx.user.id).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+            </select>
+            <button className="btn-secondary !py-1.5">Ver</button>
+          </form>
+        )}
+      </div>
+
       {/* Leads urgentes: passaram pela automação e esperam uma pessoa */}
-      {u && (
-        <section className={`relative overflow-hidden rounded-3xl p-6 text-white sm:p-7 ${u.count > 0 ? 'bg-forest-900' : 'bg-forest-800'}`}>
-          <span aria-hidden className={`absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl ${u.count > 0 ? 'bg-lime-300/25' : 'bg-leaf-500/20'}`} />
+      {u && u.count > 0 && (
+        <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white sm:p-7">
+          <span aria-hidden className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-lime-300/25 blur-3xl" />
           <div className="relative grid gap-6 lg:grid-cols-[minmax(0,260px)_1fr]">
             <div>
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-lime-200/80">
-                {u.count > 0 && <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-300 opacity-70" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-lime-300" /></span>}
+                <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime-300 opacity-70" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-lime-300" /></span>
                 Atendimento urgente
               </p>
               <p className="mt-2 text-6xl font-extrabold tabular-nums leading-none">{u.count}</p>
               <p className="mt-2 text-sm text-white/60">{u.count === 1 ? 'lead passou' : 'leads passaram'} por todo o funil de automação e {u.count === 1 ? 'espera' : 'esperam'} uma pessoa responder.</p>
-              {p.service && (
-                <div className="mt-4 flex flex-wrap gap-2 text-xs">
-                  <Link href="/atendimentos" className="rounded-full bg-white/10 px-3 py-1 hover:bg-white/15">{p.service.mineUnread} minhas com mensagem nova</Link>
-                  <Link href="/atendimentos" className="rounded-full bg-white/10 px-3 py-1 hover:bg-white/15">{p.service.queue} na fila sem atendente</Link>
-                </div>
-              )}
             </div>
-            {u.items.length === 0 ? (
-              <div className="grid place-items-center rounded-2xl border border-white/10 p-6 text-center text-sm text-white/60">
-                <div><Icon name="check" className="mx-auto h-6 w-6 text-lime-300" /><p className="mt-2">Ninguém esperando. Bom trabalho!</p></div>
-              </div>
-            ) : (
-              <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.03]">{u.items.map((l) => (
-                <li key={l.id}>
-                  <Link href={`/atendimentos/${l.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[.05]">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lime-300/15 text-sm font-bold text-lime-200">{l.name.slice(0, 1).toUpperCase()}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2"><span className="truncate font-semibold">{l.name}</span>{!l.mine && <span className="rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">fila</span>}</span>
-                      {l.preview && <span className="block truncate text-xs text-white/50">{l.preview}</span>}
-                    </span>
-                    <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{waited(l.since)}</span><span className="text-white/40">esperando</span></span>
-                  </Link>
-                </li>))}
-              </ul>
-            )}
+            <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.03]">{u.items.map((l) => (
+              <li key={l.id}>
+                <Link href={`/atendimentos/${l.id}`} className="flex items-center gap-3 px-4 py-3 transition hover:bg-white/[.05]">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-lime-300/15 text-sm font-bold text-lime-200">{l.name.slice(0, 1).toUpperCase()}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2"><span className="truncate font-semibold">{l.name}</span>{!l.mine && <span className="rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">fila</span>}</span>
+                    {l.preview && <span className="block truncate text-xs text-white/50">{l.preview}</span>}
+                  </span>
+                  <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{waited(l.since)}</span><span className="text-white/40">esperando</span></span>
+                </Link>
+              </li>))}
+            </ul>
           </div>
         </section>
       )}
 
-      {/* Vendas */}
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="card !p-4">
-          <p className="text-[13px] font-medium text-forest-500">Vendi hoje</p>
-          <p className="mt-1 text-[26px] font-bold tabular-nums text-forest-900">{formatBRL(p.sales.todayCents)}</p>
-          <p className="text-xs text-forest-400">{p.sales.todayOrders} pedido{p.sales.todayOrders === 1 ? '' : 's'} · ontem {formatBRL(p.sales.yesterdayCents)}</p>
+      {/* Vendas: número grande, comparação e gráfico (estilo Kiwify) + placa acumulada */}
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="card">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-forest-500">Vendas · {PERIODS[period].toLowerCase()}</p>
+              <p className="mt-1 flex items-center gap-3 text-4xl font-extrabold tabular-nums text-forest-900">{formatBRL(t.soldCents)} <Delta now={t.soldCents} before={t.prevSoldCents} /></p>
+              <p className="mt-1 text-sm text-forest-400">{t.soldCount} pedido{t.soldCount === 1 ? '' : 's'} · recebido <strong className="text-leaf-600">{formatBRL(t.paidCents)}</strong> <span className="text-forest-300">· período anterior {formatBRL(t.prevSoldCents)}</span></p>
+            </div>
+            <div className="flex gap-4 text-xs text-forest-500">
+              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-leaf-500" /> Vendido</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-forest-900" /> Recebido</span>
+            </div>
+          </div>
+          <div className="mt-4">{t.soldCount === 0 && t.paidCents === 0
+            ? <div className="grid h-[220px] place-items-center rounded-2xl border border-dashed border-forest-100 text-sm text-forest-400">Nenhuma venda {period === 'hoje' ? 'hoje ainda' : 'no período'}. O gráfico aparece com a primeira venda.</div>
+            : <SalesChart points={points} />}</div>
         </div>
-        <div className="card !p-4">
-          <p className="text-[13px] font-medium text-forest-500">Vendi no mês</p>
-          <p className="mt-1 text-[26px] font-bold tabular-nums text-forest-900">{formatBRL(p.sales.monthCents)}</p>
-          <p className="text-xs text-forest-400">{p.sales.monthOrders} pedido{p.sales.monthOrders === 1 ? '' : 's'} confirmados</p>
-        </div>
-        <div className="card !p-4">
-          <p className="text-[13px] font-medium text-forest-500">Recebido no mês</p>
-          <p className="mt-1 text-[26px] font-bold tabular-nums text-leaf-600">{formatBRL(p.sales.monthReceivedCents)}</p>
-          <p className="text-xs text-forest-400">dos meus pedidos</p>
+
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-forest-900 via-forest-900 to-forest-800 p-6">
+          <span aria-hidden className="absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-lime-300/15 blur-3xl" />
+          <h2 className="relative mb-5 flex items-center gap-2 text-base font-bold text-white"><Icon name="trophy" className="h-5 w-5 text-lime-300" /> Placas · pedidos pagos</h2>
+          <div className="relative space-y-8">
+            {allTiers.length > 0 ? <TierTrack tiers={allTiers} title="Acumulado recebido" />
+              : <p className="text-sm text-white/60">Nenhuma placa ativa. O proprietário cadastra em Equipe › Premiações.</p>}
+            {monthTiers.length > 0 && <TierTrack tiers={monthTiers} title="Este mês" />}
+          </div>
         </div>
       </section>
 
-      {/* Metas */}
-      <section>
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="target" className="h-5 w-5 text-leaf-600" /> Minhas metas</h2>
-        {p.targets.length === 0 ? (
-          <p className="card text-sm text-forest-400">O proprietário ainda não definiu suas metas diária, semanal e mensal.</p>
+      {/* Indicadores do período */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi label="Ticket médio" value={money(ticket)} sub={`${t.soldCount} pedidos no período`} />
+        <Kpi label="Pedidos pagos" value={String(t.paidCount)} sub={formatBRL(t.paidCents)}><Delta now={t.paidCents} before={t.prevPaidCents} /></Kpi>
+        <Kpi label="Entregues" value={pctTxt(div(t.delivered, t.soldCount))} sub={`${t.delivered} de ${t.soldCount} do período`} />
+        <Kpi label="Frustrados" value={pctTxt(div(t.frustrated, t.soldCount))} sub={`${t.frustrated} pedido${t.frustrated === 1 ? '' : 's'}`} />
+      </section>
+
+      {/* Comissão */}
+      <section className="card">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="wallet" className="h-5 w-5 text-leaf-600" /> Comissão</h2>
+          <p className="text-xs text-forest-400">{c.rateBp > 0 ? `${rate}% sobre o valor recebido · liberada quando o pedido é pago` : 'Sem plano de comissão. O proprietário define em Equipe › Comissões.'}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {([['Hoje', c.today], ['Semana', c.week], ['Mês', c.month], ['Total', c.all]] as const).map(([l, v]) => (
+            <div key={l} className="rounded-2xl bg-forest-50/60 p-4">
+              <p className="text-xs font-medium text-forest-500">{l}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums text-forest-900">{formatBRL(v)}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <p className="rounded-xl border border-leaf-500/30 px-4 py-3 text-sm"><span className="block text-xs text-forest-500">Liberada no período</span><strong className="tabular-nums text-leaf-600">{formatBRL(c.period)}</strong></p>
+          <p className="rounded-xl border border-forest-100 px-4 py-3 text-sm"><span className="block text-xs text-forest-500">Prevista (a caminho, {c.forecastOrders} pedidos)</span><strong className="tabular-nums text-forest-900">{formatBRL(c.forecast)}</strong></p>
+          <p className="rounded-xl border border-red-500/20 px-4 py-3 text-sm"><span className="block text-xs text-forest-500">Perdida (frustrado/estorno no período)</span><strong className="tabular-nums text-red-600">{formatBRL(c.lost)}</strong></p>
+        </div>
+      </section>
+
+      {/* Tráfego da vendedora */}
+      <section className="card">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="marketing" className="h-5 w-5 text-leaf-600" /> Tráfego {viewing ? 'da vendedora' : 'das minhas campanhas'}</h2>
+          <p className="text-xs text-forest-400">{a.campaigns} campanha{a.campaigns === 1 ? '' : 's'} ligada{a.campaigns === 1 ? '' : 's'}{canTeam && <> · <Link href="/trafego/campanhas#vendedoras" className="font-semibold text-leaf-600">ligar campanhas</Link></>}</p>
+        </div>
+        {a.campaigns === 0 ? (
+          <p className="rounded-2xl border border-dashed border-forest-100 p-6 text-center text-sm text-forest-400">Nenhuma campanha do Facebook está ligada {viewing ? 'a esta vendedora' : 'a você'}. O gestor marca a dona de cada campanha em Tráfego › Campanhas; aí o gasto, o CPA e o ROAS aparecem aqui.</p>
         ) : (
-          <div className="grid gap-3 md:grid-cols-3">{p.targets.map((t) => <GoalCard key={t.period} t={t} today={p.today} />)}</div>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Kpi label="Gasto" value={formatBRL(a.spend)}><Delta now={a.spend} before={a.prevSpend} invert /></Kpi>
+              <Kpi label="CPA (pedido)" value={money(cpaOrder)} sub="gasto ÷ pedidos" />
+              <Kpi label="CPA (pago)" value={money(cpaPaid)} sub="gasto ÷ pedidos pagos" />
+              <Kpi label="Custo por conversa" value={money(cpConv)} sub={`${a.conversations} conversas`} />
+              <Kpi label="ROAS" value={roas === null ? '—' : `${roas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}×`} sub="recebido ÷ gasto" />
+              <Kpi label="Lucro sobre anúncio" value={formatBRL(t.paidCents - a.spend)} sub="recebido − gasto" />
+            </div>
+            <div className="space-y-4">
+              {!d.hourly && <div><p className="mb-2 text-xs text-forest-500"><span className="mr-3 inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-forest-300/70" /> anúncios</span><span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-leaf-500" /> recebido</span></p><SpendBars points={points} /></div>}
+              <ul className="divide-y divide-forest-100 text-sm">{a.byCampaign.map((x) => (
+                <li key={x.name} className="flex items-center justify-between gap-3 py-2"><span className="truncate text-forest-700">{x.name}</span>
+                  <span className="shrink-0 tabular-nums text-forest-900">{formatBRL(x.spend)} <span className="text-xs text-forest-400">· {x.conversations} conv.</span></span></li>))}
+                {a.byCampaign.length === 0 && <li className="py-2 text-forest-400">Sem gasto nas campanhas no período.</li>}
+              </ul>
+            </div>
+          </div>
         )}
       </section>
 
-      {/* Faixas de faturamento */}
-      {tracks.length > 0 && (
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-forest-900 via-forest-900 to-forest-800 p-6 sm:p-7">
-          <span aria-hidden className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-lime-300/15 blur-3xl" />
-          <h2 className="relative mb-5 flex items-center gap-2 text-lg font-bold text-white"><Icon name="trophy" className="h-5 w-5 text-lime-300" /> Faixas de faturamento</h2>
-          <div className="relative space-y-8">
-            {tracks.map((g) => <TierTrack key={g[0]!.scope} tiers={g} title={`${g[0]!.scope === 'month' ? 'Este mês' : 'Acumulado'} · ${g[0]!.metric === 'orders_received_cents' ? 'valor recebido' : 'vendas confirmadas'}`} />)}
-          </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Estoque */}
+        <section className="card">
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="box" className="h-5 w-5 text-leaf-600" /> Estoque</h2>
+          {stockRows.length === 0 ? <p className="text-sm text-forest-400">{products.length === 0 ? 'Nenhum produto ativo.' : 'Os produtos ainda não têm contagem de estoque.'}</p> : (
+            <ul className="space-y-2 text-sm">{stockRows.slice(0, 8).map((x) => (
+              <li key={x.id} className="flex items-center justify-between gap-3">
+                <span className="truncate text-forest-700">{x.name}</span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${(x.stock ?? 0) <= 0 ? 'bg-red-500/10 text-red-600' : (x.stock ?? 0) <= 10 ? 'bg-amber-500/10 text-amber-700' : 'bg-leaf-500/10 text-leaf-700'}`}>
+                  {(x.stock ?? 0) <= 0 ? 'Esgotado' : `${x.stock} un.`}</span>
+              </li>))}
+            </ul>)}
+          {noStockCount > 0 && stockRows.length > 0 && <p className="mt-3 text-xs text-forest-400">{noStockCount} produto(s) sem contagem.</p>}
+        </section>
+
+        {/* Mais vendidos */}
+        <section className="card">
+          <h2 className="mb-3 text-lg font-bold text-forest-900">Mais vendidos · {PERIODS[period].toLowerCase()}</h2>
+          {d.topProducts.length === 0 ? <p className="text-sm text-forest-400">Sem vendas no período.</p> : (
+            <ul className="space-y-3 text-sm">{d.topProducts.map((x) => {
+              const max = d.topProducts[0]!.qty;
+              return (
+                <li key={x.name}>
+                  <div className="flex justify-between gap-3"><span className="truncate text-forest-700">{x.name}</span><span className="shrink-0 tabular-nums text-forest-900">{x.qty} · {formatBRL(x.cents)}</span></div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-forest-50"><div className="h-full rounded-full bg-gradient-to-r from-lime-300 to-leaf-500" style={{ width: `${(x.qty / Math.max(1, max)) * 100}%` }} /></div>
+                </li>);
+            })}</ul>)}
+        </section>
+
+        {/* Últimos pedidos */}
+        <section className="card">
+          <h2 className="mb-3 flex items-center justify-between text-lg font-bold text-forest-900">Últimos pedidos {!viewing && <Link href="/pedidos?mine=1" className="text-xs font-semibold text-leaf-600">ver todos</Link>}</h2>
+          {d.recent.length === 0 ? <p className="text-sm text-forest-400">Nenhum pedido ainda.</p> : (
+            <ul className="divide-y divide-forest-100 text-sm">{d.recent.map((o) => (
+              <li key={o.id}><Link href={`/pedidos/${o.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-forest-900">
+                <span className="min-w-0"><span className="block truncate text-forest-800">#{o.number} · {o.customer ?? 'Cliente'}</span><OrderBadge o={o} /></span>
+                <span className="shrink-0 font-semibold tabular-nums text-forest-900">{formatBRL(o.totalCents)}</span>
+              </Link></li>))}
+            </ul>)}
+        </section>
+      </div>
+
+      {/* Metas recorrentes */}
+      {p && p.targets.length > 0 && (
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="target" className="h-5 w-5 text-leaf-600" /> Minhas metas</h2>
+          <div className="grid gap-3 md:grid-cols-3">{p.targets.map((x) => <GoalCard key={x.period} t={x} today={p.today} />)}</div>
         </section>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Pendências */}
-        <section className="card">
-          <h2 className="mb-3 text-lg font-bold text-forest-900">O que acompanhar</h2>
-          {followTotal === 0 ? <p className="text-sm text-forest-400">Nada pendente nos seus pedidos.</p> : (
-            <div className="space-y-2">
-              <FollowItem n={p.follow.unpaid} label={`Entregues sem pagamento · ${formatBRL(p.follow.unpaidCents)}`} href="/pedidos" tone="bad" />
-              <FollowItem n={p.follow.incidents} label="Com ocorrência na entrega" href="/pedidos" tone="bad" />
-              <FollowItem n={p.follow.drafts} label="Rascunhos para confirmar" href="/pedidos" />
-              <FollowItem n={p.follow.awaitingShipment} label="Aguardando envio" href="/pedidos" />
+      {p && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <section className="card">
+            <h2 className="mb-3 text-lg font-bold text-forest-900">O que acompanhar</h2>
+            {followTotal === 0 ? <p className="text-sm text-forest-400">Nada pendente nos seus pedidos.</p> : (
+              <div className="space-y-2">
+                <FollowItem n={p.follow.unpaid} label={`Entregues sem pagamento · ${formatBRL(p.follow.unpaidCents)}`} href="/pedidos?mine=1" tone="bad" />
+                <FollowItem n={p.follow.incidents} label="Com ocorrência na entrega" href="/pedidos?mine=1" tone="bad" />
+                <FollowItem n={p.follow.drafts} label="Rascunhos para confirmar" href="/pedidos?mine=1&commercial=draft" />
+                <FollowItem n={p.follow.awaitingShipment} label="Aguardando envio" href="/pedidos?mine=1" />
+              </div>
+            )}
+          </section>
+          <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white">
+            <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime-300/20 blur-3xl" />
+            <div className="relative">
+              <p className="flex items-center gap-2 text-lg font-bold"><Icon name="spark" className="h-5 w-5 text-lime-300" /> Nina</p>
+              <p className="mb-4 mt-1 text-sm text-white/60">Sua assistente de vendas. Pergunte sobre seus clientes, pedidos e metas, ou peça para criar um pedido ou uma tarefa.</p>
+              <AskClaudia prompts={prompts} />
             </div>
-          )}
-        </section>
-
-        {/* Nina */}
-        <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white">
-          <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime-300/20 blur-3xl" />
-          <div className="relative">
-            <p className="flex items-center gap-2 text-lg font-bold"><Icon name="spark" className="h-5 w-5 text-lime-300" /> Nina</p>
-            <p className="mb-4 mt-1 text-sm text-white/60">Sua assistente de vendas. Pergunte sobre seus clientes, pedidos e metas, ou peça para criar um pedido ou uma tarefa.</p>
-            <AskClaudia prompts={prompts} />
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

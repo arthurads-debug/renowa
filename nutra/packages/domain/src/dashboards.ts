@@ -103,7 +103,7 @@ export async function livePulse(tx: Tx, org: string): Promise<string> {
 // =====================================================================
 export interface OwnerReport {
   from: string; to: string; prevFrom: string; prevTo: string;
-  kpi: { sold: number; orders: number; pSold: number; pOrders: number; paid: number; paidN: number; pPaid: number; cost: number;
+  kpi: { sold: number; orders: number; pSold: number; pOrders: number; paid: number; paidN: number; pPaid: number; cost: number; freight: number; freightMissing: number;
     frustrated: number; frustratedCents: number; pFrustrated: number; delivered: number; pDelivered: number; toReceive: number;
     spend: number; pSpend: number; conversations: number; customers: number; returning: number };
   daily: { day: string; sold: number; orders: number; paid: number; spend: number }[];
@@ -125,7 +125,7 @@ export async function ownerReport(tx: Tx, org: string, raw: unknown): Promise<Ow
   return {
     from: j.from, to: j.to, prevFrom: j.prev_from, prevTo: j.prev_to,
     kpi: { sold: n(k.sold), orders: n(k.orders), pSold: n(k.p_sold), pOrders: n(k.p_orders), paid: n(k.paid), paidN: n(k.paid_n), pPaid: n(k.p_paid),
-      cost: n(k.cost), frustrated: n(k.frustrated), frustratedCents: n(k.frustrated_cents), pFrustrated: n(k.p_frustrated), delivered: n(k.delivered),
+      cost: n(k.cost), freight: n(k.freight), freightMissing: n(k.freight_missing), frustrated: n(k.frustrated), frustratedCents: n(k.frustrated_cents), pFrustrated: n(k.p_frustrated), delivered: n(k.delivered),
       pDelivered: n(k.p_delivered), toReceive: n(k.to_receive), spend: n(k.spend), pSpend: n(k.p_spend), conversations: n(k.conversations),
       customers: n(k.customers), returning: n(k.returning) },
     daily: (j.daily ?? []).map((x: Record<string, unknown>) => ({ day: String(x.day), ...nums(x, ['sold', 'orders', 'paid', 'spend']) }) as OwnerReport['daily'][number]),

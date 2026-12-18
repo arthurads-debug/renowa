@@ -75,6 +75,10 @@ export const orderReceiveInput = z.object({
   method: z.preprocess(empty, z.enum(PAYMENT_METHODS).default('pix')),
   paidAt: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, 'data inválida')),
 });
+/** Custo do frete pago pela empresa; vazio = ainda não informado. */
+export const orderFreightInput = z.object({
+  orderId: uuid, freightCents: z.preprocess((v) => (v === undefined || v === null || String(v).trim() === '' ? null : v), z.union([z.null(), brl])),
+});
 export const orderFilter = z.object({
   q: opt(z.string().trim().max(60)),
   commercial: opt(z.enum(['draft', 'confirmed', 'canceled'])),

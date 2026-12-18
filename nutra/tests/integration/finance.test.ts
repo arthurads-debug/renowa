@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addMember, cancelPayable, createCustomer, createExpense, dashboardSummary, createDemoOrganization, createOrder, createOrganization, createPayable, dre, financeSummary,
-  listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, transitionOrder,
+  listFrustrated, listPayables, listPayments, listReceivables, payPayable, receiveOrder, reconcilePayment, saveProduct, setOrderFreightCost, getOrder, ownerReport, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -102,6 +102,31 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
     expect(s.paidMonthCents).toBeGreaterThanOrEqual(150000);
   });
 
+  it('custo do frete: só o financeiro lança, sai do lucro, não muda o total, e vazio volta a "não informado"', async () => {
+    const period = { from: monthStart(), to: todayLocal() };
+    const id = await confirmedOrder();
+    const before = await asUser(db, fin.id, (tx) => dre(tx, org, period));
+    const set = (who: string, freightCents: string) => asUser(db, who, (tx) => setOrderFreightCost(tx, org, { orderId: id, freightCents }));
+    await expect(set(seller.id, '10,00')).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(set(fin.id, '-5,00')).rejects.toThrow();
+    await set(fin.id, '24,90');
+    const after = await asUser(db, fin.id, (tx) => dre(tx, org, period));
+    expect(after.freightCostCents).toBe(2490);
+    expect(after.freightMissing).toBe(before.freightMissing - 1);
+    expect(after.resultCents).toBe(before.resultCents - 2490);
+    expect(after.netRevenueCents).toBe(before.netRevenueCents);
+    expect((await asUser(db, owner.id, (tx) => ownerReport(tx, org, period))).kpi).toMatchObject({ freight: 2490, freightMissing: after.freightMissing });
+    const ads = (await asUser(db, owner.id, (tx) => tx.query('select public.traffic_ads($1,$2,$3) as j', [org, period.from, period.to]))).rows[0]!.j;
+    expect(ads.costs[0].cost_cents).toBe(after.cogsCents + 2490);
+    expect((await asUser(db, fin.id, (tx) => getOrder(tx, org, id))).order).toMatchObject({ freightCostCents: 2490, totalCents: 10000 });
+    expect((await asUser(db, seller.id, (tx) => getOrder(tx, org, id))).order.freightCostCents).toBeNull();
+    await set(fin.id, '0'); // frete grátis é diferente de não informado
+    expect((await asUser(db, fin.id, (tx) => getOrder(tx, org, id))).order.freightCostCents).toBe(0);
+    await set(fin.id, '');
+    expect((await asUser(db, fin.id, (tx) => dre(tx, org, period))).freightMissing).toBe(before.freightMissing);
+    await set(fin.id, '24,90');
+  });
+
   it('DRE fecha as contas: receita, deduções, CMV, comissões, despesas e resultado', async () => {
     const period = { from: monthStart(), to: todayLocal() };
     const r = await asUser(db, fin.id, (tx) => dre(tx, org, period));
@@ -111,7 +136,7 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
     expect(r.grossProfitCents).toBe(r.netRevenueCents - r.cogsCents);
     expect(r.expenses.rent).toBe(150000);
     expect(r.expenses.marketing).toBeUndefined(); // cancelada não entra
-    expect(r.resultCents).toBe(r.grossProfitCents - r.commissionsCents - r.expensesTotalCents);
+    expect(r.resultCents).toBe(r.grossProfitCents - r.freightCostCents - r.commissionsCents - r.expensesTotalCents);
     await expect(asUser(db, seller.id, (tx) => dre(tx, org, period))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(asUser(db, fin.id, (tx) => dre(tx, org, { from: '2020-01-01', to: '2025-01-01' }))).rejects.toThrow();
   });

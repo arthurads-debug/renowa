@@ -39,6 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <Line label="= Receita líquida" v={r.netRevenueCents} pct={r.netRevenueCents > 0 ? '100%' : ''} total />
             <Line label="(−) Custo das mercadorias vendidas" v={-r.cogsCents} pct={pct(r.cogsCents)} sub />
             <Line label="= Lucro bruto" v={r.grossProfitCents} pct={pct(r.grossProfitCents)} total />
+            <Line label={`(−) Frete pago nos pedidos${r.freightMissing > 0 ? ` (${r.freightMissing} sem valor informado)` : ''}`} v={-r.freightCostCents} pct={pct(r.freightCostCents)} sub />
             <Line label="(−) Comissões de vendas" v={-r.commissionsCents} pct={pct(r.commissionsCents)} sub />
             {expenses.map(([k, v]) => <Line key={k} label={`(−) ${PAYABLE_CATEGORY[k] ?? k}`} v={-v} pct={pct(v)} sub />)}
             {expenses.length === 0 && <tr><td colSpan={3} className="text-xs text-forest-400">Nenhuma despesa lançada com competência neste período (Despesas).</td></tr>}
@@ -48,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </section>
       <p className="text-xs text-forest-400">
         Comissões calculadas sobre pedidos recebidos no período, pelos planos vigentes (as contas da categoria &quot;Comissões pagas&quot;, {formatBRL(r.commissionPayablesCents)} no período, são o pagamento delas e não entram de novo).
-        Impostos entram quando lançados em Despesas. O custo do produto fica registrado no item no momento do pedido; pedidos anteriores a esta versão usam o custo cadastrado quando ela foi instalada.
+        O frete pago é o informado em cada pedido: não lance o mesmo frete de novo em Despesas. Impostos entram quando lançados em Despesas. O custo do produto fica registrado no item no momento do pedido; pedidos anteriores a esta versão usam o custo cadastrado quando ela foi instalada.
       </p>
     </div>
   );

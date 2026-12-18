@@ -1,5 +1,5 @@
 'use server';
-import { createOrder, receiveOrder, setOrderAdCode, transitionOrder } from '@nutra/domain';
+import { createOrder, receiveOrder, setOrderAdCode, setOrderFreightCost, transitionOrder } from '@nutra/domain';
 import { act, fields, jsonField, type ActionState } from '@/lib/actions';
 
 export async function createOrderAction(_: ActionState, f: FormData) {
@@ -18,4 +18,8 @@ export async function transitionAction(_: ActionState, f: FormData) {
 export async function receiveAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId'));
   return act((tx, c) => receiveOrder(tx, c.org.organizationId, fields(f)), 'Recebimento registrado.', ['/pedidos', `/pedidos/${id}`, '/financeiro', '/financeiro/receber', '/financeiro/pagamentos', '/financeiro/conciliacao', '/financeiro/frustrados']);
+}
+export async function freightCostAction(_: ActionState, f: FormData) {
+  const id = String(f.get('orderId'));
+  return act((tx, c) => setOrderFreightCost(tx, c.org.organizationId, fields(f)), 'Custo do frete salvo.', [`/pedidos/${id}`, '/financeiro/dre', '/relatorios', '/trafego']);
 }

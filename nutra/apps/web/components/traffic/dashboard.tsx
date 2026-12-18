@@ -258,7 +258,7 @@ function Ranking({ rows, empty }: { rows: Row[]; empty: string }) {
   );
 }
 
-/** Campanhas ou criativos (anúncios), os 6 que mais investiram, com lucro já descontado o custo dos produtos. */
+/** Campanhas ou criativos (anúncios), os 6 que mais investiram, com lucro já descontado o custo dos produtos e do frete. */
 function Performance({ campaigns, ads }: { campaigns: Data['campaigns']; ads: TrafficAd[] }) {
   const [view, setView] = useState<'c' | 'a'>('c');
   const cRows: Row[] = campaigns.filter((r) => r.key !== 'none' && (r.spendCents > 0 || r.orders > 0)).slice(0, 6).map((r) => ({
@@ -377,7 +377,7 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
           </div>
         </div>
         <p className="relative mt-5 border-t border-white/10 pt-3 text-xs text-white/40">
-          ROAS sobre o recebido · lucro = vendido − custo dos produtos − investido (antes de frete e comissões) · comparado com {ddmm(data.prevFrom)} – {ddmm(data.prevTo)}
+          ROAS sobre o recebido · lucro = vendido − custo dos produtos e do frete − investido (antes de comissões) · comparado com {ddmm(data.prevFrom)} – {ddmm(data.prevTo)}
         </p>
       </section>
 

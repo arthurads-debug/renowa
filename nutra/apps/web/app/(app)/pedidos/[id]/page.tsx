@@ -8,7 +8,7 @@ import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
-import { receiveAction, transitionAction } from '../actions';
+import { freightCostAction, receiveAction, transitionAction } from '../actions';
 import { setOrderAdCodeAction, setOrderCampaignAction } from '../../trafego/actions';
 import { Log123Card } from './log123';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
@@ -80,7 +80,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <dl className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
             <div className="flex justify-between"><dt className="text-forest-400">Subtotal</dt><dd className="tabular-nums">{formatBRL(o.subtotalCents)}</dd></div>
             <div className="flex justify-between"><dt className="text-forest-400">Desconto</dt><dd className="tabular-nums">− {formatBRL(o.discountCents)}</dd></div>
-            <div className="flex justify-between"><dt className="text-forest-400">Frete</dt><dd className="tabular-nums">+ {formatBRL(o.shippingCents)}</dd></div>
+            <div className="flex justify-between"><dt className="text-forest-400">Frete cobrado</dt><dd className="tabular-nums">+ {formatBRL(o.shippingCents)}</dd></div>
             <div className="flex justify-between text-base font-bold text-forest-900"><dt>Total</dt><dd className="tabular-nums">{formatBRL(o.totalCents)}</dd></div>
             <div className="flex justify-between"><dt className="text-forest-400">Recebido</dt><dd className="tabular-nums text-leaf-600">{formatBRL(o.receivedCents)}</dd></div>
           </dl>
@@ -118,6 +118,19 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             ) : <p className="text-sm text-forest-400">{o.hasAddress ? 'Endereço oculto para o seu cargo.' : 'Sem endereço definido.'}</p>}
             {o.deliveredAt && <p className="mt-2 text-xs text-forest-400">Entregue em {formatDateTime(o.deliveredAt)}</p>}
           </section>
+          {confirmed && ctx.permissions.has('finance.read') && (
+            <section className="card">
+              <h2 className="text-lg font-bold text-forest-900">Custo do frete</h2>
+              <p className="mb-3 mt-1 text-xs text-forest-400">Quanto a empresa paga para entregar. Sai do lucro e não muda o valor cobrado do cliente.</p>
+              {ctx.permissions.has('finance.manage') ? (
+                <ActionForm action={freightCostAction} submit="Salvar" submitClass="btn-secondary" inline className="flex gap-1.5">
+                  <input type="hidden" name="orderId" value={o.id} />
+                  <input name="freightCents" inputMode="decimal" placeholder="Ex.: 24,90" aria-label="Custo do frete (R$)" className="input min-w-0 flex-1"
+                    defaultValue={o.freightCostCents === null ? '' : (o.freightCostCents / 100).toFixed(2).replace('.', ',')} />
+                </ActionForm>
+              ) : <p className="text-sm">{o.freightCostCents === null ? 'Ainda não informado.' : formatBRL(o.freightCostCents)}</p>}
+            </section>
+          )}
           {canReceive && (
             <section className="card">
               <h2 className="mb-2 text-lg font-bold text-forest-900">Registrar recebimento</h2>

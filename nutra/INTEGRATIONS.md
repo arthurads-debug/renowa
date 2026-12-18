@@ -265,3 +265,4 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
   - O pagamento do cliente não vem pela API: o pedido entra "a receber" e a baixa é manual.
   - Pedidos da AfterPay nunca são enviados, para não gerar envio em dobro. Envio automático começa desligado.
 - **Contra a API real (18/12/2026):** chave, ofertas e estoque lidos. Leitura de pedidos, envio, cancelamento e nota só com a 123log falsa dos testes.
+- **123log, frete (conferido em 18/12/2026 no OpenAPI deles):** nenhum campo da API informa o frete cobrado; `delivery` só tem `carrier, service, tracking_code, last_event`. O valor por pedido aparece no painel em Financeiro › Relatório (colunas Frete, Logística, Termo/Boleto, Split, Total), ainda vazio na conta. No Nutra o custo é informado no pedido (`orders.freight_cost_cents`).

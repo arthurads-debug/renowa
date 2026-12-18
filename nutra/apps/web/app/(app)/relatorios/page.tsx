@@ -205,7 +205,7 @@ function Complete({ r }: { r: OwnerReport }) {
   const ticket = div(k.sold, k.orders); const pTicket = div(k.pSold, k.pOrders);
   const roas = div(k.paid, k.spend);
   const cpa = div(k.spend, k.orders);
-  const profit = k.paid - k.cost - k.spend;
+  const profit = k.paid - k.cost - k.freight - k.spend;
   const deliveryRate = div(k.delivered, k.orders); const pDeliveryRate = div(k.pDelivered, k.pOrders);
   const frustRate = div(k.frustrated, k.orders); const pFrustRate = div(k.pFrustrated, k.pOrders);
   const f = r.funnel;
@@ -215,7 +215,7 @@ function Complete({ r }: { r: OwnerReport }) {
   const hero = [
     { label: 'Faturamento', value: formatBRL(k.sold), change: <Change now={k.sold} before={k.pSold} />, sub: `${k.orders} pedidos confirmados` },
     { label: 'Recebido', value: formatBRL(k.paid), change: <Change now={k.paid} before={k.pPaid} />, sub: `${k.paidN} pagamentos no período` },
-    { label: 'Lucro estimado', value: formatBRL(profit), change: null, sub: 'recebido − custo dos produtos − anúncios' },
+    { label: 'Lucro estimado', value: formatBRL(profit), change: null, sub: `recebido − produtos − frete − anúncios${k.freightMissing > 0 ? ` · ${k.freightMissing} sem custo de frete` : ''}` },
     { label: 'Investido em anúncios', value: formatBRL(k.spend), change: <Change now={k.spend} before={k.pSpend} invert />, sub: `ROAS ${roas === null ? '—' : `${roas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}×`} sobre o recebido` },
   ];
   const minis = [

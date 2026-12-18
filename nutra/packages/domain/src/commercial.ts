@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import {
-  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderInput,
+  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderFreightInput, orderInput,
   orderReceiveInput, orderTransitionInput, phoneBR, pipelineInput, productInput, quickOrderInput, stageInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
@@ -198,6 +198,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
   const history = (await tx.query(`select h.id, h.axis, h.from_status, h.to_status, h.amount_cents, h.note, h.occurred_at, coalesce(p.full_name, p.email) as actor
       from public.order_status_history h left join public.profiles p on p.id = h.actor_user_id where h.order_id = $1 order by h.id desc`, [id])).rows;
   const canPii = await has(tx, org, 'customers.pii');
+  const canFinance = await has(tx, org, 'finance.read');
   return {
     order: {
       id: o.id as string, number: n(o.number), customerId: o.customer_id as string, customerName: o.customer_name as string | null, customerPhone: o.customer_phone as string | null,
@@ -207,6 +208,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       notes: o.notes as string | null, createdAt: o.created_at as Date, confirmedAt: o.confirmed_at as Date | null, deliveredAt: o.delivered_at as Date | null, receivedAt: o.received_at as Date | null,
       conversationId: o.conversation_id as string | null, campaignId: o.campaign_id as string | null, campaignName: o.campaign_name as string | null,
       attribution: o.attribution as string | null,
+      freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
     items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null })),
     history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),
@@ -238,6 +240,13 @@ export async function receiveOrder(tx: Tx, org: string, raw: unknown): Promise<v
       when length($6) = 10 then ($6 || 'T12:00')::timestamp at time zone (select timezone from public.organizations where id = $1)
       else $6::timestamp at time zone (select timezone from public.organizations where id = $1) end)`,
     [org, r.orderId, r.amountCents, r.note ?? null, r.method, r.paidAt ?? null]));
+}
+
+/** Quanto a empresa paga para entregar o pedido (não é o frete cobrado do cliente). */
+export async function setOrderFreightCost(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const r = orderFreightInput.parse(raw);
+  await requirePermission(tx, org, 'finance.manage');
+  await guard(tx.query('select public.order_freight_cost($1,$2,$3)', [org, r.orderId, r.freightCents]));
 }
 
 // =====================================================================

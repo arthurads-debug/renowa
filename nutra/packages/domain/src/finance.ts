@@ -232,6 +232,7 @@ export async function cancelPayable(tx: Tx, org: string, id: unknown): Promise<v
 export interface Dre {
   orders: number; grossCents: number; discountsCents: number; shippingCents: number; frustratedCents: number; refundedCents: number; returnedCents: number;
   netRevenueCents: number; cogsCents: number; grossProfitCents: number; commissionsCents: number; commissionPayablesCents: number;
+  freightCostCents: number; freightMissing: number;
   expenses: Record<string, number>; expensesTotalCents: number; resultCents: number; marginPct: number | null; cashInCents: number; cashOutCents: number;
 }
 
@@ -248,11 +249,13 @@ export async function dre(tx: Tx, org: string, raw: unknown): Promise<Dre> {
   // comissão por competência (calculada como no relatório de comissões); contas da categoria "comissões" são o pagamento dela, não entram de novo
   const commissions = n(s.commissions_cents);
   const expensesTotal = Object.values(expenses).reduce((a, b) => a + b, 0);
-  const result = grossProfit - commissions - expensesTotal;
+  const freightCost = n(s.freight_cost_cents);
+  const result = grossProfit - freightCost - commissions - expensesTotal;
   return {
     orders: n(s.orders), grossCents: n(s.gross_cents), discountsCents: n(s.discounts_cents), shippingCents: n(s.shipping_cents),
     frustratedCents: n(s.frustrated_cents), refundedCents: n(s.refunded_cents), returnedCents: n(s.returned_cents),
     netRevenueCents: net, cogsCents: n(s.cogs_cents), grossProfitCents: grossProfit,
+    freightCostCents: freightCost, freightMissing: n(s.freight_missing),
     commissionsCents: commissions, commissionPayablesCents: n(s.commission_payables_cents),
     expenses, expensesTotalCents: expensesTotal, resultCents: result,
     marginPct: net > 0 ? Math.round((result / net) * 1000) / 10 : null,

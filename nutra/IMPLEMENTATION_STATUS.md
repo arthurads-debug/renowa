@@ -287,6 +287,8 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Nenhum evento de automação/Meta por pedidos da AfterPay (a AfterPay já fala com o cliente) | ✅ teste | — |
 | Pessoas da AfterPay (USR-…) ligadas a vendedores do Nutra: pedidos antigos e novos passam a contar para metas e premiações | ✅ | `afterpay_people`, `afterpay_person_link` |
 | Paylog/AfterPay desligada na Renowa Nutra; 936 pedidos e 929 clientes vindos só dela apagados em produção, sem cópia (18/12/2026, pedido e confirmado pelo usuário). A contagem recomeça com a 123log | ✅ | contagem conferida no banco e nas telas |
+| Custo do frete por pedido (campo no pedido, só financeiro lança), descontado na DRE, no relatório completo e no tráfego | ✅ migration `20261221000500_order_freight_cost` aplicada em produção (18/12/2026, autorizado) | `finance.test.ts` |
+| Frete puxado da 123log | ⛔ a API deles não informa; importar o relatório exportado quando houver a primeira cobrança | INTEGRATIONS.md |
 
 ## Pendências da Fase 1
 | Item | Estado | Evidência |

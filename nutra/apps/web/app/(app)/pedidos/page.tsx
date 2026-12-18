@@ -25,10 +25,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Comercial" title="Pedidos" description="Pay After: o pedido é confirmado, entregue e só então recebido. Cada eixo tem seu próprio status.">
-        {ctx.permissions.has('orders.create') && <Link href="/pedidos/novo" className="btn">Novo pedido</Link>}
+        {ctx.permissions.has('orders.create') && <><Link href="/pedidos/novo" className="btn-secondary">Novo rascunho</Link><Link href="/vendedor/pedido" className="btn">Lançar pedido</Link></>}
       </PageHeader>
       <form className="card grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <label className="label lg:col-span-2">Busca<input name="q" defaultValue={sp.q} placeholder="Nº do pedido ou nome do cliente" className="input mt-1" /></label>
+        <label className="label lg:col-span-2">Busca<input name="q" defaultValue={sp.q} placeholder="Nº, cliente, código 123log ou rastreio" className="input mt-1" /></label>
         {sel('commercial', 'Comercial', COMMERCIAL_STATUS)}
         {sel('logistics', 'Logística', LOGISTICS_STATUS)}
         {sel('financial', 'Financeiro', FINANCIAL_STATUS)}
@@ -43,11 +43,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th></tr></thead>
             <tbody>{rows.map((o) => (
               <tr key={o.id}>
-                <td><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link></td>
+                <td><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link>
+                  {o.externalSource === '123log' && <span className="block whitespace-nowrap font-mono text-[11px] text-forest-400">123log {o.externalCode}</span>}</td>
                 <td>{o.customerName ?? <span className="text-forest-300">Cliente oculto</span>}</td>
                 <td className="text-xs">{o.sellerName ?? '—'}</td>
                 <td><StatusBadge axis="commercial" status={o.commercial} /></td>
-                <td>{o.commercial === 'confirmed' ? <StatusBadge axis="logistics" status={o.logistics} /> : <span className="text-forest-300">—</span>}</td>
+                <td>{o.commercial === 'confirmed' ? <><StatusBadge axis="logistics" status={o.logistics} />{o.trackingCode && <span className="mt-0.5 block whitespace-nowrap font-mono text-[11px] text-forest-400">{o.trackingCode}</span>}</> : <span className="text-forest-300">—</span>}</td>
                 <td>{o.commercial === 'confirmed' ? <StatusBadge axis="financial" status={o.financial} /> : <span className="text-forest-300">—</span>}</td>
                 <td className="text-right tabular-nums">{formatBRL(o.totalCents)}</td>
                 <td className="whitespace-nowrap text-xs text-forest-400">{formatDateTime(o.createdAt)}</td>

@@ -409,14 +409,18 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Abas para os relatórios antigos (por dia, vendedor, produto, estoque) e CSV | ✅ | |
 | Lucro estimado depende do custo cadastrado nos produtos (Urovix hoje com custo R$ 0) | ⏳ configuração | |
 
-## 123log: envio e rastreio (18/12/2026) — ✅ código e testes · ✅ migration `20261221000100_log123` aplicada em produção (18/12/2026, autorizado) · 🟡 nunca executado contra a 123log real
+## 123log: envio, pedidos, estoque e rastreio (18/12/2026) — ✅ código e testes · ✅ migration `20261221000100_log123` em produção (autorizado) · ✅ migration `20261221000200_log123_import` em produção (18/12/2026, autorizado) · 🟡 envio nunca executado contra a 123log real
 | Item | Estado | Evidência |
 |---|---|---|
-| Conectar colando a chave (Vault) com teste real na hora; "conectado" só depois de resposta boa | ✅ com 123log falsa | `tests/integration/log123.test.ts` |
+| Conectar colando a chave (Vault) com teste real na hora; "conectado" só depois de resposta boa | ✅ real (18/12/2026) | `tests/integration/log123.test.ts` |
 | Ligar produto/kit à oferta da 123log; item sem ligação não é enviado | ✅ | idem |
 | Enviar pelo botão no pedido ou sozinho ao confirmar (começa desligado); resposta perdida não duplica | ✅ com 123log falsa | idem |
-| Transportadora, rastreio, eventos e situação voltam ao pedido (consulta a cada 30 min) | ✅ com 123log falsa · 🟡 textos reais dos eventos a conferir | idem |
+| Transportadora, rastreio, eventos e situação voltam ao pedido (lidos a cada 5 min) | ✅ com 123log falsa · 🟡 textos reais dos eventos a conferir | idem |
 | Cancelar o envio (botão ou pedido cancelado no Nutra); nota fiscal informada quando sai | ✅ com 123log falsa | idem |
-| Estoque da 123log na tela da integração (só leitura, não altera o estoque do Nutra) | ✅ | idem |
+| Pedidos lançados direto na 123log entram no Nutra, uma vez só, com cliente, itens, valor, rastreio e situação | ✅ com 123log falsa · ⏳ real após publicar | idem |
+| Saldo da 123log vira o estoque do Nutra, descontando venda ainda não separada | ✅ com 123log falsa · ⏳ real após publicar | idem |
+| Lançar pedido já enviando para a 123log (marcado para quem pode enviar; a vendedora depende do envio automático) | ✅ regras · ⏳ tela a conferir após publicar | idem |
+| "Valor combinado" no lançamento (o servidor acha o desconto) e kit enviado pela oferta do produto com a quantidade certa | ✅ | idem |
+| Pagamento do cliente vindo da 123log | ⛔ a API não informa; baixa manual | INTEGRATIONS.md |
 | Vendedora confirma o pedido, mas o botão de enviar é de quem cuida de pedidos ou logística | ✅ | idem |
-| Telas conferidas no navegador | 🟡 | conferir após publicar |
+| Telas conferidas no navegador | 🟡 | conexão conferida; as demais após publicar |

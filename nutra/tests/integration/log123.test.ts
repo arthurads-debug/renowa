@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
-import { addMember, createDemoOrganization, createOrganization, listTrackingEvents, log123Catalog, log123Map, log123Options, log123Save, log123Send, log123Shipment, log123Status, log123Suspend, quickOrder, saveProduct, transitionOrder } from '@nutra/domain';
+import { addMember, createDemoOrganization, createOrganization, listOrders, listTrackingEvents, log123Catalog, log123Map, log123Options, log123Save, log123Send, log123Shipment, log123Status, log123Suspend, quickOrder, saveKit, saveProduct, transitionOrder } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
-import { buildOrder, errorText, parseDetail, shipmentTarget, syncLog123, type ServiceRun } from '../../apps/web/lib/log123-core';
+import { buildOrder, errorText, offerStock, parseDetail, parseImport, shipmentTarget, syncLog123, type ServiceRun } from '../../apps/web/lib/log123-core';
 
 const d = hasDb() ? describe : describe.skip;
 const KEY = 'chave-123log-teste-abcdef';
@@ -28,6 +28,7 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
   let db: Db; let org: string; let prod: string;
   let owner: { id: string; email: string }; let seller: { id: string; email: string };
   const remote = new Map<string, Obj>(); const calls: { method: string; path: string; auth: string | null; body: Obj | null }[] = [];
+  let stock = 42;
   let fail: ((method: string, path: string) => Response | 'drop' | null) = () => null;
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
   const fake = (async (url: string, init: RequestInit = {}) => {
@@ -39,7 +40,14 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
     if (f instanceof Response) return f;
     if (path === '/ofertas/external') return u.searchParams.get('cursor') ? json({ results: [{ code: 'OF-2', name: 'Oferta 2', price: 50, products: [] }], next: null })
       : json({ results: [{ code: 'OF-1', name: 'Kit 3', price: 100, products: [{ code: 'P', name: 'Frasco', quantity: 3 }] }], next: 'http://interno.exemplo/api/v1/ofertas/external?cursor=abc' });
-    if (path === '/produtos/external') return json([{ code: 'P', name: 'Frasco', stock_quantity: 42 }]);
+    if (path === '/produtos/external') return json([{ code: 'P', name: 'Frasco', stock_quantity: stock }]);
+    if (path === '/pedidos/external' && method === 'GET') {
+      const from = u.searchParams.get('date_from')!; const to = u.searchParams.get('date_to')!;
+      expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBeLessThanOrEqual(90);
+      const all = [...remote.values()].filter((r) => { const d = String(r.date ?? new Date().toISOString()).slice(0, 10); return d >= from && d <= to || (!r.date && to >= new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)); });
+      const at = Number(u.searchParams.get('cursor') ?? 0); // páginas de 2, como se fossem 100
+      return json({ results: all.slice(at, at + 2).map(({ products: _p, customer_address: _a, ...r }) => r), next: at + 2 < all.length ? `https://x/api/v1/pedidos/external?cursor=${at + 2}` : null });
+    }
     if (path === '/pedidos/external' && method === 'POST') {
       const n = String(body!.order_number);
       if (remote.has(n)) return json({ detail: 'duplicado' }, 409);
@@ -110,7 +118,7 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
     const post = calls.filter((c) => c.method === 'POST' && c.path === '/pedidos/external');
     expect(post).toHaveLength(2); expect(remote.size).toBe(1);
     expect(post[0]!.body).toMatchObject({ origin: 'Nutra', is_after_pay: false, customer_name: 'Cliente 123', customer_type: 'F', customer_phone: '91991110001', customer_zipcode: '13010000',
-      customer_state: 'SP', total_value: '190.00', products: [{ code: 'OF-1', price: '100.00', quantity: '2', total_amount: '200.00' }] });
+      customer_state: 'SP', total_value: '190.00', products: [{ code: 'OF-1', price: '95.00', quantity: '2', total_amount: '190.00' }] });
 
     // rastreio e entrega voltam sozinhos, sem repetir evento
     const r = remote.get((await ship(id))!.number)!;
@@ -174,6 +182,113 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
     const ap = await newOrder();
     await db.pool.query("update public.orders set external_source = 'afterpay', external_code = 'ORD-L1TESTE' where id = $1", [ap]);
     await expect(asUser(db, owner.id, (tx) => log123Send(tx, org, ap))).rejects.toThrow(/AfterPay/);
+  });
+
+  describe('pedidos lançados direto na 123log', () => {
+    const bal = async (p: string) => (await db.pool.query('select quantity from public.stock_items where product_id = $1', [p])).rows[0]?.quantity ?? null;
+    const born = (n: string, over: Obj = {}): Obj => ({ order_number: n, origin: 'Manual', status: 'preparation', date: new Date(Date.now() - 3 * 86_400_000).toISOString(), is_after_pay: true, total_amount: 531.32,
+      customer_name: 'Maria da 123', customer_doc: '52998224725', customer_phone: '85988776655', customer_email: null, customer_zip_code: '64000-000', customer_address: 'Rua A', customer_number: '105', customer_district: 'Centro',
+      customer_city: 'Parnaíba', customer_state: 'PI', validation_errors: [], delivery: { carrier: 'J&T Express', service: 'J&T Express', tracking_code: '888000000000001', last_event: null },
+      products: [{ code: 'OF-1', name: 'Kit 3', price: 132.83, quantity: 4, total_amount: 531.32 }], upsells: [], ...over });
+    let org2: string; let p2: string;
+    const sync = (opts = {}) => syncLog123(run, fake, { org: org2, catalog: true, ...opts });
+    const orders = async () => (await asUser(db, owner.id, (tx) => listOrders(tx, org2, {}))).rows;
+
+    beforeAll(async () => {
+      org2 = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: '123log importa', slug: uniqueSlug('l2') }));
+      p2 = await asUser(db, owner.id, (tx) => saveProduct(tx, org2, null, { sku: 'I1', name: 'Produto I1', priceCents: '100,00', costCents: '30,00', active: 'on' }));
+      remote.clear(); stock = 720;
+      await asUser(db, owner.id, (tx) => log123Save(tx, org2, KEY));
+    });
+
+    it('oferta com um produto diz de onde sai o saldo; "integration" usa a quantidade do pedido', () => {
+      expect(offerStock({ quantity_type: 'integration', products: [{ code: 'P', quantity: 0 }] })).toEqual({ stock_code: 'P', stock_units: 1, per_unit: true });
+      expect(offerStock({ quantity_type: 'manual', products: [{ code: 'P', quantity: 3 }] })).toEqual({ stock_code: 'P', stock_units: 3, per_unit: false });
+      expect(offerStock({ products: [{ code: 'P', quantity: 1 }, { code: 'Q', quantity: 1 }] })).toEqual({ stock_code: null, stock_units: null, per_unit: false });
+      expect(parseImport(born('MAN1'))).toMatchObject({ total_cents: 53132, items: [{ code: 'OF-1', quantity: 4, total_cents: 53132 }] });
+    });
+
+    it('histórico entra uma vez, com cliente, valor, rastreio e situação, sem avisos nem baixa dupla', async () => {
+      await syncLog123(run, fake, { org: org2, catalog: true }); // catálogo lido, nenhum pedido ainda
+      await db.pool.query('update private.log123_links set history_done_at = null where organization_id = $1', [org2]);
+      await asUser(db, owner.id, (tx) => log123Map(tx, org2, 'product', p2, 'OF-1'));
+      expect(await bal(p2)).toBe(240); // 720 frascos ÷ 3 por venda
+      remote.set('MAN1', born('MAN1'));
+      remote.set('MAN2', born('MAN2', { customer_phone: '85988776644', customer_doc: null, total_amount: 100, products: [{ code: 'P', name: 'Frasco', quantity: 3, price: 33.34, total_amount: 100 }] }));
+      remote.set('MAN3', born('MAN3', { status: 'cancelled', date: new Date(Date.now() - 200 * 86_400_000).toISOString() }));
+      remote.set('MAN4', born('MAN4', { status: 'done', delivery: { carrier: 'J&T Express', tracking_code: '888000000000004', last_event: { code: 'D', type: 'x', description: 'Pedido entregue', date: '2026-12-01 10:00:00' } }, date: '2026-11-28T12:00:00-03:00' }));
+      remote.set('AMOSTRA', born('AMOSTRA', { status: 'sample' })); remote.set('NUTRA-999', born('NUTRA-999', { origin: 'Nutra' }));
+      await sync(); await sync();
+      const rows = await orders();
+      expect(rows.map((r) => r.externalCode).sort()).toEqual(['MAN1', 'MAN2', 'MAN3', 'MAN4']);
+      const by = Object.fromEntries(rows.map((r) => [r.externalCode!, r]));
+      expect(by.MAN1).toMatchObject({ customerName: 'Maria da 123', totalCents: 53132, commercial: 'confirmed', logistics: 'awaiting_shipment', financial: 'to_receive', trackingCode: '888000000000001', carrier: 'J&T Express', externalSource: '123log' });
+      expect(by.MAN2!.totalCents).toBe(10000);
+      expect(by.MAN3).toMatchObject({ commercial: 'canceled' });
+      expect(by.MAN4).toMatchObject({ logistics: 'delivered' });
+      expect(by.MAN4!.confirmedAt!.toISOString()).toBe('2026-11-28T15:00:00.000Z');
+      const it = (await db.pool.query('select product_id, quantity, unit_price_cents from public.order_items where order_id = $1', [by.MAN1!.id])).rows;
+      expect(it).toEqual([{ product_id: p2, quantity: 4, unit_price_cents: '13283' }]);
+      expect((await db.pool.query('select count(*)::int n from public.products where organization_id = $1', [org2])).rows[0].n).toBe(1);
+      expect(await bal(p2)).toBe(240); // já descontados lá: nada sai de novo
+      expect((await db.pool.query('select count(*)::int n from public.notifications where organization_id = $1', [org2])).rows[0].n).toBe(0);
+      expect(await asUser(db, owner.id, (tx) => log123Status(tx, org2))).toMatchObject({ imported: 4, historyDone: true, importIssue: null, stockProducts: [p2] });
+      await expect(asUser(db, owner.id, (tx) => log123Send(tx, org2, by.MAN1!.id))).rejects.toThrow(/já foi enviado/);
+      expect(calls.some((c) => c.method === 'POST' && JSON.stringify(c.body).includes('MAN'))).toBe(false);
+    });
+
+    it('pedido novo, entrega e cancelamento feitos lá chegam pela listagem; o saldo acompanha', async () => {
+      remote.set('MAN5', born('MAN5', { date: new Date().toISOString(), customer_phone: '85988776633', customer_doc: null })); stock = 708;
+      (remote.get('MAN1')!.delivery as Obj).last_event = { code: 'T', type: 'x', description: 'Objeto em trânsito', date: '2026-12-10 10:00:00' }; remote.get('MAN1')!.status = 'done';
+      remote.get('MAN2')!.status = 'cancelled';
+      await sync({ max: 0 });
+      const by = Object.fromEntries((await orders()).map((r) => [r.externalCode!, r]));
+      expect(by.MAN5).toMatchObject({ commercial: 'confirmed' });
+      expect(by.MAN1).toMatchObject({ logistics: 'in_transit' });
+      expect(by.MAN2).toMatchObject({ commercial: 'canceled' });
+      expect(await bal(p2)).toBe(236);
+      expect(calls.some((c) => c.path.endsWith('/suspender') && c.path.includes('MAN2'))).toBe(false);
+    });
+
+    it('venda do Nutra ainda não separada é abatida do saldo de lá, e só uma vez', async () => {
+      const id = await asUser(db, owner.id, (tx) => quickOrder(tx, org2, { name: 'Cliente N', phone: '91991112299', zip: '13010000', street: 'Rua Treze de Maio', number: '1', district: 'Centro', city: 'Campinas', state: 'SP',
+        items: [{ productId: p2, quantity: 2 }], discountCents: '0', shippingCents: '0' }));
+      expect(await bal(p2)).toBe(234);
+      await sync(); expect(await bal(p2)).toBe(234);
+      await asUser(db, owner.id, (tx) => log123Send(tx, org2, id)); await sync();
+      const n = (await asUser(db, owner.id, (tx) => log123Shipment(tx, org2, id)))!.number;
+      expect(remote.has(n)).toBe(true);
+      Object.assign(remote.get(n)!, { status: 'preparation' }); stock = 702; // separou: 2 vendas × 3 frascos
+      await sync(); expect(await bal(p2)).toBe(234);
+      expect((await orders()).filter((r) => r.externalCode === n)).toEqual([]); // não volta como pedido novo
+    });
+
+    it('valor combinado é o que vai; kit segue pela oferta do produto com a quantidade multiplicada', async () => {
+      const kit = await asUser(db, owner.id, (tx) => saveKit(tx, org2, null, { sku: 'K4', name: 'Kit 4', priceCents: '450,00', active: 'on', items: [{ productId: p2, quantity: 4 }] }));
+      await db.pool.query("update public.log123_offers set per_unit = true where organization_id = $1 and code = 'OF-1'", [org2]);
+      await expect(asUser(db, owner.id, (tx) => log123Map(tx, org2, 'kit', kit, 'OF-1'))).rejects.toThrow(/conta por unidade/);
+      expect((await asUser(db, owner.id, (tx) => log123Catalog(tx, org2))).items.find((i) => i.id === kit)).toMatchObject({ offerCode: null, byProducts: true });
+      const order = (items: Obj[], agreed: string, phoneN: string) => asUser(db, owner.id, (tx) => quickOrder(tx, org2, { name: 'Cliente K', phone: phoneN, zip: '13010000', street: 'Rua Treze de Maio', number: '1', district: 'Centro',
+        city: 'Campinas', state: 'SP', items, discountCents: '0', shippingCents: '0', agreedCents: agreed }));
+      const a = await order([{ kitId: kit, quantity: 1 }], '612,00', '91991112288');
+      const b = await order([{ productId: p2, quantity: 3 }], '100,01', '91991112277');
+      for (const id of [a, b]) await asUser(db, owner.id, (tx) => log123Send(tx, org2, id));
+      await sync();
+      const sent = calls.filter((c) => c.method === 'POST' && c.path === '/pedidos/external').slice(-2).map((c) => c.body!);
+      expect(sent[0]).toMatchObject({ total_value: '612.00', products: [{ code: 'OF-1', quantity: '4', price: '153.00', total_amount: '612.00' }] });
+      expect(sent[1]).toMatchObject({ total_value: '100.01', products: [{ code: 'OF-1', quantity: '3', price: '33.34', total_amount: '100.01' }] });
+    });
+
+    it('um pedido com problema não trava os outros e aparece na tela da integração', async () => {
+      remote.set('MAN6', born('MAN6', { date: 'data ruim' })); remote.set('MAN7', born('MAN7', { customer_phone: null, customer_doc: null }));
+      remote.get('MAN6')!.date = undefined; fail = (m, p) => (p.endsWith('/MAN6') ? json({ detail: 'não encontrado' }, 404) : null);
+      await sync(); fail = () => null;
+      expect((await orders()).some((r) => r.externalCode === 'MAN7')).toBe(true);
+      expect((await asUser(db, owner.id, (tx) => log123Status(tx, org2))).importIssue).toContain('MAN6');
+      await sync();
+      expect((await asUser(db, owner.id, (tx) => log123Status(tx, org2))).importIssue).toBeNull();
+      await expect(asUser(db, owner.id, (tx) => tx.query("select public.log123_import($1,'{}',false)", [org2]))).rejects.toThrow();
+    });
   });
 
   it('corpo do pedido: telefone sem 55, nota junto quando já existe', () => {

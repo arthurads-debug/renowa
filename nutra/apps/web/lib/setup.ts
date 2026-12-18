@@ -121,7 +121,7 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
         { text: 'Deu certo? Ligue "Enviar sozinho ao confirmar": os próximos pedidos confirmados no Nutra vão direto.' },
       ],
       vars: [], copy: [],
-      after: 'A 123log não avisa quando algo muda: o Nutra consulta cada envio a cada 30 minutos. Pedidos da AfterPay não são enviados por aqui.',
+      after: 'A 123log não avisa quando algo muda: o Nutra lê os pedidos, as entregas e o estoque de lá a cada 5 minutos. Pedido lançado direto no painel deles também entra no Nutra. Pedidos da AfterPay não são enviados por aqui.',
     },
     invoices: {
       key: 'invoices', title: 'Notas fiscais (Focus NFe)', summary: 'O Nutra emite a NF-e do pedido pela Focus NFe: um clique em Notas fiscais e a nota volta autorizada, com o DANFE em PDF e o XML. Também dá para só registrar notas emitidas fora.',

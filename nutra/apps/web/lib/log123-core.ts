@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { log123Apply, log123CatalogSave, log123Claim, log123Mark, log123Result, log123Targets, type Log123Job, type Log123Outcome } from '@nutra/domain';
+import { log123Apply, log123ApplyList, log123CatalogSave, log123Claim, log123Import, log123Mark, log123OrdersDone, log123Result, log123Targets, log123Unknown, type Log123Job, type Log123Outcome } from '@nutra/domain';
 
 /**
  * 123log, API v1 (https://app.123log.com.br/api/docs/, lida em 18/12/2026; ver INTEGRATIONS.md).
@@ -27,7 +27,7 @@ export function buildOrder(j: Log123Job): Obj {
     customer_district: s(a.district)?.slice(0, 100), customer_zipcode: digits(a.zip), customer_city: s(a.city)?.slice(0, 100), customer_state: s(a.state)?.toUpperCase(),
     total_value: decimal(j.total_cents ?? 0),
     ...(j.nfe ? { fiscal_document_type: 'nfe', fiscal_document_key: j.nfe } : {}),
-    products: (j.items ?? []).map((i) => ({ code: i.code, name: i.name.slice(0, 255), price: decimal(i.unit_cents), quantity: String(i.quantity), total_amount: decimal(i.total_cents) })),
+    products: (j.items ?? []).map((i) => ({ code: i.code, name: i.name.slice(0, 255), price: decimal(Math.round(i.total_cents / i.quantity)), quantity: String(i.quantity), total_amount: decimal(i.total_cents) })),
   };
 }
 
@@ -54,10 +54,25 @@ export function parseDetail(body: unknown): Obj {
   const status = s(b.status); const event = s(e.description);
   const errors = Array.isArray(b.validation_errors) ? b.validation_errors.map((x) => s(o(x).description) ?? s(o(x).code)).filter(Boolean) : [];
   return {
-    status, carrier: s(d.carrier), tracking_code: s(d.tracking_code), event, event_code: s(e.code), event_date: s(e.date),
+    status, carrier: s(d.carrier), tracking_code: s(d.tracking_code), event, event_code: s(e.code), event_type: s(e.type), event_date: s(e.date),
     location: s(e.city) ? [s(e.city), s(e.state)].filter(Boolean).join('/') : s(e.location),
     problem: errors.length ? `A 123log apontou: ${errors.join('; ')}. Corrija no painel da 123log.` : status === 'validation_error' ? 'A 123log recusou os dados do pedido. Confira no painel da 123log.' : null,
     target: shipmentTarget(status, event),
+  };
+}
+
+/** Pedido criado na 123log (detalhe) → entrada de log123_import. */
+export function parseImport(body: unknown): Obj {
+  const b = o(body); const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100) || 0;
+  return {
+    ...parseDetail(b), number: s(b.order_number), date: s(b.date), total_cents: cents(b.total_amount),
+    customer: { name: s(b.customer_name), cpf: s(b.customer_doc), email: s(b.customer_email), phone: s(b.customer_phone) },
+    address: { zip: s(b.customer_zip_code) ?? s(b.customer_zipcode), street: s(b.customer_address), number: s(b.customer_number), complement: s(b.customer_complement),
+      district: s(b.customer_district), city: s(b.customer_city), state: s(b.customer_state) },
+    items: (Array.isArray(b.products) ? b.products : []).map(o).map((p) => {
+      const quantity = Math.max(1, Math.trunc(Number(p.quantity ?? 1)) || 1);
+      return { code: s(p.code), name: s(p.name), quantity, total_cents: p.total_amount === null || p.total_amount === undefined ? cents(p.price) * quantity : cents(p.total_amount) };
+    }),
   };
 }
 
@@ -91,26 +106,74 @@ export function errorText(r: Reply): string {
 const temporary = (st: number) => st === 408 || st === 429 || st >= 500;
 
 /** Lista por cursor. A página pode vir como lista pura ou { results, next }; do "next" só se usa o cursor (a chave nunca sai do endereço oficial). */
-async function listAll(f: typeof fetch, token: string, path: string): Promise<Obj[]> {
-  const out: Obj[] = []; let cursor: string | null = null;
-  for (let i = 0; i < 10; i++) {
-    const q = new URLSearchParams({ page_size: '100', ...(cursor ? { cursor } : {}) });
+async function* pages(f: typeof fetch, token: string, path: string, params: Record<string, string> = {}): AsyncGenerator<Obj[]> {
+  let cursor: string | null = null;
+  for (;;) {
+    const q = new URLSearchParams({ ...params, page_size: '100', ...(cursor ? { cursor } : {}) });
     const r = await call(f, token, `${path}?${q}`);
     if (r.status !== 200) throw new Error(errorText(r));
     const list = Array.isArray(r.body) ? r.body : o(r.body).results;
     if (!Array.isArray(list)) throw new Error('A 123log respondeu num formato que o Nutra não reconhece.');
-    out.push(...list.map(o));
+    yield list.map(o);
     const next = s(o(r.body).next);
     cursor = next ? new URL(next, LOG123_API).searchParams.get('cursor') : null;
-    if (!cursor) break;
+    if (!cursor) return;
   }
+}
+async function listAll(f: typeof fetch, token: string, path: string): Promise<Obj[]> {
+  const out: Obj[] = []; let n = 0;
+  for await (const p of pages(f, token, path)) { out.push(...p); if (++n >= 10) break; }
   return out;
+}
+
+/** Oferta com um só produto de estoque: quanto dele sai por unidade (oferta "integration" recebe a quantidade do pedido, então é 1). */
+export function offerStock(x: Obj): { stock_code: string | null; stock_units: number | null; per_unit: boolean } {
+  const per_unit = s(x.quantity_type) === 'integration';
+  const ps = (Array.isArray(x.products) ? x.products : []).map(o).filter((p) => s(p.code));
+  if (ps.length !== 1) return { stock_code: null, stock_units: null, per_unit };
+  const qty = Math.trunc(Number(ps[0]!.quantity ?? 0)) || 0;
+  return { stock_code: s(ps[0]!.code), stock_units: per_unit || qty < 1 ? 1 : qty, per_unit };
+}
+
+const HISTORY_WINDOWS = 4; // a API lista no máximo 90 dias por vez: 4 janelas = cerca de 1 ano
+const dayISO = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(ms));
+
+/**
+ * Pedidos da 123log → Nutra. Cada página atualiza os envios em andamento e traz os pedidos que ainda não existem aqui
+ * (detalhe de um em um). Parou no meio por tempo? A próxima rodada continua: o que já entrou não se repete.
+ */
+async function syncOrders(run: ServiceRun, org: string, token: string, f: typeof fetch, history: boolean, end: number): Promise<number> {
+  const problems: string[] = []; let added = 0;
+  for (let w = 0; w < (history ? HISTORY_WINDOWS : 1); w++) {
+    const to = Date.now() - w * 90 * 86_400_000;
+    for await (const page of pages(f, token, '/pedidos/external', { date_from: dayISO(to - 89 * 86_400_000), date_to: dayISO(to) })) {
+      const list = page.filter((x) => s(x.order_number) && s(x.status) !== 'sample');
+      if (list.length) {
+        await run((tx) => log123ApplyList(tx, org, list.map((x) => ({ number: s(x.order_number), ...parseDetail(x) }))));
+        const fresh = await run((tx) => log123Unknown(tx, org, list.map((x) => s(x.order_number)!)));
+        // do mais antigo para o mais novo: a numeração do Nutra segue a ordem das vendas
+        for (const number of fresh.sort((a, b) => list.findIndex((x) => s(x.order_number) === b) - list.findIndex((x) => s(x.order_number) === a))) {
+          if (Date.now() >= end) return added;
+          const r = await call(f, token, `/pedidos/external/${encodeURIComponent(number)}`);
+          if (r.status !== 200) { if (temporary(r.status)) throw new Error(errorText(r)); problems.push(number); continue; }
+          try {
+            const res = await run((tx) => log123Import(tx, org, parseImport(r.body), history));
+            if (res === 'importado') added++; else if (res === 'número não aceito') problems.push(number);
+          } catch (e) { problems.push(number); console.error('[123log] importação', (e as { code?: string }).code ?? (e as Error).name); }
+        }
+      }
+      if (Date.now() >= end) return added;
+    }
+  }
+  await run((tx) => log123OrdersDone(tx, org, history, problems.length ? `${problems.length} pedido(s) da 123log não entraram: ${problems.slice(0, 5).join(', ')}` : null));
+  return added;
 }
 
 async function syncCatalog(run: ServiceRun, org: string, token: string, f: typeof fetch) {
   const offers = (await listAll(f, token, '/ofertas/external')).map((x) => ({
     code: s(x.code), name: s(x.name), price_cents: Math.round(Number(x.price ?? 0) * 100) || 0,
     contents: Array.isArray(x.products) ? x.products.map((p) => `${s(o(p).quantity) ?? '?'}× ${s(o(p).name) ?? s(o(p).code)}`).join(', ') || null : null,
+    ...offerStock(x),
   })).filter((x) => x.code && x.name);
   const stock = (await listAll(f, token, '/produtos/external')).map((x) => ({ code: s(x.code), name: s(x.name), quantity: Math.trunc(Number(x.stock_quantity ?? 0)) || 0 })).filter((x) => x.code && x.name);
   await run((tx) => log123CatalogSave(tx, org, offers, stock));
@@ -157,7 +220,7 @@ async function work(run: ServiceRun, f: typeof fetch, token: string, j: Log123Jo
   }
 }
 
-/** Rodada: catálogo (a cada 15 min), fila de envios/cancelamentos e consulta dos envios abertos, com limite de tempo. */
+/** Rodada: fila de envios/cancelamentos, consulta dos envios abertos e, a cada 5 min, pedidos, ofertas e estoque de lá. */
 export async function syncLog123(run: ServiceRun, f: typeof fetch = fetch, opts: { org?: string; max?: number; budgetMs?: number; catalog?: boolean } = {}): Promise<{ orgs: number; done: number; failed: number }> {
   const end = Date.now() + (opts.budgetMs ?? 15_000);
   const targets = (await run((tx) => log123Targets(tx))).filter((t) => !opts.org || t.org === opts.org);
@@ -170,7 +233,12 @@ export async function syncLog123(run: ServiceRun, f: typeof fetch = fetch, opts:
         if (!j) break;
         await work(run, f, t.token, j); spoke = true; done++;
       }
-      if ((t.catalogDue || opts.catalog) && Date.now() < end) { await syncCatalog(run, t.org, t.token, f); spoke = true; }
+      if ((t.catalogDue || opts.catalog) && Date.now() < end) {
+        // na primeira vez as ofertas vêm antes, para o pedido de lá achar o produto certo; o estoque fecha a rodada
+        if (t.history) { await syncCatalog(run, t.org, t.token, f); spoke = true; }
+        const added = await syncOrders(run, t.org, t.token, f, t.history, end); spoke = true;
+        if (!t.history || added) await syncCatalog(run, t.org, t.token, f);
+      }
     } catch (e) {
       failed++;
       error = e instanceof AuthError || (e as Error).message.startsWith('A 123log') ? (e as Error).message : 'A 123log não respondeu agora; o Nutra tenta de novo sozinho.';

@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <form className="card flex flex-wrap items-end gap-3">
         <input type="hidden" name="bucket" value={bucket} />
         <label className="label min-w-[16rem] flex-1">Achar o pedido
-          <input name="q" defaultValue={sp.q} placeholder="Nº do pedido, nome, telefone ou código da AfterPay" className="input mt-1" />
+          <input name="q" defaultValue={sp.q} placeholder="Nº do pedido, nome, telefone ou código da AfterPay/123log" className="input mt-1" />
         </label>
         <button className="btn">Buscar</button>
         {sp.q && <Link href={`?bucket=${bucket}`} className="text-sm font-semibold text-forest-400 hover:text-forest-900">Limpar</Link>}
@@ -77,7 +77,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       <StatusBadge axis="logistics" status={r.logistics} />
                       {r.deliveredAt && <span className={late ? 'font-semibold text-red-600' : ''}>entregue {formatDateTime(r.deliveredAt)} · há {r.daysSinceDelivery} dia(s)</span>}
                       {r.customerPhone && <a href={`tel:${r.customerPhone}`} className="hover:text-leaf-600">{r.customerPhone}</a>}
-                      {r.externalCode && <span className="font-mono">AfterPay {r.externalCode}</span>}
+                      {r.externalCode && <span className="font-mono">{r.externalSource === '123log' ? '123log' : 'AfterPay'} {r.externalCode}</span>}
                     </p>
                   </div>
                   <div className="text-right">

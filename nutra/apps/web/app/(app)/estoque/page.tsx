@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { STOCK_KIND_LABEL, STOCK_STATUS_LABEL, STOCK_URGENCY, stockMovements, stockOverview, type StockRow, type StockStatus } from '@nutra/domain';
+import { STOCK_KIND_LABEL, STOCK_STATUS_LABEL, STOCK_URGENCY, log123Status, stockMovements, stockOverview, type StockRow, type StockStatus } from '@nutra/domain';
 import { formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
@@ -44,7 +44,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const ctx = await requirePermission('products.read');
   const org = ctx.org.organizationId;
   const sp = await searchParams;
-  const [rows, moves] = await asCurrentUser((tx) => Promise.all([stockOverview(tx, org), stockMovements(tx, org, { limit: 30 })]));
+  const [rows, moves, l123] = await asCurrentUser((tx) => Promise.all([stockOverview(tx, org), stockMovements(tx, org, { limit: 30 }),
+    ctx.permissions.has('orders.read') || ctx.permissions.has('integrations.read') ? log123Status(tx, org) : null]));
+  const from123 = new Set(l123?.hasToken ? l123.stockProducts : []);
   const canManage = ctx.permissions.has('products.manage');
   const canOrders = ctx.permissions.has('orders.read');
 
@@ -75,6 +77,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           <Stat label="Compra sugerida" value={formatBRL(buyCents)} sub="para cobrir o prazo do fornecedor + 30 dias" />
           <Stat label="Dinheiro parado" value={formatBRL(stuckCents)} sub={stuck.length ? `${stuck.length} produto(s) sem giro ou com mais de 4 meses de estoque` : 'nenhum produto encalhado'} />
         </div>
+
+        {from123.size > 0 && (
+          <p className="rounded-xl bg-forest-50 px-4 py-3 text-sm text-forest-700"><b className="text-forest-900">Saldo da 123log.</b> {from123.size === 1 ? 'Um produto usa' : `${from123.size} produtos usam`} o saldo de lá, lido a cada 5 minutos{l123?.catalogAt ? <> (última leitura {formatDateTime(l123.catalogAt)})</> : null}. Entrada e perda desses produtos se lançam na 123log.</p>
+        )}
 
         {untracked.length > 0 && (
           <section className="card border-lime-300 bg-lime-200/30">
@@ -135,7 +141,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             </tr></thead>
             <tbody>{sorted.map((r) => (
               <tr key={r.productId} id={`p-${r.productId}`} className={sp.produto === r.productId ? 'bg-lime-200/30' : ''}>
-                <td className="font-semibold text-forest-900">{r.name}<div className="font-mono text-xs font-normal text-forest-400">{r.sku}</div></td>
+                <td className="font-semibold text-forest-900">{r.name}<div className="font-mono text-xs font-normal text-forest-400">{r.sku}{from123.has(r.productId) && <span className="ml-2 font-sans font-semibold text-leaf-700">saldo da 123log</span>}</div></td>
                 <td className={`text-right font-semibold tabular-nums ${!r.tracked ? 'text-forest-300' : r.quantity <= 0 ? 'text-red-600' : 'text-forest-900'}`}>{r.tracked ? fmt(r.quantity) : '—'}</td>
                 <td className="text-right tabular-nums text-forest-500">{r.reserved ? fmt(r.reserved) : '—'}</td>
                 <td className="whitespace-nowrap text-right tabular-nums">{perDay(r.avgDaily)}<Trend t={r.trend} /></td>
@@ -150,7 +156,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                     <details>
                       <summary className="cursor-pointer whitespace-nowrap text-xs font-semibold text-leaf-600">{r.tracked ? 'Contar / configurar' : 'Fazer contagem'}</summary>
                       <div className="mt-3 min-w-[420px] space-y-3">
-                        <CountForm productId={r.productId} current={r.quantity} first={!r.tracked} />
+                        {!from123.has(r.productId) && <CountForm productId={r.productId} current={r.quantity} first={!r.tracked} />}
                         {r.tracked && <SettingsForm productId={r.productId} min={r.minQuantity} lead={r.leadDays} />}
                       </div>
                     </details>
@@ -162,11 +168,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[1fr_1.15fr]">
-          {canManage && tracked.length > 0 && (
+          {canManage && tracked.some((r) => !from123.has(r.productId)) && (
             <section className="card self-start">
               <h2 className="mb-1 font-bold text-forest-900">Lançar movimento</h2>
               <p className="mb-4 text-sm text-forest-500">Vendas, cancelamentos e devoluções entram sozinhos. Aqui ficam as compras, perdas e ajustes.</p>
-              <EntryForm products={tracked.map((r) => ({ id: r.productId, name: r.name }))} initial={sp.produto} />
+              <EntryForm products={tracked.filter((r) => !from123.has(r.productId)).map((r) => ({ id: r.productId, name: r.name }))} initial={sp.produto} />
             </section>
           )}
           <section className="card">

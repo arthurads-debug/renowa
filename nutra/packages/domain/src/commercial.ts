@@ -156,7 +156,8 @@ export async function saveKit(tx: Tx, org: string, id: string | null, raw: unkno
 // =====================================================================
 // Pedidos
 // =====================================================================
-export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null }
+export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null;
+  externalSource: string | null; externalCode: string | null; trackingCode: string | null; carrier: string | null }
 
 export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: OrderRow[]; total: number }> {
   const f = orderFilter.parse(raw);
@@ -166,10 +167,10 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
   const { rows } = await tx.query(`
     select o.id, o.number, o.customer_id, c.name as customer_name, coalesce(p.full_name, p.email) as seller_name, o.seller_user_id,
            o.commercial_status, o.logistics_status, o.financial_status, o.total_cents, o.received_cents, o.created_at, o.confirmed_at,
-           count(*) over() as total
+           o.external_source, o.external_code, o.tracking_code, o.carrier, count(*) over() as total
       from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
      where o.organization_id = $1
-       and ($2::bigint is null or o.number = $2) and ($3::text is null or lower(c.name) like $3)
+       and ($2::bigint is null or o.number = $2) and ($3::text is null or lower(c.name) like $3 or lower(o.external_code) like $3 or lower(o.tracking_code) like $3)
        and ($4::text is null or o.commercial_status = $4) and ($5::text is null or o.logistics_status = $5)
        and ($6::text is null or o.financial_status = $6) and ($7 = false or o.seller_user_id = auth.uid())
        and ($10::uuid is null or o.customer_id = $10)
@@ -178,7 +179,8 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
   return {
     total: n(rows[0]?.total),
     rows: rows.map((r) => ({ id: r.id, number: n(r.number), customerId: r.customer_id, customerName: r.customer_name, sellerName: r.seller_name, sellerUserId: r.seller_user_id,
-      commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at })),
+      commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at,
+      externalSource: r.external_source, externalCode: r.external_code, trackingCode: r.tracking_code, carrier: r.carrier })),
   };
 }
 
@@ -341,7 +343,16 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
     addressId = await addAddress(tx, org, customerId, { label: 'Entrega', zip: q.zip, street: q.street, number: q.number, complement: q.complement,
       district: q.district, city: q.city, state: q.state });
   }
-  const orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents: q.discountCents, shippingCents: q.shippingCents, notes: q.notes });
+  let { discountCents, shippingCents } = q;
+  if (q.agreedCents !== undefined) {
+    if (q.agreedCents <= 0) throw new DomainError('invalid', 'Informe o valor combinado com o cliente.');
+    const table = n((await tx.query(`select coalesce(sum(x.q * coalesce(p.price_cents, k.price_cents)), 0) as s
+        from jsonb_to_recordset($2::jsonb) as x(p uuid, k uuid, q int)
+        left join public.products p on p.id = x.p and p.organization_id = $1 left join public.kits k on k.id = x.k and k.organization_id = $1`,
+      [org, JSON.stringify(q.items.map((i) => ({ p: i.productId ?? null, k: i.kitId ?? null, q: i.quantity })))])).rows[0]!.s);
+    discountCents = Math.max(0, table - q.agreedCents); shippingCents = Math.max(0, q.agreedCents - table);
+  }
+  const orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
   return orderId;
 }

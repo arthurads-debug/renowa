@@ -12,16 +12,18 @@ const maskPhone = (s: string) => { const d = onlyDigits(s).slice(0, 11); return 
 const maskCpf = (s: string) => onlyDigits(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskCep = (s: string) => onlyDigits(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
-export function QuickOrderForm({ catalog }: { catalog: CatalogItem[] }) {
+export function QuickOrderForm({ catalog, ship }: { catalog: CatalogItem[]; ship: 'off' | 'ask' | 'auto' }) {
   const [state, run, pending] = useActionState(quickOrderAction, null);
   const [f, setF] = useState({ name: '', phone: '', cpf: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', notes: '' });
   const [qty, setQty] = useState<Record<string, number>>({});
   const [discount, setDiscount] = useState('');
   const [shipping, setShipping] = useState('');
+  const [agreed, setAgreed] = useState('');
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmNow, setConfirmNow] = useState(true);
+  const [send123, setSend123] = useState(true);
   const [, start] = useTransition();
   const numberRef = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -58,15 +60,15 @@ export function QuickOrderForm({ catalog }: { catalog: CatalogItem[] }) {
 
   const lines = catalog.filter((c) => (qty[c.key] ?? 0) > 0);
   const subtotal = useMemo(() => lines.reduce((s, c) => s + c.priceCents * (qty[c.key] ?? 0), 0), [lines, qty]);
-  const total = Math.max(0, subtotal - toCents(discount) + toCents(shipping));
+  const total = toCents(agreed) || Math.max(0, subtotal - toCents(discount) + toCents(shipping));
   const items = lines.map((c) => (c.key.startsWith('p:') ? { productId: c.key.slice(2), quantity: qty[c.key] } : { kitId: c.key.slice(2), quantity: qty[c.key] }));
   const bump = (k: string, d: number) => setQty((q) => ({ ...q, [k]: Math.max(0, Math.min(99, (q[k] ?? 0) + d)) }));
 
   const summary = [
     `*Pedido* — ${f.name || 'cliente'}`,
-    ...lines.map((c) => `• ${qty[c.key]}× ${c.name} — ${brl(c.priceCents * (qty[c.key] ?? 0))}`),
-    toCents(discount) ? `Desconto: − ${brl(toCents(discount))}` : '',
-    toCents(shipping) ? `Frete: ${brl(toCents(shipping))}` : '',
+    ...lines.map((c) => `• ${qty[c.key]}× ${c.name}${toCents(agreed) ? '' : ` — ${brl(c.priceCents * (qty[c.key] ?? 0))}`}`),
+    !toCents(agreed) && toCents(discount) ? `Desconto: − ${brl(toCents(discount))}` : '',
+    !toCents(agreed) && toCents(shipping) ? `Frete: ${brl(toCents(shipping))}` : '',
     `*Total: ${brl(total)}* (pagamento na entrega)`,
     f.street ? `Entrega: ${f.street}, ${f.number}${f.complement ? ` (${f.complement})` : ''} — ${f.district}, ${f.city}/${f.state} — CEP ${f.zip}` : '',
   ].filter(Boolean).join('\n');
@@ -76,7 +78,8 @@ export function QuickOrderForm({ catalog }: { catalog: CatalogItem[] }) {
       <div className="card mx-auto max-w-xl text-center">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-leaf-500/15 text-2xl text-leaf-600">✓</span>
         <h2 className="mt-3 text-xl font-bold text-forest-900">Pedido lançado!</h2>
-        <p className="mt-1 text-sm text-forest-500">Total {brl(total)} · já está aguardando envio.</p>
+        <p className="mt-1 text-sm text-forest-500">Total {brl(total)}</p>
+        <p role="status" className={`mt-2 text-sm font-semibold ${state.message.startsWith('Não foi') ? 'text-red-600' : 'text-leaf-700'}`}>{state.message}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" className="btn-secondary" onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))}>{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
           {state.id && <Link href={`/pedidos/${state.id}`} className="btn-secondary">Ver pedido</Link>}
@@ -91,6 +94,7 @@ export function QuickOrderForm({ catalog }: { catalog: CatalogItem[] }) {
       <input type="hidden" name="items" value={JSON.stringify(items)} />
       <input type="hidden" name="discountCents" value={discount || '0'} />
       <input type="hidden" name="shippingCents" value={shipping || '0'} />
+      <input type="hidden" name="agreedCents" value={toCents(agreed) ? agreed : ''} />
       <div className="space-y-6">
         <section className="card space-y-4">
           <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">1</span> Cliente</h2>
@@ -144,13 +148,18 @@ export function QuickOrderForm({ catalog }: { catalog: CatalogItem[] }) {
         {lines.length === 0 ? <p className="text-sm text-forest-400">Escolha ao menos um produto.</p> : (
           <ul className="space-y-1 text-sm">{lines.map((c) => <li key={c.key} className="flex justify-between gap-2"><span className="truncate">{qty[c.key]}× {c.name}</span><span className="tabular-nums">{brl(c.priceCents * (qty[c.key] ?? 0))}</span></li>)}</ul>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <label className="label">Valor combinado com o cliente (R$)<input value={agreed} onChange={(e) => setAgreed(e.target.value)} inputMode="decimal" placeholder={subtotal ? (subtotal / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'} className="input mt-1" />
+          <span className="mt-1 block text-xs font-normal text-forest-400">Vazio, vale o preço da tabela.</span></label>
+        {!toCents(agreed) && <div className="grid grid-cols-2 gap-2">
           <label className="label">Desconto (R$)<input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1" /></label>
           <label className="label">Frete (R$)<input value={shipping} onChange={(e) => setShipping(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1" /></label>
-        </div>
+        </div>}
         <div className="flex items-baseline justify-between border-t border-forest-100 pt-3"><span className="text-forest-500">Total</span><span className="text-2xl font-extrabold tabular-nums text-forest-900">{brl(total)}</span></div>
         <label className="flex items-center gap-2 text-sm text-forest-600"><input type="checkbox" checked={confirmNow} onChange={(e) => setConfirmNow(e.target.checked)} /> Confirmar agora (vai para envio)</label>
         <input type="hidden" name="confirm" value={confirmNow ? '1' : '0'} />
+        {ship === 'ask' && <label className={`flex items-center gap-2 text-sm text-forest-600 ${confirmNow ? '' : 'opacity-40'}`}><input type="checkbox" checked={confirmNow && send123} disabled={!confirmNow} onChange={(e) => setSend123(e.target.checked)} /> Enviar já para a 123log separar e postar</label>}
+        {ship === 'ask' && <input type="hidden" name="send123" value={confirmNow && send123 ? '1' : '0'} />}
+        {ship === 'auto' && confirmNow && <p className="text-xs text-forest-500">Ao confirmar, o pedido vai sozinho para a 123log.</p>}
         <button className="btn w-full justify-center" disabled={pending || lines.length === 0}>
           {pending && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />} Lançar pedido
         </button>

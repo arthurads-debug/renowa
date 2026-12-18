@@ -137,7 +137,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </div>
       </div>
       {(l123Ship || (l123.hasToken && confirmed && o.logistics === 'awaiting_shipment')) && (
-        <Log123Card orderId={o.id} s={l123Ship} connected={l123.hasToken} canSend={canLogi || (confirmed && canOrigin)} canStop={ctx.permissions.has('logistics.manage') || canOrigin} />
+        <Log123Card orderId={o.id} s={l123Ship} connected={l123.hasToken} canSend={canLogi || (confirmed && canOrigin)} canStop={ctx.permissions.has('logistics.manage') || canOrigin} born={Boolean(l123Ship && !l123Ship.number.startsWith('NUTRA-'))} />
       )}
       {confirmed && (
         <section className="card">

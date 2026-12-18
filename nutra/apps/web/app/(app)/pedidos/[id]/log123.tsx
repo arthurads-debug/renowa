@@ -15,7 +15,7 @@ const REMOTE: Record<string, string> = {
   cancelled: 'Cancelado', suspended: 'Suspenso', returned: 'Devolvido', sample: 'Amostra',
 };
 
-export function Log123Card({ orderId, s, connected, canSend, canStop }: { orderId: string; s: Log123Shipment | null; connected: boolean; canSend: boolean; canStop: boolean }) {
+export function Log123Card({ orderId, s, connected, canSend, canStop, born }: { orderId: string; s: Log123Shipment | null; connected: boolean; canSend: boolean; canStop: boolean; born: boolean }) {
   const st = s ? STATUS[s.status] : null;
   const again = !s || s.status === 'error' || s.status === 'canceled';
   return (
@@ -26,7 +26,7 @@ export function Log123Card({ orderId, s, connected, canSend, canStop }: { orderI
           <p className="mt-1 text-sm text-forest-600">
             {!s ? 'Este pedido ainda não foi para a separação.' : <><span className="font-mono">{s.number}</span>{s.remoteStatus && <> · {REMOTE[s.remoteStatus] ?? s.remoteStatus}</>}{s.nfe && ' · nota fiscal informada'}</>}
           </p>
-          {s?.sentAt && <p className="text-xs text-forest-400">Enviado em {formatDateTime(s.sentAt)}{s.checkedAt && <> · conferido em {formatDateTime(s.checkedAt)}</>}</p>}
+          {s?.sentAt && <p className="text-xs text-forest-400">{born ? 'Lançado na 123log em' : 'Enviado em'} {formatDateTime(s.sentAt)}{s.checkedAt && <> · conferido em {formatDateTime(s.checkedAt)}</>}</p>}
           {s?.message && <p role="alert" className="mt-1 text-sm text-red-600">{s.message}</p>}
         </div>
         {again && canSend && connected && (

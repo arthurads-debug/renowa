@@ -251,12 +251,17 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
 - **Fonte:** https://app.123log.com.br/api/docs/ (Swagger; especificação em `/api/docs/?format=openapi`). Base `https://app.123log.com.br/api/v1`, cabeçalho `Authorization: Api-Key <chave>`, JSON. Chave ausente ou inválida = 403 (conferido sem chave).
 - **Sem webhooks:** é preciso consultar.
 - **Pedido:** `POST /pedidos/external` (201; 400 campos; 409 número repetido). Obrigatórios: `origin`, cliente, `customer_type` F/J, endereço, `total_value` e `products[]` (`code`, `name`, `price`, `quantity`, `total_amount`). `is_after_pay` é opcional. **Código de produto desconhecido cria uma oferta nova lá.** `GET /pedidos/external/{n}` devolve `status`, `delivery` (transportadora, rastreio, último evento) e `validation_errors`.
-- **Outros usados:** `POST …/{n}/suspender` (409 se já coletado), `POST …/{n}/nota-fiscal`, `GET /ofertas/external` e `GET /produtos/external` (estoque), com paginação por `cursor`.
+- **Outros usados:** `POST …/{n}/suspender` (409 se já coletado), `POST …/{n}/nota-fiscal`, `GET /ofertas/external` e `GET /produtos/external` (estoque), com paginação por `cursor`. `GET /pedidos/external` lista do mais novo para o mais antigo, no máximo 90 dias por vez (`date_from`/`date_to`); itens e endereço só vêm no detalhe.
+- **Estoque de lá:** o saldo já desconta o pedido quando ele entra em separação (visto no extrato do painel em 18/12/2026: 750 de entrada, 30 de saída em 6 pedidos, saldo 720).
 - **Não usados:** PATCH do pedido, anexos, comprovante, reversa e disponibilidade de motoboy.
 - **Não documentado:** lista de códigos de evento das transportadoras, limite de chamadas e cobrança do AfterPay. `done` não garante entrega: o Nutra só marca "entregue" com evento de texto inequívoco; texto em dúvida fica só no rastreio.
 - **No Nutra:**
   - A chave fica no Vault (`private.log123_links`). Fila em `public.log123_shipments`; ligação produto/kit → oferta em `public.log123_items`.
   - Número do pedido lá = `NUTRA-<número>`. Num 409, o Nutra consulta e só assume o pedido se origem, total e nome baterem.
-  - A rotina de cada minuto envia a fila, cancela e consulta cada envio aberto a cada 30 minutos; ofertas e estoque a cada 15 minutos (`apps/web/lib/log123-core.ts`).
+  - A rotina de cada minuto envia a fila e cancela. A cada 5 minutos lê pedidos (últimos 90 dias), ofertas e estoque; cada envio aberto ainda é consultado sozinho a cada 30 minutos (`apps/web/lib/log123-core.ts`).
+  - Pedido lançado direto no painel deles entra no Nutra (`orders.external_source = '123log'`, `external_code` = número de lá) e nunca é reenviado. A primeira leitura cobre cerca de 1 ano, sem avisos. Amostras e `NUTRA-…` ficam de fora.
+  - Oferta `integration` conta por unidade: kit não pode ser ligado a ela, segue pelos produtos com a quantidade multiplicada. O total cobrado é repartido pelas linhas enviadas.
+  - Saldo do produto do Nutra = saldo de lá ÷ unidades da oferta − vendas do Nutra ainda não separadas lá. Só vale para oferta com um único produto.
+  - O pagamento do cliente não vem pela API: o pedido entra "a receber" e a baixa é manual.
   - Pedidos da AfterPay nunca são enviados, para não gerar envio em dobro. Envio automático começa desligado.
-- **Nunca executado contra a API real com chave** (só com 123log falsa nos testes).
+- **Contra a API real (18/12/2026):** chave, ofertas e estoque lidos. Leitura de pedidos, envio, cancelamento e nota só com a 123log falsa dos testes.

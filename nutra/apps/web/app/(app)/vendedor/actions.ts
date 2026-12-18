@@ -1,12 +1,30 @@
 'use server';
-import { findCustomerByPhone, quickOrder, setCampaignSeller } from '@nutra/domain';
+import { findCustomerByPhone, log123Send, log123Shipment, quickOrder, setCampaignSeller } from '@nutra/domain';
 import { act, fields, jsonField, type ActionState } from '@/lib/actions';
 import { asCurrentUser, requirePermission } from '@/lib/session';
+import { syncLog123 } from '@/lib/log123-core';
+import { serviceRun } from '@/lib/whatsapp';
 
-/** Lança o pedido completo (cliente + endereço + itens) e, por padrão, já confirma. */
-export async function quickOrderAction(_: ActionState, f: FormData) {
-  return act((tx, c) => quickOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }),
+/**
+ * Lança o pedido completo (cliente + endereço + itens) e, por padrão, já confirma. Marcado "enviar para a 123log", envia em
+ * seguida; se a 123log recusar, o pedido continua lançado e a mensagem diz o que falta.
+ */
+export async function quickOrderAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const r = await act((tx, c) => quickOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }),
     'Pedido lançado.', ['/vendedor', '/pedidos', '/logistica', '/financeiro/receber']);
+  if (!r?.ok || !r.id || f.get('confirm') === '0') return r;
+  const id = r.id; let org = ''; let wants = f.get('send123') === '1';
+  const queued = await act(async (tx, c) => {
+    org = c.org.organizationId;
+    if (await log123Shipment(tx, org, id)) wants = true; // envio automático ligado: já entrou na fila ao confirmar
+    else if (wants) await log123Send(tx, org, id);
+  }, 'ok');
+  if (!queued?.ok) return { ...r, message: `Não foi para a 123log: ${queued?.message ?? 'tente pela tela do pedido.'}` };
+  if (!wants) return { ...r, message: 'Já está aguardando envio.' };
+  await syncLog123(serviceRun, fetch, { org, max: 3, budgetMs: 10_000 }).catch((e) => console.error('[123log]', (e as Error).name));
+  const s = await asCurrentUser((tx) => log123Shipment(tx, org, id)).catch(() => null);
+  return { ...r, message: s?.status === 'sent' ? `Enviado para a 123log com o número ${s.number}.`
+    : s?.status === 'error' ? `Não foi para a 123log: ${s.message ?? 'confira na tela do pedido.'}` : 'Na fila da 123log: o Nutra conclui em alguns minutos.' };
 }
 
 /** Cliente já cadastrado com este telefone (preenche o formulário). */

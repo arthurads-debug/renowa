@@ -186,6 +186,8 @@ export const quickOrderInput = z.object({
   items: z.array(z.object({ productId: opt(uuid), kitId: opt(uuid), quantity: z.coerce.number().int().min(1).max(1000) })
     .refine((i) => Boolean(i.productId) !== Boolean(i.kitId), 'escolha um produto ou um kit')).min(1, 'adicione ao menos um item').max(30),
   discountCents: brl, shippingCents: brl,
+  /** Valor fechado com o cliente: o servidor acha o desconto (ou acréscimo) sobre a tabela. */
+  agreedCents: opt(brl),
   notes: opt(z.string().trim().max(4000)),
   confirm: z.preprocess((v) => v === undefined || v === null || v === '' ? true : v === true || v === 'on' || v === 'true' || v === '1', z.boolean()),
 });

@@ -189,7 +189,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   let log123: React.ReactNode = null;
   if (key === 'log123') {
     const { st, cat } = await asCurrentUser(async (tx) => ({ st: await log123Status(tx, org), cat: await log123Catalog(tx, org) }));
-    const missing = cat.items.filter((i) => !i.offerCode).length;
+    const missing = cat.items.filter((i) => !i.offerCode && !i.byProducts).length;
     log123 = (<>
       <section className="card space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -197,11 +197,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <h2 className="font-semibold text-forest-900">Conexão com a 123log</h2>
             <p className="mt-0.5 text-sm text-forest-500"><b className="text-forest-800">{st.open}</b> envio(s) em andamento · {st.queued} na fila{st.errors ? <> · <span className="text-amber-700">{st.errors} com problema</span></> : null}</p>
             <p className="mt-1 text-xs text-forest-400">{st.lastOkAt ? <>Última resposta da 123log: {formatDateTime(st.lastOkAt)}</> : st.hasToken ? 'Chave salva; ainda sem resposta da 123log.' : 'Ainda não conectada.'}</p>
+            {st.hasToken && <p className="mt-1 text-sm text-forest-500"><b className="text-forest-800">{st.imported}</b> pedido(s) lançados direto na 123log já estão no Nutra{st.ordersAt ? <> · lidos em {formatDateTime(st.ordersAt)}</> : ' · primeira leitura em andamento'}</p>}
+            {st.importIssue && <p role="alert" className="mt-1 text-sm text-amber-700">{st.importIssue}</p>}
             {st.lastError && <p role="alert" className="mt-1 text-sm text-red-600">{st.lastError}</p>}
           </div>
           {canManage && st.hasToken && (
             <div className="flex flex-wrap gap-2">
-              <ActionForm action={refreshLog123Action} submit="Testar e atualizar" submitClass="btn-secondary" />
+              <ActionForm action={refreshLog123Action} submit="Atualizar agora" submitClass="btn-secondary" />
               <ActionForm action={disconnectLog123Action} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar a 123log? A chave é apagada e o rastreio dos envios abertos para de atualizar." />
             </div>
           )}
@@ -233,10 +235,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <h2 className="font-semibold text-forest-900">Produtos e ofertas</h2>
             <p className="text-sm text-forest-500">Diga qual oferta da 123log corresponde a cada produto ou kit do Nutra.{missing ? <> Faltam <b className="text-amber-700">{missing}</b>.</> : cat.items.length ? ' Tudo ligado.' : ''}</p>
           </div>
-          {cat.offers.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">Nenhuma oferta ativa lida da 123log. Cadastre as ofertas no painel deles e clique em &quot;Testar e atualizar&quot;.</p>}
+          {cat.offers.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">Nenhuma oferta ativa lida da 123log. Cadastre as ofertas no painel deles e clique em &quot;Atualizar agora&quot;.</p>}
           <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">{cat.items.map((i) => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-              <span className="min-w-0"><span className="block font-semibold text-forest-900">{i.name}</span><span className="block text-xs text-forest-400">{i.kind === 'kit' ? 'Kit' : 'Produto'} · {i.sku}</span></span>
+              <span className="min-w-0"><span className="block font-semibold text-forest-900">{i.name}</span><span className="block text-xs text-forest-400">{i.kind === 'kit' ? 'Kit' : 'Produto'} · {i.sku}{!i.offerCode && i.byProducts ? ' · vai pela oferta dos produtos do kit' : ''}</span></span>
               {canManage && cat.offers.length > 0 ? (
                 <ActionForm key={i.offerCode ?? ''} action={mapLog123Action} submit="Ligar" submitClass="btn-secondary text-sm" className="flex flex-wrap items-center gap-2" inline>
                   <input type="hidden" name="kind" value={i.kind} /><input type="hidden" name="id" value={i.id} />
@@ -254,7 +256,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {cat.stock.length > 0 && (
         <section className="card overflow-x-auto">
           <h2 className="font-semibold text-forest-900">Estoque na 123log</h2>
-          <p className="mb-3 text-sm text-forest-500">Saldo físico informado por eles{st.catalogAt ? <> em {formatDateTime(st.catalogAt)}</> : null}. O estoque do Nutra não é alterado.</p>
+          <p className="mb-3 text-sm text-forest-500">Saldo físico informado por eles{st.catalogAt ? <> em {formatDateTime(st.catalogAt)}</> : null}. O produto do Nutra ligado a uma oferta passa a usar este saldo, menos o que você vendeu e ainda não foi separado lá.</p>
           <table className="table"><thead><tr><th>Produto</th><th>Código</th><th className="text-right">Saldo</th></tr></thead>
             <tbody>{cat.stock.map((x) => <tr key={x.code}><td>{x.name}</td><td className="font-mono text-xs">{x.code}</td><td className={`text-right tabular-nums ${x.quantity <= 0 ? 'font-semibold text-red-600' : ''}`}>{x.quantity}</td></tr>)}</tbody></table>
         </section>

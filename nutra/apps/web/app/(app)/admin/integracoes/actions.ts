@@ -268,7 +268,7 @@ async function testLog123(): Promise<ActionState> {
   await syncLog123(serviceRun, fetch, { org, catalog: true, max: 0, budgetMs: 25_000 }).catch((e) => console.error('[123log]', (e as Error).name));
   const st = await asCurrentUser((tx) => log123Status(tx, org));
   if (st.lastError || !st.lastOkAt) return { ok: false, message: st.lastError ?? 'A 123log ainda não respondeu; o Nutra tenta de novo sozinho em 1 minuto.' };
-  return act(async () => undefined, 'Conectado: ofertas e estoque lidos da 123log.', L123_PATHS);
+  return act(async () => undefined, `Tudo em dia: pedidos, ofertas e estoque lidos da 123log${st.imported ? ` (${st.imported} pedido(s) de lá no Nutra)` : ''}.`, [...L123_PATHS, '/estoque', '/pedidos', '/rastreamento']);
 }
 export async function saveLog123OptionsAction(_: ActionState, f: FormData): Promise<ActionState> {
   const autoSend = f.get('autoSend') === 'on';
@@ -276,7 +276,7 @@ export async function saveLog123OptionsAction(_: ActionState, f: FormData): Prom
     autoSend ? 'Salvo: os próximos pedidos confirmados vão sozinhos para a 123log.' : 'Salvo: os pedidos só vão pelo botão.', L123_PATHS);
 }
 export async function mapLog123Action(_: ActionState, f: FormData): Promise<ActionState> {
-  return act((tx, ctx) => log123Map(tx, ctx.org.organizationId, String(f.get('kind') ?? ''), String(f.get('id') ?? ''), String(f.get('code') ?? '') || null), 'Ligação salva.', L123_PATHS);
+  return act((tx, ctx) => log123Map(tx, ctx.org.organizationId, String(f.get('kind') ?? ''), String(f.get('id') ?? ''), String(f.get('code') ?? '') || null), 'Ligação salva.', [...L123_PATHS, '/estoque']);
 }
 export async function disconnectLog123Action(): Promise<ActionState> {
   return act((tx, ctx) => log123Disconnect(tx, ctx.org.organizationId), '123log desconectada. Os pedidos já enviados seguem por lá, mas o rastreio para de atualizar no Nutra.', L123_PATHS);

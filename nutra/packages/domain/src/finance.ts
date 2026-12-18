@@ -55,7 +55,7 @@ export async function financeSummary(tx: Tx, org: string, period?: Period): Prom
 // Contas a receber (pedidos confirmados com saldo)
 // =====================================================================
 export interface ReceivableRow {
-  id: string; number: number; customerName: string | null; customerPhone: string | null; externalCode: string | null; logistics: string; financial: string;
+  id: string; number: number; customerName: string | null; customerPhone: string | null; externalCode: string | null; externalSource: string | null; logistics: string; financial: string;
   totalCents: number; receivedCents: number; balanceCents: number; confirmedAt: Date | null; deliveredAt: Date | null; daysSinceDelivery: number | null;
 }
 
@@ -64,7 +64,7 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
   await requirePermission(tx, org, 'finance.read');
   const q = f.q ? `%${f.q.toLowerCase()}%` : null;
   const { rows } = await guard(tx.query(`
-    select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.external_code, o.logistics_status, o.financial_status, o.total_cents, o.received_cents,
+    select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.external_code, o.external_source, o.logistics_status, o.financial_status, o.total_cents, o.received_cents,
            o.total_cents - o.received_cents as balance, o.confirmed_at, o.delivered_at,
            case when o.delivered_at is null then null else floor(extract(epoch from now() - o.delivered_at) / 86400)::int end as days,
            count(*) over() as total, sum(o.total_cents - o.received_cents) over() as total_balance
@@ -84,7 +84,7 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
      limit $4 offset $5`, [org, f.bucket, q, f.limit, f.offset, f.q?.replace(/\D/g, '') || null, f.q?.trim().toUpperCase() || null]));
   return {
     rows: rows.map((r) => ({
-      id: r.id, number: n(r.number), customerName: r.customer_name, customerPhone: r.customer_phone ?? null, externalCode: r.external_code ?? null, logistics: r.logistics_status, financial: r.financial_status,
+      id: r.id, number: n(r.number), customerName: r.customer_name, customerPhone: r.customer_phone ?? null, externalCode: r.external_code ?? null, externalSource: r.external_source ?? null, logistics: r.logistics_status, financial: r.financial_status,
       totalCents: n(r.total_cents), receivedCents: n(r.received_cents), balanceCents: n(r.balance),
       confirmedAt: r.confirmed_at, deliveredAt: r.delivered_at, daysSinceDelivery: r.days === null ? null : n(r.days),
     })),

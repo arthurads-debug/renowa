@@ -89,7 +89,7 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
     { key: 'google', name: 'Google Ads', description: 'Investimento das campanhas do Google, importado todo dia.', href: HUB_HREF.google, ...ads('google', 'Google') },
     { key: 'whatsapp', name: 'WhatsApp', description: 'Conversas da empresa em Atendimentos e mensagens automáticas.', href: HUB_HREF.whatsapp, ...waState() },
     { key: 'paylog', name: 'AfterPay (Paylog)', description: 'Pedidos da AfterPay entram no Nutra com a situação do envio e do pagamento.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET') || status.has('paylog')) },
-    { key: 'log123', name: '123log', description: 'O pedido confirmado vai para a separação e o envio; o rastreio volta sozinho.', href: HUB_HREF.log123, ...log123State() },
+    { key: 'log123', name: '123log', description: 'Pedidos, entregas e estoque da 123log no Nutra; o pedido feito aqui vai para a separação.', href: HUB_HREF.log123, ...log123State() },
     { key: 'ai', name: 'IA (Claude)', description: 'Resumo dos atendimentos e sugestão de resposta.', href: HUB_HREF.ai, ...fromRow('ai', hasEnv('ANTHROPIC_API_KEY')) },
     { key: 'invoices', name: 'Notas fiscais', description: 'Emissão da NF-e do pedido pela Focus NFe (ou registro das notas emitidas fora).', href: HUB_HREF.invoices, ...invoiceState() },
     { key: 'routine', name: 'Rotinas automáticas', description: 'Automações a cada minuto e anúncios todo dia.', href: HUB_HREF.routine, state: 'automatic', detail: 'Funcionando, nada a fazer', cta: 'Ver detalhes' },

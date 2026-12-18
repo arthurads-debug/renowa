@@ -222,7 +222,7 @@ function Complete({ r }: { r: OwnerReport }) {
     { label: 'Ticket médio', value: money(ticket), change: <Change now={ticket ?? 0} before={pTicket ?? 0} /> },
     { label: 'CPA', value: money(cpa), change: null, sub: 'anúncio ÷ pedido' },
     { label: 'Taxa de entrega', value: pct(deliveryRate), change: <Change now={deliveryRate ?? 0} before={pDeliveryRate ?? 0} points /> },
-    { label: 'Frustração', value: pct(frustRate), change: <Change now={frustRate ?? 0} before={pFrustRate ?? 0} points invert />, sub: `${k.frustrated} · ${formatBRL(k.frustratedCents)}` },
+    { label: 'Frustração', value: pct(frustRate), change: <Change now={frustRate ?? 0} before={pFrustRate ?? 0} points invert />, sub: `${k.frustrated} pedidos · ${formatBRL(k.frustratedCents)}` },
     { label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' },
     { label: 'Clientes', value: String(k.customers), change: null, sub: `${k.returning} recorrente${k.returning === 1 ? '' : 's'} · ${pct(div(k.returning, k.customers))}` },
   ];
@@ -245,7 +245,7 @@ function Complete({ r }: { r: OwnerReport }) {
         <div key={m.label} className="card !p-4">
           <p className="text-[12px] font-medium text-forest-500">{m.label}</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-forest-900">{m.value}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-forest-400">{m.change}{m.sub && <span className="truncate">{m.sub}</span>}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-forest-400">{m.change && <span className="whitespace-nowrap">{m.change}</span>}{m.sub && <span className="whitespace-nowrap">{m.sub}</span>}</p>
         </div>))}
       </section>
 

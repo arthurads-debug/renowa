@@ -20,7 +20,7 @@ export function TrendChart({ days }: { days: Day[] }) {
   const ref = useRef<SVGSVGElement>(null);
   const W = 900; const H = 300; const P = { l: 60, r: 10, t: 14, b: 28 };
   const max = Math.max(100, ...days.map((d) => Math.max(d.sold, d.paid, d.spend)));
-  const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; })();
+  const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((c) => m <= c) ?? 10) * e; })();
   const iw = W - P.l - P.r;
   const x = (i: number) => P.l + (days.length <= 1 ? iw / 2 : (i / (days.length - 1)) * iw);
   const y = (v: number) => P.t + (1 - v / nice) * (H - P.t - P.b);

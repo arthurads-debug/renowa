@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { reportInput } from '@nutra/validation';
+import { periodInput, reportInput } from '@nutra/validation';
 import { guard } from './errors';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -96,4 +96,45 @@ export async function flowSnapshot(tx: Tx, org: string): Promise<FlowSnapshot> {
 export async function livePulse(tx: Tx, org: string): Promise<string> {
   const { rows } = await guard(tx.query('select public.live_pulse($1) as v', [org]));
   return String(rows[0].v ?? '');
+}
+
+// =====================================================================
+// Relatório completo do proprietário (agregados, sem dados pessoais)
+// =====================================================================
+export interface OwnerReport {
+  from: string; to: string; prevFrom: string; prevTo: string;
+  kpi: { sold: number; orders: number; pSold: number; pOrders: number; paid: number; paidN: number; pPaid: number; cost: number;
+    frustrated: number; frustratedCents: number; pFrustrated: number; delivered: number; pDelivered: number; toReceive: number;
+    spend: number; pSpend: number; conversations: number; customers: number; returning: number };
+  daily: { day: string; sold: number; orders: number; paid: number; spend: number }[];
+  funnel: { confirmed: number; shipped: number; delivered: number; paid: number; returned: number; incident: number };
+  financial: { status: string; n: number; cents: number }[];
+  logistics: { status: string; n: number }[];
+  heat: { dow: number; h: number; n: number }[];
+  states: { uf: string | null; n: number; cents: number; paid: number }[];
+  products: { name: string; qty: number; cents: number; cost: number }[];
+  sellers: { name: string; orders: number; cents: number; paid: number; frustrated: number }[];
+}
+
+export async function ownerReport(tx: Tx, org: string, raw: unknown): Promise<OwnerReport> {
+  const p = periodInput.parse(raw);
+  const { rows } = await guard(tx.query<{ j: Record<string, any> }>('select public.owner_report($1,$2,$3) as j', [org, p.from, p.to])); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const j = rows[0]!.j;
+  const k = j.kpi ?? {};
+  const nums = <T extends Record<string, unknown>>(x: T, keys: string[]) => Object.fromEntries(keys.map((key) => [key, n(x[key])]));
+  return {
+    from: j.from, to: j.to, prevFrom: j.prev_from, prevTo: j.prev_to,
+    kpi: { sold: n(k.sold), orders: n(k.orders), pSold: n(k.p_sold), pOrders: n(k.p_orders), paid: n(k.paid), paidN: n(k.paid_n), pPaid: n(k.p_paid),
+      cost: n(k.cost), frustrated: n(k.frustrated), frustratedCents: n(k.frustrated_cents), pFrustrated: n(k.p_frustrated), delivered: n(k.delivered),
+      pDelivered: n(k.p_delivered), toReceive: n(k.to_receive), spend: n(k.spend), pSpend: n(k.p_spend), conversations: n(k.conversations),
+      customers: n(k.customers), returning: n(k.returning) },
+    daily: (j.daily ?? []).map((x: Record<string, unknown>) => ({ day: String(x.day), ...nums(x, ['sold', 'orders', 'paid', 'spend']) }) as OwnerReport['daily'][number]),
+    funnel: nums(j.funnel ?? {}, ['confirmed', 'shipped', 'delivered', 'paid', 'returned', 'incident']) as OwnerReport['funnel'],
+    financial: (j.financial ?? []).map((x: Record<string, unknown>) => ({ status: String(x.status), n: n(x.n), cents: n(x.cents) })),
+    logistics: (j.logistics ?? []).map((x: Record<string, unknown>) => ({ status: String(x.status), n: n(x.n) })),
+    heat: (j.heat ?? []).map((x: Record<string, unknown>) => ({ dow: n(x.dow), h: n(x.h), n: n(x.n) })),
+    states: (j.states ?? []).map((x: Record<string, unknown>) => ({ uf: (x.uf as string | null) ?? null, n: n(x.n), cents: n(x.cents), paid: n(x.paid) })),
+    products: (j.products ?? []).map((x: Record<string, unknown>) => ({ name: String(x.name), qty: n(x.qty), cents: n(x.cents), cost: n(x.cost) })),
+    sellers: (j.sellers ?? []).map((x: Record<string, unknown>) => ({ name: String(x.name), orders: n(x.orders), cents: n(x.cents), paid: n(x.paid), frustrated: n(x.frustrated) })),
+  };
 }

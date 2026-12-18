@@ -398,3 +398,13 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Lançar pedido numa tela: WhatsApp acha cliente já cadastrado, CEP preenche o endereço (ViaCEP), produtos com estoque, já confirmado em nome da vendedora, "copiar resumo para o WhatsApp" | ✅ código e testes · 🟡 tela não conferida num navegador | `quickOrder`; uma transação só |
 | Envio automático à 123log | ⏳ | sem documentação pública da API (INTEGRATIONS.md); o pedido fica "aguardando envio" |
 | Vendedoras da AfterPay (códigos USER…) ainda sem login no Nutra | ⏳ configuração | o painel mostra dados de quem tem login; ligar o código da AfterPay a cada vendedora depois do convite |
+
+## Relatório completo do proprietário (17/12/2026) — ✅ código e testes · ✅ migration `20261220000200_owner_report` aplicada em produção (17/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Relatórios abrem na "Visão completa": faturamento, recebido, lucro estimado e anúncios com variação sobre o período anterior | ✅ | `public.owner_report` (exige reports.read); `tests/integration/owner-report.test.ts` |
+| Ticket médio, CPA, taxa de entrega e de frustração (em pontos percentuais), a receber, clientes novos × recorrentes | ✅ | |
+| Gráficos: evolução diária (vendido, recebido, anúncios), funil confirmado → enviado → entregue → pago, roscas de pagamentos e entregas, mapa de calor dia × hora | ✅ código · 🟡 conferir no navegador após publicar | |
+| Rankings de produtos (com margem), vendedoras (inclui códigos da AfterPay sem login) e estados | ✅ | |
+| Abas para os relatórios antigos (por dia, vendedor, produto, estoque) e CSV | ✅ | |
+| Lucro estimado depende do custo cadastrado nos produtos (Urovix hoje com custo R$ 0) | ⏳ configuração | |

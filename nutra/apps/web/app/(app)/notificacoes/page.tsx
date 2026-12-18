@@ -23,7 +23,7 @@ export default async function Page() {
   const unread = items.filter((n) => !n.readAt).length;
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Principal" title="Notificações" description="Avisos gerados automaticamente: tarefas atribuídas, pedidos entregues, recebidos ou com ocorrência, negócios ganhos e premiações.">
+      <PageHeader eyebrow="Principal" title="Notificações" description="Avisos automáticos dos pedidos, inclusive os lançados na 123log: venda fechada, enviado, saiu para entrega, aguardando retirada, entregue, ocorrência, voltando, devolvido, cancelado e dinheiro recebido. Também tarefas, estoque e premiações.">
         {unread > 0 && <ActionForm action={markReadAction} submit={`Marcar ${unread} como lidas`} submitClass="btn-secondary" inline />}
       </PageHeader>
 

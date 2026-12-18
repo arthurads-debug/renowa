@@ -246,6 +246,9 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
       expect(by.MAN5).toMatchObject({ commercial: 'confirmed' });
       expect(by.MAN1).toMatchObject({ logistics: 'in_transit' });
       expect(by.MAN2).toMatchObject({ commercial: 'canceled' });
+      // a gestão é avisada do que aconteceu lá, mesmo sem vendedora no pedido
+      const told = (await db.pool.query("select kind, link from public.notifications where organization_id = $1 and user_id = $2", [org2, owner.id])).rows;
+      expect(told).toEqual(expect.arrayContaining([{ kind: 'order.confirmed', link: `/pedidos/${by.MAN5!.id}` }, { kind: 'order.canceled', link: `/pedidos/${by.MAN2!.id}` }]));
       expect(await bal(p2)).toBe(236);
       expect(calls.some((c) => c.path.endsWith('/suspender') && c.path.includes('MAN2'))).toBe(false);
     });

@@ -204,6 +204,23 @@ d('Notificações no celular e WhatsApp da atendente (Postgres real)', () => {
     expect(all.some((r) => r.kind === 'order.in_transit')).toBe(false);
   });
 
+  it('problema na entrega e cancelamento avisam a gestão mesmo sem vendedora (pedido vindo da 123log)', async () => {
+    const run = async (steps: string[]) => {
+      const id = await sale();
+      await db.pool.query('update public.orders set seller_user_id = null where id = $1', [id]);
+      for (const to of steps) await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId: id, axis: to === 'canceled' ? 'commercial' : 'logistics', to }));
+      return id;
+    };
+    const back = await run(['posted', 'in_transit', 'awaiting_pickup', 'returning', 'returned']);
+    expect((await notifs(back, 'order.awaiting_pickup'))).toEqual([expect.objectContaining({ user_id: manager.id, body: 'Maria Cliente precisa buscar o pedido · avise antes que volte' })]);
+    expect((await notifs(back, 'order.returning'))[0]!.title).toMatch(/está voltando · R\$ 200,00$/);
+    expect(await notifs(back, 'order.returned')).toHaveLength(1);
+    const bad = await run(['posted', 'in_transit', 'incident']);
+    expect((await notifs(bad, 'order.incident')).map((r) => r.user_id)).toEqual([manager.id]);
+    const off = await run(['canceled']);
+    expect((await notifs(off, 'order.canceled')).map((r) => r.user_id)).toEqual([manager.id]);
+  });
+
   it('simulação: só a pessoa recebe, texto igual ao real marcado como simulação, sem criar pedido', async () => {
     const before = (await asService(db, (tx) => tx.query('select count(*)::int as c from public.orders where organization_id = $1', [org]))).rows[0]!.c;
     for (const s of SIMULATION_STEPS) await asUser(db, seller.id, (tx) => simulateNotification(tx, org, s.key, 9123, 29700, 'Ana'));

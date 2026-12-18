@@ -321,7 +321,7 @@ Pedido do usuário (03/12/2026): ver o sistema com números "como se a operaçã
 | Token da empresa com validade de 60 dias (modelo da Meta escolhido) | 🟡 sem renovação automática: a empresa reconecta pelo botão | INTEGRATIONS.md |
 | Clientes externos (fora do app) | ⏳ exige app em modo ativo com acesso avançado e portfólio verificado | INTEGRATIONS.md |
 
-## WhatsApp: vários números e coexistência com o app WhatsApp Business do celular (08/12/2026) — ✅ código e testes · ⏳ migration `20261218000100_whatsapp_numbers_coexistence` ainda não aplicada em produção · 🟡 nunca executado contra a Meta real
+## WhatsApp: vários números e coexistência com o app WhatsApp Business do celular (08/12/2026) — ✅ código e testes · ✅ migration `20261218000100_whatsapp_numbers_coexistence` aplicada em produção · 🟡 nunca executado contra a Meta real
 
 | Item | Situação | Evidência |
 |---|---|---|
@@ -396,7 +396,7 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Gestor vê o painel de qualquer vendedora (seletor "Ver painel de") | ✅ | exige team.read, conferido no banco |
 | Estoque, mais vendidos e últimos pedidos no painel | ✅ | |
 | Lançar pedido numa tela: WhatsApp acha cliente já cadastrado, CEP preenche o endereço (ViaCEP), produtos com estoque, já confirmado em nome da vendedora, "copiar resumo para o WhatsApp" | ✅ código e testes · 🟡 tela não conferida num navegador | `quickOrder`; uma transação só |
-| Envio automático à 123log | ⏳ | sem documentação pública da API (INTEGRATIONS.md); o pedido fica "aguardando envio" |
+| Envio automático à 123log | 🟡 | ver a seção 123log |
 | Vendedoras da AfterPay (códigos USER…) ainda sem login no Nutra | ⏳ configuração | o painel mostra dados de quem tem login; ligar o código da AfterPay a cada vendedora depois do convite |
 
 ## Relatório completo do proprietário (17/12/2026) — ✅ código e testes · ✅ migration `20261220000200_owner_report` aplicada em produção (17/12/2026, autorizado)
@@ -408,3 +408,15 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Rankings de produtos (com margem), vendedoras (inclui códigos da AfterPay sem login) e estados | ✅ | |
 | Abas para os relatórios antigos (por dia, vendedor, produto, estoque) e CSV | ✅ | |
 | Lucro estimado depende do custo cadastrado nos produtos (Urovix hoje com custo R$ 0) | ⏳ configuração | |
+
+## 123log: envio e rastreio (18/12/2026) — ✅ código e testes · ✅ migration `20261221000100_log123` aplicada em produção (18/12/2026, autorizado) · 🟡 nunca executado contra a 123log real
+| Item | Estado | Evidência |
+|---|---|---|
+| Conectar colando a chave (Vault) com teste real na hora; "conectado" só depois de resposta boa | ✅ com 123log falsa | `tests/integration/log123.test.ts` |
+| Ligar produto/kit à oferta da 123log; item sem ligação não é enviado | ✅ | idem |
+| Enviar pelo botão no pedido ou sozinho ao confirmar (começa desligado); resposta perdida não duplica | ✅ com 123log falsa | idem |
+| Transportadora, rastreio, eventos e situação voltam ao pedido (consulta a cada 30 min) | ✅ com 123log falsa · 🟡 textos reais dos eventos a conferir | idem |
+| Cancelar o envio (botão ou pedido cancelado no Nutra); nota fiscal informada quando sai | ✅ com 123log falsa | idem |
+| Estoque da 123log na tela da integração (só leitura, não altera o estoque do Nutra) | ✅ | idem |
+| Vendedora confirma o pedido, mas o botão de enviar é de quem cuida de pedidos ou logística | ✅ | idem |
+| Telas conferidas no navegador | 🟡 | conferir após publicar |

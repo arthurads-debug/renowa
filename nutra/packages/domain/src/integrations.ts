@@ -7,6 +7,7 @@ export const PROVIDERS = {
   google_ads: { label: 'Google Ads (OAuth)', phase: 6 },
   paylog: { label: 'Paylog', phase: 5 },
   ai: { label: 'Provedor de IA', phase: 10 },
+  '123log': { label: '123log (envios)', phase: 5 },
   invoice_provider: { label: 'Emissor de notas fiscais', phase: 7 },
 } as const;
 

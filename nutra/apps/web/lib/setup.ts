@@ -5,7 +5,7 @@ import { hasEnv, whatsappWebhookEnv } from './env';
  * Guias de configuração de cada integração: passo a passo, variáveis do servidor (só "configurada" ou
  * "falta", nunca o valor) e os endereços que precisam ser colados nos painéis das plataformas.
  */
-export type GuideKey = 'meta' | 'google' | 'whatsapp' | 'ai' | 'paylog' | 'invoices' | 'routine';
+export type GuideKey = 'meta' | 'google' | 'whatsapp' | 'ai' | 'paylog' | 'log123' | 'invoices' | 'routine';
 export interface GuideVar { name: string; label: string; set: boolean; optional?: boolean }
 export interface GuideCopy { label: string; value: string; secret?: boolean }
 export interface GuideStep { text: string; link?: { href: string; label: string } }
@@ -110,6 +110,18 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       ],
       vars: [],
       copy: opts.org ? [{ label: 'URL do webhook (desta organização)', value: afterpayUrl(origin, opts.org) }] : [],
+    },
+    log123: {
+      key: 'log123', title: '123log (envios)', summary: 'O pedido confirmado no Nutra vai para a 123log separar e enviar. A transportadora, o código de rastreio e a situação da entrega voltam sozinhos para o pedido.',
+      ready: true,
+      steps: [
+        { text: 'Peça a chave da API (API Key) à 123log, ou gere no painel deles se a sua conta tiver essa opção, e cole no campo acima. O Nutra testa na hora.', link: { href: 'https://app.123log.com.br', label: 'Abrir a 123log' } },
+        { text: 'Em "Produtos e ofertas", ligue cada produto ou kit do Nutra à oferta certa da 123log. Produto sem ligação não é enviado.' },
+        { text: 'Envie um primeiro pedido pela tela do pedido, no botão "Enviar para a 123log", e confira no painel deles.' },
+        { text: 'Deu certo? Ligue "Enviar sozinho ao confirmar": os próximos pedidos confirmados no Nutra vão direto.' },
+      ],
+      vars: [], copy: [],
+      after: 'A 123log não avisa quando algo muda: o Nutra consulta cada envio a cada 30 minutos. Pedidos da AfterPay não são enviados por aqui.',
     },
     invoices: {
       key: 'invoices', title: 'Notas fiscais (Focus NFe)', summary: 'O Nutra emite a NF-e do pedido pela Focus NFe: um clique em Notas fiscais e a nota volta autorizada, com o DANFE em PDF e o XML. Também dá para só registrar notas emitidas fora.',

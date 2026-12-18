@@ -1,5 +1,5 @@
 import 'server-only';
-import { adAppStatus, amPlatformAdmin, listAdLogins, listIntegrations, platformWhatsappStatus, whatsappConnection, type AdLogin } from '@nutra/domain';
+import { adAppStatus, amPlatformAdmin, listAdLogins, listIntegrations, log123Status, platformWhatsappStatus, whatsappConnection, type AdLogin } from '@nutra/domain';
 import { adsReady } from './ads';
 import { hasEnv } from './env';
 import { asCurrentUser, type AppContext } from './session';
@@ -8,7 +8,7 @@ import { asCurrentUser, type AppContext } from './session';
  * Central de integrações: a situação de cada conexão numa linguagem simples, calculada a partir
  * do que de fato existe (login conectado, número escolhido, teste do servidor), nunca de suposição.
  */
-export type HubKey = 'meta' | 'google' | 'whatsapp' | 'paylog' | 'ai' | 'invoices' | 'routine';
+export type HubKey = 'meta' | 'google' | 'whatsapp' | 'paylog' | 'log123' | 'ai' | 'invoices' | 'routine';
 export type HubState = 'connected' | 'ready' | 'pending' | 'error' | 'automatic';
 
 export interface HubItem {
@@ -24,20 +24,21 @@ export interface HubItem {
 
 export const HUB_HREF: Record<HubKey, string> = {
   meta: '/trafego/conexoes#meta', google: '/trafego/conexoes#google', whatsapp: '/admin/integracoes/whatsapp',
-  paylog: '/admin/integracoes/paylog', ai: '/admin/integracoes/ai', invoices: '/admin/integracoes/invoices', routine: '/admin/integracoes/routine',
+  paylog: '/admin/integracoes/paylog', log123: '/admin/integracoes/log123', ai: '/admin/integracoes/ai', invoices: '/admin/integracoes/invoices', routine: '/admin/integracoes/routine',
 };
 
 export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[]; platformAdmin: boolean }> {
   const org = ctx.org.organizationId;
   const canAds = ctx.permissions.has('marketing.read');
-  const { rows, wa, apps, logins, platformAdmin, waApp } = await asCurrentUser(async (tx) => {
+  const { rows, wa, apps, logins, platformAdmin, waApp, l123 } = await asCurrentUser(async (tx) => {
     const rows = ctx.permissions.has('integrations.read') ? await listIntegrations(tx, org) : [];
     const wa = await whatsappConnection(tx, org);
     const apps = await adAppStatus(tx);
     const logins: AdLogin[] = canAds ? await listAdLogins(tx, org) : [];
     const platformAdmin = await amPlatformAdmin(tx);
     const waApp = await platformWhatsappStatus(tx).catch(() => ({ appId: null, configId: null }));
-    return { rows, wa, apps, logins, platformAdmin, waApp };
+    const l123 = ctx.permissions.has('integrations.read') ? await log123Status(tx, org) : null;
+    return { rows, wa, apps, logins, platformAdmin, waApp, l123 };
   });
   const status = new Map(rows.map((r) => [r.provider, r]));
   const ready = adsReady(apps);
@@ -76,11 +77,19 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
       : { state: 'pending', detail: 'Falta configurar', cta: 'Configurar' };
   };
 
+  const log123State = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
+    if (!l123?.hasToken) return { state: 'pending', detail: 'Falta a chave da API da 123log', cta: 'Conectar' };
+    if (l123.lastError) return { state: 'error', detail: l123.lastError, cta: 'Resolver' };
+    if (!l123.lastOkAt) return { state: 'ready', detail: 'Chave salva; aguardando a primeira resposta', cta: 'Ver detalhes' };
+    return { state: 'connected', detail: l123.errors ? `${l123.errors} pedido(s) precisam de atenção` : `${l123.open} envio(s) em andamento`, cta: 'Ver detalhes' };
+  };
+
   const items: HubItem[] = [
     { key: 'meta', name: 'Meta Ads', description: 'Investimento do Facebook e Instagram no relatório, junto com as vendas.', href: HUB_HREF.meta, ...ads('meta', 'Facebook') },
     { key: 'google', name: 'Google Ads', description: 'Investimento das campanhas do Google, importado todo dia.', href: HUB_HREF.google, ...ads('google', 'Google') },
     { key: 'whatsapp', name: 'WhatsApp', description: 'Conversas da empresa em Atendimentos e mensagens automáticas.', href: HUB_HREF.whatsapp, ...waState() },
     { key: 'paylog', name: 'AfterPay (Paylog)', description: 'Pedidos da AfterPay entram no Nutra com a situação do envio e do pagamento.', href: HUB_HREF.paylog, ...fromRow('paylog', hasEnv('PAYLOG_WEBHOOK_SECRET') || status.has('paylog')) },
+    { key: 'log123', name: '123log', description: 'O pedido confirmado vai para a separação e o envio; o rastreio volta sozinho.', href: HUB_HREF.log123, ...log123State() },
     { key: 'ai', name: 'IA (Claude)', description: 'Resumo dos atendimentos e sugestão de resposta.', href: HUB_HREF.ai, ...fromRow('ai', hasEnv('ANTHROPIC_API_KEY')) },
     { key: 'invoices', name: 'Notas fiscais', description: 'Emissão da NF-e do pedido pela Focus NFe (ou registro das notas emitidas fora).', href: HUB_HREF.invoices, ...invoiceState() },
     { key: 'routine', name: 'Rotinas automáticas', description: 'Automações a cada minuto e anúncios todo dia.', href: HUB_HREF.routine, state: 'automatic', detail: 'Funcionando, nada a fazer', cta: 'Ver detalhes' },

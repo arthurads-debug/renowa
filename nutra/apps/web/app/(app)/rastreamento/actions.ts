@@ -1,6 +1,9 @@
 'use server';
-import { addTrackingEvent, advanceReturn, openIncident, openReturn, setTracking, updateIncident } from '@nutra/domain';
+import type { Tx } from '@nutra/database';
+import { addTrackingEvent, advanceReturn, log123Send, log123Shipment, log123Suspend, openIncident, openReturn, setTracking, updateIncident } from '@nutra/domain';
 import { act, fields, type ActionState } from '@/lib/actions';
+import { syncLog123 } from '@/lib/log123-core';
+import { serviceRun } from '@/lib/whatsapp';
 
 const PATHS = ['/rastreamento', '/ocorrencias', '/devolucoes', '/pedidos', '/visao-geral'];
 const withOrder = (f: FormData) => [...PATHS, `/pedidos/${String(f.get('orderId') ?? '')}`];
@@ -22,4 +25,24 @@ export async function openReturnAction(_: ActionState, f: FormData) {
 }
 export async function advanceReturnAction(_: ActionState, f: FormData) {
   return act((tx, c) => advanceReturn(tx, c.org.organizationId, fields(f)), 'Devolução atualizada.', PATHS);
+}
+
+/** Coloca na fila e já tenta na hora; se a 123log demorar, a rotina de cada minuto continua. */
+async function runLog123(f: FormData, start: (tx: Tx, org: string, order: string) => Promise<void>): Promise<ActionState> {
+  const order = String(f.get('orderId') ?? ''); let org = '';
+  const r = await act(async (tx, c) => { org = c.org.organizationId; await start(tx, org, order); }, 'ok', withOrder(f));
+  if (!r?.ok) return r;
+  await syncLog123(serviceRun, fetch, { org, max: 3 }).catch((e) => console.error('[123log]', (e as Error).name));
+  let msg = ''; let ok = true;
+  const after = await act(async (tx) => {
+    const s = await log123Shipment(tx, org, order);
+    ok = s?.status !== 'error';
+    msg = !s ? '' : s.status === 'sent' ? (s.message ?? 'Pedido enviado para a 123log.') : s.status === 'error' ? (s.message ?? 'A 123log não aceitou o pedido.')
+      : ['suspended', 'canceled'].includes(s.status) ? 'Envio cancelado.' : 'Na fila: o Nutra conclui em alguns minutos.';
+  }, 'ok', withOrder(f));
+  return after?.ok ? { ok, message: msg } : after;
+}
+export async function sendLog123Action(_: ActionState, f: FormData) { return runLog123(f, (tx, org, order) => log123Send(tx, org, order)); }
+export async function suspendLog123Action(_: ActionState, f: FormData) {
+  return runLog123(f, (tx, org, order) => log123Suspend(tx, org, order, String(f.get('reason') ?? '')));
 }

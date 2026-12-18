@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { JourneyTimeline } from '@/components/journey/timeline';
 import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, listCampaigns, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
+import { DomainError, getOrder, listActiveMembers, listCampaigns, log123Shipment, log123Status, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
 import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
 import { receiveAction, transitionAction } from '../actions';
 import { setOrderAdCodeAction, setOrderCampaignAction } from '../../trafego/actions';
+import { Log123Card } from './log123';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
 
 export const metadata = { title: 'Pedido' };
@@ -23,12 +24,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
-  const [logi, members, campaigns, journey, adOrigin] = await asCurrentUser((tx) => Promise.all([
+  const [logi, members, campaigns, journey, adOrigin, l123, l123Ship] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
     customerJourney(tx, ctx.org.organizationId, { orderId: o.id }),
     orderAdOrigin(tx, ctx.org.organizationId, o.id),
+    log123Status(tx, ctx.org.organizationId),
+    log123Shipment(tx, ctx.org.organizationId, o.id),
   ]));
   const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
@@ -133,6 +136,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
         </div>
       </div>
+      {(l123Ship || (l123.hasToken && confirmed && o.logistics === 'awaiting_shipment')) && (
+        <Log123Card orderId={o.id} s={l123Ship} connected={l123.hasToken} canSend={canLogi || (confirmed && canOrigin)} canStop={ctx.permissions.has('logistics.manage') || canOrigin} />
+      )}
       {confirmed && (
         <section className="card">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -153,7 +159,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <li key={e.id} className="relative">
                     <span className="absolute -left-[26px] top-1 h-2.5 w-2.5 rounded-full bg-sky-500 ring-4 ring-white" />
                     <p className="text-sm text-forest-900">{e.description}{e.location && <span className="text-forest-400"> · {e.location}</span>}</p>
-                    <p className="text-xs text-forest-400">{formatDateTime(e.occurredAt)} · {e.source === 'paylog' ? 'Paylog' : e.author ?? 'equipe'}</p>
+                    <p className="text-xs text-forest-400">{formatDateTime(e.occurredAt)} · {e.source === 'paylog' ? 'Paylog' : e.source === '123log' ? '123log' : e.author ?? 'equipe'}</p>
                   </li>))}
                 </ol>
               )}

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { afterpayStatus, conversationSettings, focusStatus, listAfterpayPeople, listMembers, platformWhatsappStatus, whatsappConnection, whatsappNumbers, type WhatsappNumber } from '@nutra/domain';
+import { afterpayStatus, conversationSettings, focusStatus, listAfterpayPeople, log123Catalog, log123Status, listMembers, platformWhatsappStatus, whatsappConnection, whatsappNumbers, type WhatsappNumber } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
@@ -13,16 +13,16 @@ import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
-import { connectWhatsappAction, connectWhatsappCoexistenceAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, disconnectWhatsappNumberAction, resyncWhatsappNumberAction, setWhatsappNumberAssigneeAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
+import { connectWhatsappAction, connectWhatsappCoexistenceAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, disconnectWhatsappNumberAction, resyncWhatsappNumberAction, setWhatsappNumberAssigneeAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, disconnectLog123Action, mapLog123Action, refreshLog123Action, saveLog123Action, saveLog123OptionsAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-const KEYS = ['whatsapp', 'paylog', 'ai', 'invoices', 'routine'] as const;
+const KEYS = ['whatsapp', 'paylog', 'log123', 'ai', 'invoices', 'routine'] as const;
 type DetailKey = (typeof KEYS)[number];
 
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const names: Record<string, string> = { whatsapp: 'WhatsApp', paylog: 'AfterPay', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
+  const names: Record<string, string> = { whatsapp: 'WhatsApp', paylog: 'AfterPay', log123: '123log', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
   return { title: `${names[key] ?? 'Integração'} · Integrações` };
 }
 
@@ -186,6 +186,81 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </section>
     );
   }
+  let log123: React.ReactNode = null;
+  if (key === 'log123') {
+    const { st, cat } = await asCurrentUser(async (tx) => ({ st: await log123Status(tx, org), cat: await log123Catalog(tx, org) }));
+    const missing = cat.items.filter((i) => !i.offerCode).length;
+    log123 = (<>
+      <section className="card space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-forest-900">Conexão com a 123log</h2>
+            <p className="mt-0.5 text-sm text-forest-500"><b className="text-forest-800">{st.open}</b> envio(s) em andamento · {st.queued} na fila{st.errors ? <> · <span className="text-amber-700">{st.errors} com problema</span></> : null}</p>
+            <p className="mt-1 text-xs text-forest-400">{st.lastOkAt ? <>Última resposta da 123log: {formatDateTime(st.lastOkAt)}</> : st.hasToken ? 'Chave salva; ainda sem resposta da 123log.' : 'Ainda não conectada.'}</p>
+            {st.lastError && <p role="alert" className="mt-1 text-sm text-red-600">{st.lastError}</p>}
+          </div>
+          {canManage && st.hasToken && (
+            <div className="flex flex-wrap gap-2">
+              <ActionForm action={refreshLog123Action} submit="Testar e atualizar" submitClass="btn-secondary" />
+              <ActionForm action={disconnectLog123Action} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar a 123log? A chave é apagada e o rastreio dos envios abertos para de atualizar." />
+            </div>
+          )}
+        </div>
+        {ctx.org.isDemo ? <p className="rounded-xl bg-forest-50 px-3 py-2.5 text-sm text-forest-600">A organização de demonstração não se conecta a contas reais.</p>
+          : !canManage ? <p className="text-sm text-forest-500">Só quem administra integrações cola a chave.</p>
+          : (
+            <ActionForm action={saveLog123Action} submit={st.hasToken ? 'Trocar chave' : 'Conectar'} reset className="space-y-2 rounded-xl border border-forest-100 p-3">
+              <label className="label">Chave da API {st.hasToken ? <span className="ml-1 text-xs font-semibold text-leaf-700">✓ guardada (cifrada)</span> : <span className="ml-1 text-xs text-amber-700">falta</span>}
+                <input name="token" type="password" autoComplete="off" spellCheck={false} required minLength={16} maxLength={500} className="input mt-1" placeholder={st.hasToken ? 'Cole uma nova para trocar' : 'Cole aqui a API Key da 123log'} /></label>
+              <p className="text-xs text-forest-400">A chave vai direto para o cofre do banco e não aparece mais.</p>
+            </ActionForm>
+          )}
+      </section>
+      {canManage && st.hasToken && (
+        <section className="card">
+          <h2 className="font-semibold text-forest-900">Como enviar</h2>
+          <ActionForm key={`${st.autoSend}${st.afterPay}`} action={saveLog123OptionsAction} submit="Salvar" className="mt-3 space-y-3">
+            <label className="flex items-start gap-3 text-sm text-forest-700"><input type="checkbox" name="autoSend" defaultChecked={st.autoSend} className="mt-0.5 h-4 w-4 accent-leaf-500" />
+              <span><b className="text-forest-900">Enviar sozinho ao confirmar</b><span className="block text-forest-500">Todo pedido confirmado no Nutra daqui para a frente vai para a 123log. Desligado, só pelo botão na tela do pedido.</span></span></label>
+            <label className="flex items-start gap-3 text-sm text-forest-700"><input type="checkbox" name="afterPay" defaultChecked={st.afterPay} className="mt-0.5 h-4 w-4 accent-leaf-500" />
+              <span><b className="text-forest-900">Marcar como AfterPay (cliente paga depois)</b><span className="block text-forest-500">Vale para os pedidos ainda não pagos. Confirme com a 123log como isso entra na sua fatura.</span></span></label>
+          </ActionForm>
+        </section>
+      )}
+      {st.hasToken && (
+        <section className="card space-y-3">
+          <div>
+            <h2 className="font-semibold text-forest-900">Produtos e ofertas</h2>
+            <p className="text-sm text-forest-500">Diga qual oferta da 123log corresponde a cada produto ou kit do Nutra.{missing ? <> Faltam <b className="text-amber-700">{missing}</b>.</> : cat.items.length ? ' Tudo ligado.' : ''}</p>
+          </div>
+          {cat.offers.length === 0 && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">Nenhuma oferta ativa lida da 123log. Cadastre as ofertas no painel deles e clique em &quot;Testar e atualizar&quot;.</p>}
+          <ul className="divide-y divide-forest-50 overflow-hidden rounded-xl border border-forest-100">{cat.items.map((i) => (
+            <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <span className="min-w-0"><span className="block font-semibold text-forest-900">{i.name}</span><span className="block text-xs text-forest-400">{i.kind === 'kit' ? 'Kit' : 'Produto'} · {i.sku}</span></span>
+              {canManage && cat.offers.length > 0 ? (
+                <ActionForm key={i.offerCode ?? ''} action={mapLog123Action} submit="Ligar" submitClass="btn-secondary text-sm" className="flex flex-wrap items-center gap-2" inline>
+                  <input type="hidden" name="kind" value={i.kind} /><input type="hidden" name="id" value={i.id} />
+                  <select name="code" defaultValue={i.offerCode ?? ''} className="input max-w-xs py-1.5 text-sm" aria-label={`Oferta da 123log para ${i.name}`}>
+                    <option value="">Não ligado</option>
+                    {i.offerCode && !cat.offers.some((x) => x.code === i.offerCode) && <option value={i.offerCode}>{i.offerCode} (não está mais ativa)</option>}
+                    {cat.offers.map((x) => <option key={x.code} value={x.code}>{x.name} · {x.code}{x.contents ? ` (${x.contents})` : ''}</option>)}
+                  </select>
+                </ActionForm>
+              ) : <span className="text-sm text-forest-500">{i.offerCode ?? 'Não ligado'}</span>}
+            </li>))}
+          </ul>
+        </section>
+      )}
+      {cat.stock.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="font-semibold text-forest-900">Estoque na 123log</h2>
+          <p className="mb-3 text-sm text-forest-500">Saldo físico informado por eles{st.catalogAt ? <> em {formatDateTime(st.catalogAt)}</> : null}. O estoque do Nutra não é alterado.</p>
+          <table className="table"><thead><tr><th>Produto</th><th>Código</th><th className="text-right">Saldo</th></tr></thead>
+            <tbody>{cat.stock.map((x) => <tr key={x.code}><td>{x.name}</td><td className="font-mono text-xs">{x.code}</td><td className={`text-right tabular-nums ${x.quantity <= 0 ? 'font-semibold text-red-600' : ''}`}>{x.quantity}</td></tr>)}</tbody></table>
+        </section>
+      )}
+    </>);
+  }
   if (key === 'paylog') {
     const { st, people, members } = await asCurrentUser(async (tx) => ({
       st: await afterpayStatus(tx, org), people: await listAfterpayPeople(tx, org),
@@ -278,6 +353,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {item.state === 'error' && <p role="alert" className="card border-red-100 bg-red-50 text-sm text-red-700">{item.detail}</p>}
       {whatsapp}
       {afterpay}
+      {log123}
       {key === 'ai' && (
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold text-forest-900">Testar e ligar a IA</h2><p className="text-sm text-forest-500">O teste e o liga/desliga ficam na tela da IA.</p></div>

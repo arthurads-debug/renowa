@@ -7,6 +7,7 @@ const MARK: Record<HubKey, { bg: string; fg: string; d: string }> = {
   google: { bg: 'bg-[#FEF3E2]', fg: 'text-[#EA8600]', d: 'M20 12.2c0-.6-.1-1.2-.2-1.7H12v3.3h4.5a3.9 3.9 0 0 1-1.7 2.5v2h2.7c1.6-1.5 2.5-3.6 2.5-6.1zM12 20.5c2.3 0 4.2-.8 5.5-2.1l-2.7-2a5 5 0 0 1-7.5-2.7H4.5v2.1A8.5 8.5 0 0 0 12 20.5zM7.3 13.7a5 5 0 0 1 0-3.4V8.2H4.5a8.5 8.5 0 0 0 0 7.6zM12 6.9c1.3 0 2.5.4 3.4 1.3l2.5-2.5A8.5 8.5 0 0 0 4.5 8.2l2.8 2.1A5 5 0 0 1 12 6.9z' },
   whatsapp: { bg: 'bg-[#E7F8EE]', fg: 'text-[#1FA855]', d: 'M20 11.6a8 8 0 0 1-11.8 7L4 20l1.4-4A8 8 0 1 1 20 11.6zM9 8.5c.3 2.6 3.4 5.8 6 6.1l1-1.3-1.8-.9-.8.8c-1-.4-2.3-1.6-2.7-2.6l.8-.8-.9-1.8z' },
   paylog: { bg: 'bg-[#EEF2FF]', fg: 'text-[#4F46E5]', d: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01' },
+  log123: { bg: 'bg-[#E9F6F4]', fg: 'text-[#0F766E]', d: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9' },
   ai: { bg: 'bg-[#FBEFEA]', fg: 'text-[#C15F3C]', d: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6' },
   invoices: { bg: 'bg-forest-50', fg: 'text-forest-600', d: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5' },
   routine: { bg: 'bg-forest-50', fg: 'text-forest-600', d: 'M12 7v5l3 2M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9z' },

@@ -1,11 +1,12 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers } from '@nutra/domain';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
-import { prepareNumber, waConfigFor } from '@/lib/whatsapp';
+import { prepareNumber, serviceRun, waConfigFor } from '@/lib/whatsapp';
+import { syncLog123 } from '@/lib/log123-core';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 
 const PATHS = ['/admin/integracoes', '/admin/integracoes/whatsapp', '/atendimentos'];
@@ -252,4 +253,31 @@ export async function saveFocusAction(_: ActionState, f: FormData): Promise<Acti
 }
 export async function disconnectFocusAction(): Promise<ActionState> {
   return act((tx, ctx) => focusDisconnect(tx, ctx.org.organizationId), 'Focus NFe desconectada. As notas já emitidas continuam registradas.', FOCUS_PATHS);
+}
+
+const L123_PATHS = ['/admin/integracoes', '/admin/integracoes/log123'];
+/** Chave da 123log: vai direto para o Vault e é testada na hora com uma leitura real (ofertas e estoque). */
+export async function saveLog123Action(_: ActionState, f: FormData): Promise<ActionState> {
+  const token = String(f.get('token') ?? '');
+  const saved = await act(async (tx, ctx) => { await log123Save(tx, ctx.org.organizationId, token); return ctx.org.organizationId; }, 'Chave salva.');
+  return saved?.ok ? testLog123() : saved;
+}
+export async function refreshLog123Action(): Promise<ActionState> { return testLog123(); }
+async function testLog123(): Promise<ActionState> {
+  const org = (await requirePermission('integrations.manage')).org.organizationId;
+  await syncLog123(serviceRun, fetch, { org, catalog: true, max: 0, budgetMs: 25_000 }).catch((e) => console.error('[123log]', (e as Error).name));
+  const st = await asCurrentUser((tx) => log123Status(tx, org));
+  if (st.lastError || !st.lastOkAt) return { ok: false, message: st.lastError ?? 'A 123log ainda não respondeu; o Nutra tenta de novo sozinho em 1 minuto.' };
+  return act(async () => undefined, 'Conectado: ofertas e estoque lidos da 123log.', L123_PATHS);
+}
+export async function saveLog123OptionsAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const autoSend = f.get('autoSend') === 'on';
+  return act((tx, ctx) => log123Options(tx, ctx.org.organizationId, { afterPay: f.get('afterPay') === 'on', autoSend }),
+    autoSend ? 'Salvo: os próximos pedidos confirmados vão sozinhos para a 123log.' : 'Salvo: os pedidos só vão pelo botão.', L123_PATHS);
+}
+export async function mapLog123Action(_: ActionState, f: FormData): Promise<ActionState> {
+  return act((tx, ctx) => log123Map(tx, ctx.org.organizationId, String(f.get('kind') ?? ''), String(f.get('id') ?? ''), String(f.get('code') ?? '') || null), 'Ligação salva.', L123_PATHS);
+}
+export async function disconnectLog123Action(): Promise<ActionState> {
+  return act((tx, ctx) => log123Disconnect(tx, ctx.org.organizationId), '123log desconectada. Os pedidos já enviados seguem por lá, mas o rastreio para de atualizar no Nutra.', L123_PATHS);
 }

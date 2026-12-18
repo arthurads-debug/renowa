@@ -247,6 +247,16 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
 ## Lançamento rápido de pedido: endereço pelo CEP (ViaCEP, lido em 2026-12-17)
 - **ViaCEP** `GET https://viacep.com.br/ws/{cep}/json/` → `{ cep, logradouro, complemento, bairro, localidade, uf, ibge, … }`; CEP inexistente traz `"erro": "true"` (conferido em https://viacep.com.br/ e numa chamada real). Chamado pela Server Action `lookupCepAction` (o navegador não fala com terceiros), com limite de 5 s e cache; a vendedora só confere e completa o número. Uma chamada por CEP digitado, nunca em massa.
 
-## 123log (fulfillment) — pesquisa em 2026-12-17, sem documentação pública
-- Site oficial https://www.123log.com.br/ (123 LOGISTICA LTDA): estoque, separação, embalagem e postagem pelos Correios. Não há link de API, portal nem documentação aberta; `app.123log.com.br` responde 403 de fora (inclusive `/api/docs`, `/swagger`). O case da desenvolvedora (https://t4egroup.com.br/cases/123log) cita "API REST própria documentada", importação automática de Braip, Monetizze, Pag2Pay e Pagah, e rastreio por WhatsApp.
-- **Não confirmado:** URL base, autenticação, campos do pedido, estoque, webhooks e se aceitam pagamento na entrega. Nada foi escrito de memória: o Nutra ainda não envia pedidos à 123log. Próximo passo: pedir a documentação da API e um token de teste à 123log.
+## 123log (fulfillment) — documentação oficial lida em 2026-12-18
+- **Fonte:** https://app.123log.com.br/api/docs/ (Swagger; especificação em `/api/docs/?format=openapi`). Base `https://app.123log.com.br/api/v1`, cabeçalho `Authorization: Api-Key <chave>`, JSON. Chave ausente ou inválida = 403 (conferido sem chave).
+- **Sem webhooks:** é preciso consultar.
+- **Pedido:** `POST /pedidos/external` (201; 400 campos; 409 número repetido). Obrigatórios: `origin`, cliente, `customer_type` F/J, endereço, `total_value` e `products[]` (`code`, `name`, `price`, `quantity`, `total_amount`). `is_after_pay` é opcional. **Código de produto desconhecido cria uma oferta nova lá.** `GET /pedidos/external/{n}` devolve `status`, `delivery` (transportadora, rastreio, último evento) e `validation_errors`.
+- **Outros usados:** `POST …/{n}/suspender` (409 se já coletado), `POST …/{n}/nota-fiscal`, `GET /ofertas/external` e `GET /produtos/external` (estoque), com paginação por `cursor`.
+- **Não usados:** PATCH do pedido, anexos, comprovante, reversa e disponibilidade de motoboy.
+- **Não documentado:** lista de códigos de evento das transportadoras, limite de chamadas e cobrança do AfterPay. `done` não garante entrega: o Nutra só marca "entregue" com evento de texto inequívoco; texto em dúvida fica só no rastreio.
+- **No Nutra:**
+  - A chave fica no Vault (`private.log123_links`). Fila em `public.log123_shipments`; ligação produto/kit → oferta em `public.log123_items`.
+  - Número do pedido lá = `NUTRA-<número>`. Num 409, o Nutra consulta e só assume o pedido se origem, total e nome baterem.
+  - A rotina de cada minuto envia a fila, cancela e consulta cada envio aberto a cada 30 minutos; ofertas e estoque a cada 15 minutos (`apps/web/lib/log123-core.ts`).
+  - Pedidos da AfterPay nunca são enviados, para não gerar envio em dobro. Envio automático começa desligado.
+- **Nunca executado contra a API real com chave** (só com 123log falsa nos testes).

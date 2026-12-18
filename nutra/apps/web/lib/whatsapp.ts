@@ -1,6 +1,7 @@
 import 'server-only';
 import { geocodeAddresses, geocodePending } from './geo-core';
 import { syncAfterpay } from './afterpay-core';
+import { syncLog123 } from './log123-core';
 import { processNfe } from './focus-core';
 import { getDb, withService, withUser } from '@nutra/database';
 import { integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
@@ -82,7 +83,7 @@ export async function listTemplates(org: string, wabaId: string | null): Promise
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; flows?: flows.FlowRunResult; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number } }> {
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; flows?: flows.FlowRunResult; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number }; log123?: { orgs: number; done: number; failed: number } }> {
   const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfigFor }), capiConsumer, capiOrderEventsConsumer, flows.flowConsumer(), funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
@@ -106,9 +107,11 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   const afterpay = await syncAfterpay(serviceRun).catch((e) => { console.error('[afterpay]', (e as Error).message); return undefined; });
   // notas fiscais (Focus NFe): envia as pedidas, consulta as em processamento e cancela as pedidas
   const nfe = await processNfe(serviceRun).catch((e) => { console.error('[focus]', (e as Error).message); return undefined; });
+  // 123log: envia os pedidos da fila, cancela os pedidos e consulta a entrega dos envios abertos
+  const log123 = await syncLog123(serviceRun).catch((e) => { console.error('[123log]', (e as Error).name); return undefined; });
   // e o endereço completo vira o ponto na rua (OpenStreetMap: no máximo 3 por minuto, por último para não atrasar nada)
   const street = await geocodeAddresses(serviceRun).catch((e) => { console.error('[geo-rua]', (e as Error).message); return undefined; });
-  return { published, failed, purchases, funnels, flows: flowRuns, geo, street, tiers, afterpay, nfe };
+  return { published, failed, purchases, funnels, flows: flowRuns, geo, street, tiers, afterpay, nfe, log123 };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

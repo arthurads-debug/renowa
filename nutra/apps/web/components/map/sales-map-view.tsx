@@ -36,7 +36,7 @@ function Split({ d, t, f }: { d: number; t: number; f: number }) {
 
 const PRECISION_LABEL: Record<MapSale['precision'], string> = {
   address: 'Ponto do endereço', street: 'Ponto na rua (sem o número exato)',
-  cep: 'Local aproximado (região do CEP)', city: 'Local aproximado (centro da cidade)',
+  cep: 'Local aproximado (CEP ou centro da cidade)', city: 'Local aproximado (centro da cidade)',
 };
 const CAT_LABEL = { delivered: 'Entregue', transit: 'A enviar / a caminho', frustrated: 'Frustrado' } as const;
 

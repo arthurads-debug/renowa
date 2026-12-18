@@ -9,7 +9,8 @@
  *   [{ id, centroide: { longitude, latitude } }] (números).
  * - IBGE localidades v1: GET https://servicodados.ibge.gov.br/api/v1/localidades/estados/{UF}/municipios → [{ id (número), nome }].
  * - Nominatim (OpenStreetMap), busca estruturada: GET https://nominatim.openstreetmap.org/search?street=<número rua>&city=&state=
- *   &countrycodes=br&format=jsonv2&limit=1 → [{ lat, lon (texto), class, type, addresstype, importance }].
+ *   &countrycodes=br&format=jsonv2&limit=1 → [{ lat, lon (texto), category, type, addresstype, importance }]
+ *   (jsonv2 usa "category" no lugar de "class"; numa rua, addresstype vem com o tipo dela: primary, residential, road...).
  *   Política de uso (operations.osmfoundation.org/policies/nominatim): User-Agent que identifique o aplicativo, resultado
  *   guardado do nosso lado, uma thread numa máquina só e, para rotina em intervalo regular, no máximo 4 consultas por minuto;
  *   atribuição "© OpenStreetMap"; trocar de serviço se pedirem (NOMINATIM_URL=off desliga). Usamos no máximo 3 por minuto.
@@ -117,12 +118,13 @@ export async function nominatimAddress(
   const res = await f(`${base.replace(/\/$/, '')}/search?${q}`, { headers: NOMINATIM_UA, signal: AbortSignal.timeout(TIMEOUT) });
   if (res.status === 429 || res.status === 403 || res.status === 503) throw new GeocoderBusy(`Nominatim respondeu ${res.status}`);
   if (res.status !== 200) throw new Error(`Nominatim respondeu ${res.status}`);
-  const body = (await res.json().catch(() => null)) as { lat?: unknown; lon?: unknown; class?: unknown; type?: unknown; addresstype?: unknown }[] | null;
+  const body = (await res.json().catch(() => null)) as { lat?: unknown; lon?: unknown; category?: unknown; class?: unknown; type?: unknown; addresstype?: unknown }[] | null;
   const r = Array.isArray(body) ? body[0] : undefined; if (!r) return null;
   const lat = num(r.lat); const lng = num(r.lon);
   if (lat === null || lng === null || !insideBrazil(lat, lng)) return null;
   if (a.ref && distanceKm(a.ref, { lat, lng }) > 40) return null;
-  const kind = String(r.addresstype ?? ''); const cls = String(r.class ?? ''); const type = String(r.type ?? '');
+  const kind = String(r.addresstype ?? ''); const cls = String(r.category ?? r.class ?? ''); // jsonv2 chama de "category" o que o json antigo chama de "class"
+  const type = String(r.type ?? '');
   const precision = ['building', 'house', 'amenity', 'shop', 'office'].includes(kind) || cls === 'building' || type === 'house' ? 'address'
     : kind === 'road' || cls === 'highway' ? 'street' : null;
   return precision ? { lat, lng, precision } : null;

@@ -30,9 +30,9 @@ function fakeFetch(calls: string[]): typeof fetch {
     if (url.includes('nominatim')) {
       const q = new URL(url).searchParams;
       if (q.get('format') !== 'jsonv2' || q.get('countrycodes') !== 'br' || q.get('street') !== '1 Rua Teste') return json(400, []);
-      if (q.get('city') === 'São Paulo' && q.get('state') === 'São Paulo') return json(200, [{ lat: '-23.5501', lon: '-46.6339', class: 'building', type: 'yes', addresstype: 'building' }]);
-      if (q.get('city') === 'Belém') return json(200, [{ lat: '-1.4502', lon: '-48.4801', class: 'highway', type: 'residential', addresstype: 'road' }]);
-      if (q.get('city') === 'Santarém') return json(200, [{ lat: '-23.0', lon: '-45.0', class: 'highway', type: 'residential', addresstype: 'road' }]);
+      if (q.get('city') === 'São Paulo' && q.get('state') === 'São Paulo') return json(200, [{ lat: '-23.5501', lon: '-46.6339', category: 'building', type: 'yes', addresstype: 'building' }]);
+      if (q.get('city') === 'Belém') return json(200, [{ lat: '-1.4502', lon: '-48.4801', category: 'highway', type: 'residential', addresstype: 'residential' }]);
+      if (q.get('city') === 'Santarém') return json(200, [{ lat: '-23.0', lon: '-45.0', category: 'highway', type: 'residential', addresstype: 'residential' }]);
       return json(200, []);
     }
     return json(500, {});

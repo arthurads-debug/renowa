@@ -6,12 +6,12 @@ const addr = { street: 'Av. Nazaré', number: '100', city: 'Belém', state: 'PA'
 
 describe('Nominatim: endereço → ponto na rua', () => {
   it('imóvel = endereço; rua = rua; bairro ou cidade não serve', async () => {
-    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.4523', lon: '-48.4811', class: 'building', addresstype: 'building' }])))
+    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.4523', lon: '-48.4811', category: 'building', addresstype: 'building' }])))
       .toEqual({ lat: -1.4523, lng: -48.4811, precision: 'address' });
-    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.4523', lon: '-48.4811', class: 'place', type: 'house', addresstype: 'place' }])))
+    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.4523', lon: '-48.4811', category: 'place', type: 'house', addresstype: 'place' }])))
       .toMatchObject({ precision: 'address' });
-    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.45', lon: '-48.48', class: 'highway', addresstype: 'road' }]))).toMatchObject({ precision: 'street' });
-    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.45', lon: '-48.48', class: 'boundary', addresstype: 'suburb' }]))).toBeNull();
+    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.45', lon: '-48.48', category: 'highway', type: 'primary', addresstype: 'primary' }]))).toMatchObject({ precision: 'street' });
+    expect(await geo.nominatimAddress(addr, reply(200, [{ lat: '-1.45', lon: '-48.48', category: 'boundary', addresstype: 'suburb' }]))).toBeNull();
     expect(await geo.nominatimAddress(addr, reply(200, []))).toBeNull();
   });
   it('descarta ponto fora do Brasil ou longe do CEP', async () => {

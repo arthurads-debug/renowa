@@ -229,6 +229,9 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
       expect(by.MAN3).toMatchObject({ commercial: 'canceled' });
       expect(by.MAN4).toMatchObject({ logistics: 'delivered' });
       expect(by.MAN4!.confirmedAt!.toISOString()).toBe('2026-11-28T15:00:00.000Z');
+      // o cliente nasce na data da compra, não na da importação
+      const cu = (await db.pool.query('select c.created_at = (select min(o.created_at) from public.orders o where o.customer_id = c.id) as ok from public.customers c where c.organization_id = $1', [org2])).rows;
+      expect(cu.length).toBeGreaterThan(0); expect(cu.every((x) => x.ok)).toBe(true);
       const it = (await db.pool.query('select product_id, quantity, unit_price_cents from public.order_items where order_id = $1', [by.MAN1!.id])).rows;
       expect(it).toEqual([{ product_id: p2, quantity: 4, unit_price_cents: '13283' }]);
       expect((await db.pool.query('select count(*)::int n from public.products where organization_id = $1', [org2])).rows[0].n).toBe(1);

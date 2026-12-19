@@ -106,6 +106,10 @@ d('Fase 6 · Marketing (Postgres real)', () => {
     expect(m.cpaCents).toBe(8000); expect(m.roas).toBe(1.25); expect(m.roasBooked).toBe(2.5);
     expect(r.rows.find((x) => x.key === 'none')!.orders).toBe(1);
     expect(r.totals.orders).toBe(2); expect(r.totals.attributedOrders).toBe(1);
+    // por dia, o pedido sem origem conta como pedido, mas não como venda de anúncio: os totais são os mesmos de qualquer agrupamento
+    const byDay = await asUser(db, mkt.id, (tx) => marketingReport(tx, org, { from: today(), to: today(), group: 'day' }));
+    expect(byDay.totals).toEqual(r.totals);
+    expect(byDay.rows[0]).toMatchObject({ orders: 2, cpaCents: 8000, roas: 1.25, roasBooked: 2.5 });
 
     await asUser(db, owner.id, (tx) => setOrderCampaign(tx, org, { orderId: o2, campaignId: meta!.id }));
     r = await asUser(db, mkt.id, (tx) => marketingReport(tx, org, { from: today(), to: today(), group: 'platform' }));

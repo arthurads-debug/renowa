@@ -71,6 +71,14 @@ d('Importação a cada minuto: o banco reserva cada conta no máximo 1x por minu
     expect(week.find((r) => r.name === 'Uro ativa')).toMatchObject({ spendCents: 14999, linkClicks: 51 });
     // status inválido vira nulo; ninguém de fora grava status
     await asUser(db, owner.id, (tx) => storeAdCampaignStatus(tx, org, acc, [{ id: 'C4', name: 'Pausada sem gasto', status: 'pausada; drop' }]));
+    // quem saiu da lista da Meta (excluída ou arquivada) deixa de aparecer como ativa; se voltar, o status volta
+    const gone = await asUser(db, owner.id, (tx) => adCampaignsPanel(tx, org, { from: today(), to: today() }));
+    expect(gone.map((r) => [r.name, r.status])).toEqual([['Uro ativa', 'NOT_LISTED'], ['Pausada com gasto', 'NOT_LISTED']]);
+    await asUser(db, owner.id, (tx) => storeAdCampaignStatus(tx, org, acc, [{ id: 'C1', name: 'Uro ativa', status: 'ACTIVE' }]));
+    const st = () => asUser(db, owner.id, (tx) => adCampaignsPanel(tx, org, { from: today(), to: today() })).then((x) => x.filter((r) => r.status === 'ACTIVE').map((r) => r.name));
+    expect(await st()).toEqual(['Uro ativa']);
+    await asUser(db, owner.id, (tx) => storeAdCampaignStatus(tx, org, acc, []));
+    expect(await st()).toEqual([]);
     const outsider = await createUser(db, 'tick-fora');
     await expect(asUser(db, outsider.id, (tx) => storeAdCampaignStatus(tx, org, acc, [{ id: 'C9', name: 'x', status: 'ACTIVE' }]))).rejects.toThrow();
     await expect(asUser(db, outsider.id, (tx) => adCampaignsPanel(tx, org, { from: today(), to: today() }))).rejects.toThrow();

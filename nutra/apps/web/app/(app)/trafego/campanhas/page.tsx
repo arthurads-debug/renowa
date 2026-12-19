@@ -1,7 +1,7 @@
 import { listActiveMembers, listCampaigns, listSellerCampaigns } from '@nutra/domain';
 import { formatBRL } from '@nutra/shared';
 import { setCampaignSellerAction } from '../../vendedor/actions';
-import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS } from '@nutra/shared';
+import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS, adStatusLabel } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
@@ -37,6 +37,9 @@ export default async function Page() {
     canManage ? await listActiveMembers(tx, org) : [],
   ] as const);
   const nameOf = new Map(members.map((m) => [m.userId, m.name]));
+  // situação real vem da plataforma; "ativa" aqui dentro só quer dizer que o código de rastreio está em uso
+  const adStatus = new Map<string, string | null>();
+  for (const p of platform) if (p.campaignId && (!adStatus.has(p.campaignId) || p.status === 'ACTIVE')) adStatus.set(p.campaignId, p.status);
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Marketing" title="Campanhas"
@@ -59,7 +62,7 @@ export default async function Page() {
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-forest-900">{c.name}</p>
-                <p className="text-xs text-forest-400">{c.account} · {formatBRL(c.spend30)} nos últimos 30 dias</p>
+                <p className="text-xs text-forest-400">{c.account} · {adStatusLabel(c.status)} · {formatBRL(c.spend30)} nos últimos 30 dias</p>
               </div>
               {canManage ? (
                 <ActionForm action={setCampaignSellerAction} submit="Salvar" submitClass="btn-secondary !py-1.5" inline className="flex items-center gap-2">
@@ -81,7 +84,9 @@ export default async function Page() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 font-semibold text-forest-900">{c.name}
-                  <Tone tone={c.status === 'active' ? 'ok' : 'muted'}>{CAMPAIGN_STATUS[c.status] ?? c.status}</Tone></p>
+                  {adStatus.has(c.id) && <Tone tone={adStatus.get(c.id) === 'ACTIVE' ? 'ok' : 'muted'}>{adStatusLabel(adStatus.get(c.id))}</Tone>}
+                  {c.status !== 'active' ? <Tone tone="muted">Código {(CAMPAIGN_STATUS[c.status] ?? c.status).toLowerCase().replace(/a$/, 'o')}</Tone>
+                    : !adStatus.has(c.id) && <Tone tone="muted">Só código de rastreio</Tone>}</p>
                 <p className="mt-1 text-xs text-forest-400">{CAMPAIGN_PLATFORM[c.platform] ?? c.platform}
                   {c.adIds.length > 0 && <> · {c.adIds.length} anúncio(s) ligado(s)</>}
                   {(c.utmSource || c.utmCampaign) && <> · utm {[c.utmSource, c.utmMedium, c.utmCampaign].filter(Boolean).join(' / ')}</>}</p>
@@ -95,7 +100,7 @@ export default async function Page() {
                 <ActionForm action={updateCampaignAction} submit="Salvar" className="mt-3 grid items-end gap-3 sm:grid-cols-6">
                   <input type="hidden" name="campaignId" value={c.id} />
                   <Fields c={c} />
-                  <label className="label sm:col-span-2">Situação<select name="status" defaultValue={c.status} className="input mt-1">
+                  <label className="label sm:col-span-2">Código de rastreio<select name="status" defaultValue={c.status} className="input mt-1">
                     {Object.entries(CAMPAIGN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
                 </ActionForm>
               </details>

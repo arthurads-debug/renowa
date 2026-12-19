@@ -194,12 +194,12 @@ export async function sellerDashboard(tx: Tx, org: string, raw: { userId?: strin
 /** Campanhas do Facebook/Google com a vendedora dona de cada uma e o gasto dos últimos 30 dias. */
 export async function listSellerCampaigns(tx: Tx, org: string) {
   await requirePermission(tx, org, 'marketing.read');
-  const { rows } = await guard(tx.query(`select pc.id, pc.name, a.name as account, pc.status, pc.seller_user_id,
+  const { rows } = await guard(tx.query(`select pc.id, pc.name, a.name as account, pc.status, pc.seller_user_id, pc.campaign_id,
       (select coalesce(sum(d.spend_cents), 0) from public.ad_platform_daily d where d.platform_campaign_id = pc.id and d.day >= current_date - 30) as spend30
     from public.ad_platform_campaigns pc join public.ad_accounts a on a.id = pc.ad_account_id
    where pc.organization_id = $1 and a.enabled
    order by spend30 desc, pc.name limit 300`, [org]));
-  return rows.map((r) => ({ id: r.id as string, name: r.name as string, account: r.account as string, status: r.status as string | null,
+  return rows.map((r) => ({ id: r.id as string, name: r.name as string, account: r.account as string, status: r.status as string | null, campaignId: r.campaign_id as string | null,
     sellerId: r.seller_user_id as string | null, spend30: n(r.spend30) }));
 }
 

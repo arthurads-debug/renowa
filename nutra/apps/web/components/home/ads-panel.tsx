@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import type { AdCampaignPanelRow } from '@nutra/domain';
+import { adStatusLabel } from '@nutra/shared';
 
 /**
  * Painel inicial: conversas e pedidos por hora (período de um dia) e a tabela de campanhas da Meta
@@ -43,18 +44,9 @@ export function HourChart({ hours }: { hours: { h: number; conversations: number
   );
 }
 
-const STATUS: Record<string, { label: string; dot: string }> = {
-  ACTIVE: { label: 'Ativa', dot: 'bg-leaf-500' },
-  PAUSED: { label: 'Pausada', dot: 'bg-forest-300' },
-  CAMPAIGN_PAUSED: { label: 'Pausada', dot: 'bg-forest-300' },
-  ADSET_PAUSED: { label: 'Conjuntos pausados', dot: 'bg-forest-300' },
-  IN_PROCESS: { label: 'Em processamento', dot: 'bg-amber-400' },
-  WITH_ISSUES: { label: 'Com problemas', dot: 'bg-red-500' },
-  PENDING_REVIEW: { label: 'Em análise', dot: 'bg-amber-400' },
-  DISAPPROVED: { label: 'Reprovada', dot: 'bg-red-500' },
-  PENDING_BILLING_INFO: { label: 'Pagamento pendente', dot: 'bg-red-500' },
-  ARCHIVED: { label: 'Arquivada', dot: 'bg-forest-200' },
-  DELETED: { label: 'Excluída', dot: 'bg-forest-200' },
+const DOT: Record<string, string> = {
+  ACTIVE: 'bg-leaf-500', PAUSED: 'bg-forest-300', CAMPAIGN_PAUSED: 'bg-forest-300', ADSET_PAUSED: 'bg-forest-300', IN_PROCESS: 'bg-amber-400', PENDING_REVIEW: 'bg-amber-400',
+  WITH_ISSUES: 'bg-red-500', DISAPPROVED: 'bg-red-500', PENDING_BILLING_INFO: 'bg-red-500',
 };
 
 type SortKey = 'spend' | 'conversations' | 'cpl' | 'linkClicks' | 'ctr' | 'cpc' | 'orders' | 'roas';
@@ -137,7 +129,7 @@ export function CampaignTable({ rows }: { rows: AdCampaignPanelRow[] }) {
             </thead>
             <tbody className="divide-y divide-forest-50">
               {list.map((r) => {
-                const m = metrics(r); const st = STATUS[r.status ?? ''] ?? { label: r.status ?? 'Sem status', dot: 'bg-forest-200' };
+                const m = metrics(r); const st = { label: adStatusLabel(r.status), dot: DOT[r.status ?? ''] ?? 'bg-forest-200' };
                 return (
                   <tr key={r.id} className="transition hover:bg-forest-50/40">
                     <td className="max-w-[320px] px-5 py-3">

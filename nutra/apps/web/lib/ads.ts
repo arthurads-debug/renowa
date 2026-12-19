@@ -107,7 +107,8 @@ export async function syncAccount(run: Runner, org: string, accountId: string, o
     const rows = foreign ? res.rows.map((r) => ({ ...r, spendCents: ptax.convertCents(r.spendCents, rateOf.get(r.day)!) })) : res.rows;
     const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, rows, currency));
     if (foreign) await run((tx) => storeAdFx(tx, org, accountId, foreign, rates));
-    if (res.campaigns?.length) await run((tx) => storeAdCampaignStatus(tx, org, accountId, res.campaigns!));
+    // lista vazia também vale: todas as campanhas foram excluídas ou arquivadas
+    if (res.campaigns) await run((tx) => storeAdCampaignStatus(tx, org, accountId, res.campaigns!));
     if (!res.rows.length && res.emptyReason) {
       // importação feita, mas sem gasto: guarda o motivo para aparecer na conta em Conexões
       await run((tx) => adSyncFailed(tx, org, accountId, res.emptyReason!));

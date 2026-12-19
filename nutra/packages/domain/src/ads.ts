@@ -141,7 +141,7 @@ export async function storeAdFx(tx: Tx, org: string, accountId: string, currency
   return Number(out[0]!.n);
 }
 
-/** Status das campanhas da conta (Meta effective_status). */
+/** Status das campanhas da conta (Meta effective_status). A lista é a conta inteira: quem não veio foi excluída ou arquivada. */
 export async function storeAdCampaignStatus(tx: Tx, org: string, accountId: string, rows: { id: string; name: string; status: string | null }[]): Promise<number> {
   const { rows: out } = await guard(tx.query<{ n: number }>('select public.ad_campaigns_status_store($1,$2,$3::jsonb) as n',
     [org, accountId, JSON.stringify(rows.slice(0, 5000))]));

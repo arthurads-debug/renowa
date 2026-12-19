@@ -6,13 +6,14 @@ import { syncLog123 } from '@/lib/log123-core';
 import { serviceRun } from '@/lib/whatsapp';
 
 /**
- * Lança o pedido completo (cliente + endereço + itens) e, por padrão, já confirma. Marcado "enviar para a 123log", envia em
+ * Lança o pedido completo (cliente + endereço + itens) e já confirma, a não ser pelo botão de rascunho. Marcado "enviar para a 123log", envia em
  * seguida; se a 123log recusar, o pedido continua lançado e a mensagem diz o que falta.
  */
 export async function quickOrderAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const draft = f.get('confirm') === '0';
   const r = await act((tx, c) => quickOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }),
-    'Pedido lançado.', ['/vendedor', '/pedidos', '/logistica', '/financeiro/receber']);
-  if (!r?.ok || !r.id || f.get('confirm') === '0') return r;
+    draft ? 'Ainda não conta na meta nem foi para envio. Quando a venda fechar, abra o pedido e clique em Confirmar pedido.' : 'Pedido lançado.', ['/vendedor', '/pedidos', '/logistica', '/financeiro/receber']);
+  if (!r?.ok || !r.id || draft) return r;
   const id = r.id; let org = ''; let wants = f.get('send123') === '1';
   const queued = await act(async (tx, c) => {
     org = c.org.organizationId;

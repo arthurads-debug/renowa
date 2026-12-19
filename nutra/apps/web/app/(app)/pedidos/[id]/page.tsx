@@ -49,6 +49,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <Link href="/pedidos" className="btn-secondary">← Pedidos</Link>
         {ctx.permissions.has('customers.read') && <Link href={`/clientes/${o.customerId}`} className="btn-secondary">Ver cliente</Link>}
       </PageHeader>
+      {o.commercial === 'draft' && ctx.permissions.has('orders.create') && (
+        <section className="card flex flex-wrap items-center justify-between gap-4 border-amber-200 bg-amber-50">
+          <div><h2 className="font-bold text-forest-900">Este pedido é um rascunho</h2>
+            <p className="mt-1 text-sm text-forest-600">Não conta na meta e não vai para envio enquanto não for confirmado. Confira os itens, o valor e o endereço.</p></div>
+          <ActionForm action={transitionAction} submit="Confirmar pedido" confirm={`Confirmar o pedido #${o.number}? Ele passa a contar na meta e segue para envio.`}>
+            <input type="hidden" name="orderId" value={o.id} /><input type="hidden" name="axis" value="commercial" /><input type="hidden" name="to" value="confirmed" />
+          </ActionForm>
+        </section>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         {axes.map(({ axis, status, live }) => {
           const next = live ? nextStatuses(axis, status).filter((n) => ctx.permissions.has(n.permission)) : [];

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addCommissionVersion, addMember, adAccountsDiscovered, cancelOrder, chooseAdAccounts, createCommissionPlan, createOrganization, findCustomerByPhone, listAdAccounts,
-  getOrder, listReceivables, listSellerCampaigns, quickOrder, receiveOrder, saveKit, saveProduct, setOrderPaymentMethod, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
+  getOrder, listReceivables, listSellerCampaigns, quickOrder, receiveOrder, saveKit, saveProduct, setOrderPaymentMethod, transitionOrder, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -108,6 +108,12 @@ d('Painel da vendedora: gasto por campanha, CPA, comissão e lançamento rápido
     expect(told[0].body).toContain('motivo: Cliente desistiu');
     await asService(db, (tx) => tx.query("update public.orders set logistics_status = 'posted' where id = $1", [m.id]));
     await expect(cancel(seller.id, m.id)).rejects.toThrow(/já foi enviado/);
+
+    // rascunho: guarda kit e valor, aceita sem forma de pagamento, não conta como venda; confirmado depois, vale
+    const r = await sell({ items: [{ kitId: kit, quantity: 1 }], confirm: '0' });
+    expect(r.order).toMatchObject({ commercial: 'draft', totalCents: 48800, paymentMethod: null });
+    await asUser(db, seller.id, (tx) => transitionOrder(tx, o2, { orderId: r.id, axis: 'commercial', to: 'confirmed' }));
+    expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, r.id))).order.commercial).toBe('confirmed');
 
     // combinado cartão, entrou por Pix: os dois ficam registrados
     await asUser(db, owner.id, (tx) => receiveOrder(tx, o2, { orderId: a.id, amountCents: '488,00', method: 'pix' }));

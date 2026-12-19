@@ -27,6 +27,7 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [send123, setSend123] = useState(true);
+  const [draft, setDraft] = useState(false); // qual dos dois botões foi usado
   const [, start] = useTransition();
   const numberRef = useRef<HTMLInputElement>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -66,7 +67,8 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
     : choice === CUSTOM ? products.filter((p) => (qty[p.id] ?? 0) > 0).map((p) => ({ key: p.id, qty: qty[p.id]!, name: p.name })) : [];
   const total = toCents(value);
   const items = kit ? [{ kitId: kit.id, quantity: 1 }] : lines.map((l) => ({ productId: l.key, quantity: l.qty }));
-  const missing = lines.length === 0 ? (choice === CUSTOM ? 'Escolha a quantidade.' : 'Escolha um kit ou o personalizado.') : total <= 0 ? 'Informe o valor da venda.' : !method ? 'Escolha a forma de pagamento.' : null;
+  const noSale = lines.length === 0 ? (choice === CUSTOM ? 'Escolha a quantidade.' : 'Escolha um kit ou o personalizado.') : total <= 0 ? 'Informe o valor da venda.' : null;
+  const missing = noSale ?? (!method ? 'Escolha a forma de pagamento.' : null); // o rascunho aceita sem a forma de pagamento
   const pick = (id: string) => { setChoice(id); const k = kits.find((x) => x.id === id); setValue(k && k.priceCents > 0 ? money(k.priceCents) : ''); };
   const setQ = (k: string, v: number) => setQty((q) => ({ ...q, [k]: Math.max(0, Math.min(999, Math.floor(v) || 0)) }));
 
@@ -80,13 +82,13 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
   if (state?.ok) {
     return (
       <div className="card mx-auto max-w-xl text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-leaf-500/15 text-2xl text-leaf-600">✓</span>
-        <h2 className="mt-3 text-xl font-bold text-forest-900">Pedido lançado!</h2>
+        <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full text-2xl ${draft ? 'bg-forest-50 text-forest-600' : 'bg-leaf-500/15 text-leaf-600'}`}>{draft ? '✎' : '✓'}</span>
+        <h2 className="mt-3 text-xl font-bold text-forest-900">{draft ? 'Salvo como rascunho' : 'Pedido lançado!'}</h2>
         <p className="mt-1 text-sm text-forest-500">Total {brl(total)}</p>
-        <p role="status" className={`mt-2 text-sm font-semibold ${state.message.startsWith('Não foi') ? 'text-red-600' : 'text-leaf-700'}`}>{state.message}</p>
+        <p role="status" className={`mt-2 text-sm font-semibold ${draft ? 'text-forest-700' : state.message.startsWith('Não foi') ? 'text-red-600' : 'text-leaf-700'}`}>{state.message}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" className="btn-secondary" onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))}>{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
-          {state.id && <Link href={`/pedidos/${state.id}`} className="btn-secondary">Ver pedido</Link>}
+          {state.id && <Link href={`/pedidos/${state.id}`} className="btn-secondary">{draft ? 'Abrir o rascunho' : 'Ver pedido'}</Link>}
           <button type="button" className="btn" onClick={() => window.location.reload()}>Lançar outro</button>
         </div>
       </div>
@@ -170,15 +172,16 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
         )}
         {method && <p className="flex justify-between text-sm"><span className="text-forest-500">Pagamento</span><span>{PAYMENT_METHOD[method]}</span></p>}
         <div className="flex items-baseline justify-between border-t border-forest-100 pt-3"><span className="text-forest-500">Total</span><span className="text-2xl font-extrabold tabular-nums text-forest-900">{brl(total)}</span></div>
-        {/* lançar é sempre confirmar: rascunho não conta nas metas nem vai para a 123log */}
-        <input type="hidden" name="confirm" value="1" />
         {ship === 'ask' && <label className="flex items-center gap-2 text-sm text-forest-600"><input type="checkbox" checked={send123} onChange={(e) => setSend123(e.target.checked)} /> Enviar já para a 123log separar e postar</label>}
         {ship === 'ask' && <input type="hidden" name="send123" value={send123 ? '1' : '0'} />}
         {ship === 'auto' && <p className="text-xs text-forest-500">O pedido entra confirmado e vai sozinho para a 123log.</p>}
-        <button className="btn w-full justify-center" disabled={pending || missing !== null}>
-          {pending && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />} Lançar pedido
+        {/* "confirm" vem do botão usado: lançar confirma; rascunho não conta nas metas nem vai para a 123log */}
+        <button name="confirm" value="1" onClick={() => setDraft(false)} className="btn w-full justify-center" disabled={pending || missing !== null}>
+          {pending && !draft && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />} Lançar pedido
         </button>
         {missing && <p className="text-center text-xs text-forest-400">{missing}</p>}
+        <button name="confirm" value="0" onClick={() => setDraft(true)} className="btn-secondary w-full justify-center" disabled={pending || noSale !== null}>{pending && draft ? 'Salvando…' : 'Salvar como rascunho'}</button>
+        <p className="text-center text-xs text-forest-400">Rascunho não conta na meta e não é enviado até você confirmar.</p>
         <button type="button" disabled={missing !== null} onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))} className="btn-secondary w-full justify-center">{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
         {state && !state.ok && <p role="status" className="text-sm text-red-600">{state.message}</p>}
       </aside>

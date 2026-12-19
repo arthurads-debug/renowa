@@ -1,5 +1,6 @@
-import { ownerReport, salesReport, stockReport, type OwnerReport, type StockReportRow } from '@nutra/domain';
+import { ownerReport, profitReport, salesReport, stockReport, type OwnerReport, type ProfitReport, type StockReportRow } from '@nutra/domain';
 import { Donut, Heatmap, TrendChart } from '@/components/reports/charts';
+import { CostsView, DaysView, KitsView, MissingNote, OrdersView, SellersView, Waterfall, costTotal } from '@/components/reports/profit';
 import { Icon } from '@/components/ui/icons';
 import Link from 'next/link';
 import { formatBRL } from '@nutra/shared';
@@ -10,26 +11,49 @@ import { PeriodForm } from '@/components/ui/period-form';
 import { Progress } from '@/components/ui/bars';
 
 export const metadata = { title: 'Relatórios' };
-const GROUPS = { completo: 'Visão completa', day: 'Por dia', seller: 'Por vendedor', product: 'Por produto/kit', estoque: 'Estoque e giro' } as const;
+const GROUPS = { completo: 'Resumo', custos: 'Custos e lucro', kit: 'Por kit', pedido: 'Por pedido', day: 'Por dia', seller: 'Por vendedora', product: 'Por produto', estoque: 'Estoque e giro' } as const;
 type G = keyof typeof GROUPS;
+/** Com acesso ao financeiro, as vendas aparecem com custos e lucro; sem ele, só as quantidades e valores vendidos. */
+const FINANCE: G[] = ['completo', 'custos', 'kit', 'pedido', 'day', 'seller', 'estoque'];
+const BASIC: G[] = ['completo', 'day', 'seller', 'product', 'estoque'];
+const PROFIT_TEXT: Partial<Record<G, string>> = {
+  custos: 'Quanto sai de cada venda: produto, frete, tráfego, salário, comissão, ferramentas e impostos.', kit: 'Qual kit vende mais e qual deixa mais dinheiro.',
+  pedido: 'O custo e a sobra de cada pedido.', day: 'Vendas, custos e lucro de cada dia.', seller: 'Vendas e custos de cada vendedora.',
+};
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string; por?: string }> }) {
   const ctx = await requirePermission('reports.read');
   const sp = await searchParams;
   const period = periodFrom(sp);
-  const group: G = sp.por && sp.por in GROUPS ? (sp.por as G) : 'completo';
-  const csv = `/nutra/relatorios/csv?${new URLSearchParams({ de: period.from, ate: period.to, por: group === 'completo' ? 'day' : group })}`;
-  const tabs = <ReportTabs group={group} sp={sp} />;
+  const finance = ctx.permissions.has('finance.read');
+  const groups = finance ? FINANCE : BASIC;
+  const group: G = groups.includes(sp.por as G) ? (sp.por as G) : 'completo';
+  const csv = `/nutra/relatorios/csv?${new URLSearchParams({ de: period.from, ate: period.to, por: group === 'completo' || group === 'custos' ? 'day' : group })}`;
+  const tabs = <ReportTabs group={group} groups={groups} sp={sp} />;
   if (group === 'completo') {
-    const r = await asCurrentUser((tx) => ownerReport(tx, ctx.org.organizationId, period));
+    const [r, p] = await asCurrentUser(async (tx) => [await ownerReport(tx, ctx.org.organizationId, period), finance ? await profitReport(tx, ctx.org.organizationId, period) : null] as const);
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Gestão" title="Relatório completo" description={`De ${brDate(period.from)} a ${brDate(period.to)}, comparado com ${brDate(r.prevFrom)} a ${brDate(r.prevTo)}. Vendas pela data de confirmação; recebido pela data do pagamento.`}>
+        <PageHeader eyebrow="Gestão" title="Relatórios" description={`De ${brDate(period.from)} a ${brDate(period.to)}, comparado com ${brDate(r.prevFrom)} a ${brDate(r.prevTo)}. Vendas pela data de confirmação; recebido pela data do pagamento.`}>
           <a href={csv} className="btn-secondary" download>Exportar CSV (por dia)</a>
         </PageHeader>
         <PeriodForm {...period} />
         {tabs}
-        <Complete r={r} />
+        <Complete r={r} p={p} />
+      </div>
+    );
+  }
+  if (finance && group !== 'estoque') {
+    const r = await asCurrentUser((tx) => profitReport(tx, ctx.org.organizationId, period));
+    return (
+      <div className="space-y-6">
+        <PageHeader eyebrow="Gestão" title="Relatórios" description={`${PROFIT_TEXT[group]} De ${brDate(period.from)} a ${brDate(period.to)}, pela data de confirmação.`}>
+          <a href={csv} className="btn-secondary" download>Exportar CSV</a>
+        </PageHeader>
+        <PeriodForm {...period} />
+        {tabs}
+        {group === 'custos' ? <CostsView r={r} canManage={ctx.permissions.has('finance.manage')} /> : group === 'kit' ? <KitsView r={r} /> : group === 'pedido' ? <OrdersView r={r} />
+          : group === 'seller' ? <SellersView r={r} /> : <DaysView r={r} />}
       </div>
     );
   }
@@ -37,7 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     const rows = await asCurrentUser((tx) => stockReport(tx, ctx.org.organizationId, period));
     return (
       <div className="space-y-6">
-        <PageHeader eyebrow="Marketing" title="Relatórios" description={`Estoque e giro de ${brDate(period.from)} a ${brDate(period.to)}: vendas abertas por produto (kits contam cada item) e movimentos do estoque.`}>
+        <PageHeader eyebrow="Gestão" title="Relatórios" description={`Estoque e giro de ${brDate(period.from)} a ${brDate(period.to)}: vendas abertas por produto (kits contam cada item) e movimentos do estoque.`}>
           {rows.length > 0 && <a href={csv} className="btn-secondary" download>Exportar CSV</a>}
         </PageHeader>
         <PeriodForm {...period}>
@@ -48,12 +72,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </div>
     );
   }
+  // sem acesso ao financeiro: vendas sem custos
   const { rows } = await asCurrentUser((tx) => salesReport(tx, ctx.org.organizationId, { ...period, group }));
   const tot = rows.reduce((a, r) => ({ orders: a.orders + r.orders, qty: a.qty + r.quantity, cents: a.cents + r.totalCents, rec: a.rec + (r.receivedCents ?? 0) }), { orders: 0, qty: 0, cents: 0, rec: 0 });
   const max = Math.max(1, ...rows.map((r) => r.totalCents));
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Marketing" title="Relatórios" description={`Vendas confirmadas de ${brDate(period.from)} a ${brDate(period.to)} (máximo de 2 anos por consulta).`}>
+      <PageHeader eyebrow="Gestão" title="Relatórios" description={`Vendas confirmadas de ${brDate(period.from)} a ${brDate(period.to)} (máximo de 2 anos por consulta).`}>
         {rows.length > 0 && <a href={csv} className="btn-secondary" download>Exportar CSV</a>}
       </PageHeader>
       <PeriodForm {...period}>
@@ -124,7 +149,7 @@ function StockReport({ rows, canStock }: { rows: StockReportRow[]; canStock: boo
   );
 }
 
-function ReportTabs({ group, sp }: { group: G; sp: { p?: string; de?: string; ate?: string } }) {
+function ReportTabs({ group, groups, sp }: { group: G; groups: G[]; sp: { p?: string; de?: string; ate?: string } }) {
   const href = (g: G) => {
     const u = new URLSearchParams();
     if (sp.p) u.set('p', sp.p); if (sp.de) u.set('de', sp.de); if (sp.ate) u.set('ate', sp.ate);
@@ -133,7 +158,7 @@ function ReportTabs({ group, sp }: { group: G; sp: { p?: string; de?: string; at
   };
   return (
     <nav className="flex flex-wrap gap-1 rounded-2xl border border-forest-100 bg-white p-1 text-sm" aria-label="Tipo de relatório">
-      {(Object.keys(GROUPS) as G[]).map((g) => (
+      {groups.map((g) => (
         <Link key={g} href={href(g)} className={`rounded-xl px-3.5 py-2 transition ${g === group ? 'bg-forest-900 font-semibold text-white' : 'text-forest-500 hover:bg-forest-50 hover:text-forest-900'}`}>{GROUPS[g]}</Link>
       ))}
     </nav>
@@ -200,12 +225,12 @@ function BarList({ rows, empty }: { rows: { label: string; value: number; right:
   );
 }
 
-function Complete({ r }: { r: OwnerReport }) {
+function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
   const k = r.kpi;
+  const tab = (g: G) => `/relatorios?${new URLSearchParams({ de: r.from, ate: r.to, por: g })}`;
   const ticket = div(k.sold, k.orders); const pTicket = div(k.pSold, k.pOrders);
   const roas = div(k.paid, k.spend);
   const cpa = div(k.spend, k.orders);
-  const profit = k.paid - k.cost - k.freight - k.spend;
   const deliveryRate = div(k.delivered, k.orders); const pDeliveryRate = div(k.pDelivered, k.pOrders);
   const frustRate = div(k.frustrated, k.orders); const pFrustRate = div(k.pFrustrated, k.pOrders);
   const f = r.funnel;
@@ -215,15 +240,21 @@ function Complete({ r }: { r: OwnerReport }) {
   const hero = [
     { label: 'Faturamento', value: formatBRL(k.sold), change: <Change now={k.sold} before={k.pSold} />, sub: `${k.orders} pedidos confirmados` },
     { label: 'Recebido', value: formatBRL(k.paid), change: <Change now={k.paid} before={k.pPaid} />, sub: `${k.paidN} pagamentos no período` },
-    { label: 'Lucro estimado', value: formatBRL(profit), change: null, sub: `recebido − produtos − frete − anúncios${k.freightMissing > 0 ? ` · ${k.freightMissing} sem custo de frete` : ''}` },
-    { label: 'Investido em anúncios', value: formatBRL(k.spend), change: <Change now={k.spend} before={k.pSpend} invert />, sub: `ROAS ${roas === null ? '—' : `${roas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}×`} sobre o recebido` },
+    ...(p ? [
+      { label: 'Custos', value: formatBRL(costTotal(p.total)), change: null, sub: p.total.net > 0 ? `${pct(costTotal(p.total) / p.total.net)} da venda` : 'produto, frete, tráfego, equipe…' },
+      { label: 'Lucro previsto', value: formatBRL(p.total.profit), change: null, sub: 'se tudo a receber for pago' },
+    ] : [{ label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' }]),
+  ];
+  const ads = [
+    { label: 'Anúncios', value: formatBRL(k.spend), change: <Change now={k.spend} before={k.pSpend} invert />, sub: `ROAS ${roas === null ? '—' : `${roas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}×`}` },
   ];
   const minis = [
+    ...ads,
     { label: 'Ticket médio', value: money(ticket), change: <Change now={ticket ?? 0} before={pTicket ?? 0} /> },
     { label: 'CPA', value: money(cpa), change: null, sub: 'anúncio ÷ pedido' },
     { label: 'Taxa de entrega', value: pct(deliveryRate), change: <Change now={deliveryRate ?? 0} before={pDeliveryRate ?? 0} points /> },
     { label: 'Frustração', value: pct(frustRate), change: <Change now={frustRate ?? 0} before={pFrustRate ?? 0} points invert />, sub: `${k.frustrated} pedidos · ${formatBRL(k.frustratedCents)}` },
-    { label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' },
+    ...(p ? [{ label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' }] : []),
     { label: 'Clientes', value: String(k.customers), change: null, sub: `${k.returning} recorrente${k.returning === 1 ? '' : 's'} · ${pct(div(k.returning, k.customers))}` },
   ];
   return (
@@ -241,13 +272,25 @@ function Complete({ r }: { r: OwnerReport }) {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{minis.map((m) => (
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">{minis.map((m) => (
         <div key={m.label} className="card !p-4">
           <p className="text-[12px] font-medium text-forest-500">{m.label}</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-forest-900">{m.value}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-forest-400">{m.change && <span className="whitespace-nowrap">{m.change}</span>}{m.sub && <span className="whitespace-nowrap">{m.sub}</span>}</p>
         </div>))}
       </section>
+
+      {p && (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <Card title="Da venda ao lucro" icon="wallet" aside={<Link href={tab('custos')} className="font-semibold text-leaf-700 hover:underline">ver os custos →</Link>}>
+            <div className="space-y-4"><Waterfall t={p.total} /><MissingNote r={p} /></div>
+          </Card>
+          <Card title="Kits vendidos" icon="box" aside={<Link href={tab('kit')} className="font-semibold text-leaf-700 hover:underline">ver por kit →</Link>}>
+            <BarList empty="Sem vendas no período." rows={p.kits.slice(0, 8).map((x) => ({ label: x.label, value: x.orders, right: `${x.orders} pedido${x.orders === 1 ? '' : 's'}`,
+              sub: `${formatBRL(x.sold)} · ${x.units} frascos · média ${formatBRL(Math.round(x.sold / x.orders))}` }))} />
+          </Card>
+        </div>
+      )}
 
       <Card title="Evolução" icon="chart" aside={<span className="flex flex-wrap gap-3"><span className="inline-flex items-center gap-1"><span className="h-2 w-4 rounded-full bg-leaf-500" /> vendido</span><span className="inline-flex items-center gap-1"><span className="h-0.5 w-4 border-t-2 border-dashed border-forest-900" /> recebido</span><span className="inline-flex items-center gap-1"><span className="h-2 w-3 rounded bg-forest-300/40" /> anúncios</span></span>}>
         <TrendChart days={r.daily} />
@@ -283,7 +326,7 @@ function Complete({ r }: { r: OwnerReport }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Produtos" icon="box" aside="por faturamento">
+        <Card title="Produtos" icon="bag" aside="por faturamento">
           <BarList empty="Sem vendas no período." rows={r.products.map((p) => ({ label: p.name, value: p.cents, right: formatBRL(p.cents),
             sub: `${p.qty} un.${p.cost > 0 ? ` · margem ${pct(div(p.cents - p.cost, p.cents))}` : ' · sem custo cadastrado'}` }))} />
         </Card>

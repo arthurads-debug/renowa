@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { salesReport, stockReport } from '@nutra/domain';
+import { profitReport, salesReport, stockReport } from '@nutra/domain';
 import { appContext, asCurrentUser } from '@/lib/session';
 import { periodFrom } from '@/lib/period';
 
@@ -17,7 +17,8 @@ export async function GET(req: NextRequest) {
   if (!ctx.permissions.has('reports.read')) return new NextResponse('Sem permissão', { status: 403 });
   const sp = Object.fromEntries(req.nextUrl.searchParams);
   const period = periodFrom(sp);
-  const group = ['day', 'seller', 'product', 'estoque'].includes(sp.por ?? '') ? sp.por! : 'day';
+  const finance = ctx.permissions.has('finance.read');
+  const group = ['day', 'seller', 'product', 'estoque', ...(finance ? ['kit', 'pedido'] : [])].includes(sp.por ?? '') ? sp.por! : 'day';
   try {
     if (group === 'estoque') {
       const rows = await asCurrentUser((tx) => stockReport(tx, ctx.org.organizationId, period));
@@ -27,6 +28,23 @@ export async function GET(req: NextRequest) {
       return new NextResponse('\uFEFF' + [head.map(cell).join(';'), ...body].join('\r\n'), { headers: {
         'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store',
         'content-disposition': `attachment; filename="estoque-${period.from}-a-${period.to}.csv"`,
+      } });
+    }
+    if (finance && group !== 'product') {
+      const r = await asCurrentUser((tx) => profitReport(tx, ctx.org.organizationId, period));
+      // número calculado aqui: sem a proteção de fórmula, que estragaria os negativos
+      const m = (...v: number[]) => v.map((x) => `"${money(x)}"`);
+      const [head, body] = group === 'pedido' ? [
+        ['Pedido', 'Número na 123log', 'Data', 'Kit', 'Vendedora', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Comissão (R$)', 'Impostos (R$)', 'Sobra (R$)'],
+        r.orders.map((o) => [o.number, cell(o.code ?? ''), cell(o.day), cell(o.kit), cell(o.seller), o.units, ...m(o.sold, o.received, o.product), cell(o.freightState === 'ok' ? money(o.freight) : ''), ...m(o.commission, o.tax, o.profit)]),
+      ] : [
+        [{ kit: 'Kit', seller: 'Vendedora' }[group] ?? 'Dia', 'Pedidos', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Pedidos sem valor de frete',
+          ...(group === 'day' ? ['Tráfego pago (R$)', 'Salário fixo (R$)', 'Ferramentas (R$)', 'Outras despesas (R$)'] : []), 'Comissão (R$)', 'Impostos (R$)', group === 'day' ? 'Lucro (R$)' : 'Sobra (R$)'],
+        (group === 'kit' ? r.kits : group === 'seller' ? r.sellers : r.days).map((x) => [cell(x.label), x.orders, x.units, ...m(x.sold, x.received, x.product, x.freight), x.waiting + x.missing,
+          ...(group === 'day' ? m(x.ads, x.salary, x.tools, x.other) : []), ...m(x.commission, x.tax, x.profit)]),
+      ];
+      return new NextResponse('\uFEFF' + [head.map(cell).join(';'), ...body.map((x) => x.join(';'))].join('\r\n'), { headers: {
+        'content-type': 'text/csv; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="custos-${group}-${period.from}-a-${period.to}.csv"`,
       } });
     }
     const { rows } = await asCurrentUser((tx) => salesReport(tx, ctx.org.organizationId, { ...period, group }));

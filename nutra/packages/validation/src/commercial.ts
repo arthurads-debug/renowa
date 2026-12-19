@@ -195,3 +195,8 @@ export const quickOrderInput = z.object({
   notes: opt(z.string().trim().max(4000)),
   confirm: z.preprocess((v) => v === undefined || v === null || v === '' ? true : v === true || v === 'on' || v === 'true' || v === '1', z.boolean()),
 });
+
+/** Salário fixo e ferramentas em R$ por mês; impostos em % (guardado em pontos-base). Vazio = apagar o valor daquele mês. */
+export const costSettingInput = z.object({ kind: z.enum(['salary', 'tools', 'tax']), value: z.preprocess((v) => (String(v ?? '').replace('%', '').trim() === '' ? null : String(v).replace('%', '').trim()), z.union([z.null(), brl])),
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'mês inválido') })
+  .refine((v) => v.kind !== 'tax' || v.value === null || v.value <= 10000, { message: 'o imposto não pode passar de 100%', path: ['value'] });

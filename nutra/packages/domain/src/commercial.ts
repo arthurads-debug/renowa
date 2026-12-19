@@ -157,7 +157,7 @@ export async function saveKit(tx: Tx, org: string, id: string | null, raw: unkno
 // Pedidos
 // =====================================================================
 export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null;
-  externalSource: string | null; externalCode: string | null; trackingCode: string | null; carrier: string | null }
+  externalSource: string | null; externalCode: string | null; trackingCode: string | null; carrier: string | null; kit: string | null }
 
 export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: OrderRow[]; total: number }> {
   const f = orderFilter.parse(raw);
@@ -167,7 +167,8 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
   const { rows } = await tx.query(`
     select o.id, o.number, o.customer_id, c.name as customer_name, coalesce(p.full_name, p.email) as seller_name, o.seller_user_id,
            o.commercial_status, o.logistics_status, o.financial_status, o.total_cents, o.received_cents, o.created_at, o.confirmed_at,
-           o.external_source, o.external_code, o.tracking_code, o.carrier, count(*) over() as total
+           o.external_source, o.external_code, o.tracking_code, o.carrier, count(*) over() as total,
+           (select string_agg(i.kit_label, ' + ' order by i.total_cents desc, i.id) from public.order_items i where i.order_id = o.id) as kit
       from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
      where o.organization_id = $1
        and ($2::bigint is null or o.number = $2) and ($3::text is null or lower(c.name) like $3 or lower(o.external_code) like $3 or lower(o.tracking_code) like $3)
@@ -180,7 +181,7 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
     total: n(rows[0]?.total),
     rows: rows.map((r) => ({ id: r.id, number: n(r.number), customerId: r.customer_id, customerName: r.customer_name, sellerName: r.seller_name, sellerUserId: r.seller_user_id,
       commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at,
-      externalSource: r.external_source, externalCode: r.external_code, trackingCode: r.tracking_code, carrier: r.carrier })),
+      externalSource: r.external_source, externalCode: r.external_code, trackingCode: r.tracking_code, carrier: r.carrier, kit: r.kit })),
   };
 }
 
@@ -194,7 +195,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
      where o.organization_id = $1 and o.id = $2`, [org, id]);
   const o = rows[0];
   if (!o) throw new DomainError('not_found', 'Pedido não encontrado.');
-  const items = (await tx.query('select id, description, quantity, unit_price_cents, total_cents, product_id, kit_id from public.order_items where order_id = $1 order by description', [id])).rows;
+  const items = (await tx.query('select id, description, quantity, unit_price_cents, total_cents, product_id, kit_id, kit_label from public.order_items where order_id = $1 order by description', [id])).rows;
   const history = (await tx.query(`select h.id, h.axis, h.from_status, h.to_status, h.amount_cents, h.note, h.occurred_at, coalesce(p.full_name, p.email) as actor
       from public.order_status_history h left join public.profiles p on p.id = h.actor_user_id where h.order_id = $1 order by h.id desc`, [id])).rows;
   const canPii = await has(tx, org, 'customers.pii');
@@ -210,7 +211,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       attribution: o.attribution as string | null,
       freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
-    items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null })),
+    items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, kitLabel: i.kit_label as string | null })),
     history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),
   };
 }

@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               <tr key={o.id}>
                 <td><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link>
                   {o.externalSource === '123log' && <span className="block whitespace-nowrap font-mono text-[11px] text-forest-400">123log {o.externalCode}</span>}</td>
-                <td>{o.customerName ?? <span className="text-forest-300">Cliente oculto</span>}</td>
+                <td>{o.customerName ?? <span className="text-forest-300">Cliente oculto</span>}{o.kit && <span className="block text-[11px] text-forest-400">{o.kit}</span>}</td>
                 <td className="text-xs">{o.sellerName ?? '—'}</td>
                 <td><StatusBadge axis="commercial" status={o.commercial} /></td>
                 <td>{o.commercial === 'confirmed' ? <><StatusBadge axis="logistics" status={o.logistics} />{o.trackingCode && <span className="mt-0.5 block whitespace-nowrap font-mono text-[11px] text-forest-400">{o.trackingCode}</span>}</> : <span className="text-forest-300">—</span>}</td>

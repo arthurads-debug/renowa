@@ -4,7 +4,7 @@ import { MENU, ROLE_KEYS, ROLES, type RoleKey } from '@nutra/shared';
 import {
   addMember, sellerPanel, sellerTargetsOverview, listRevenueTiers, listTierAchievements, commissionReport, createCustomer, createOrder, createOrganization, dashboardSummary, getBoard, getCustomer, getOrder, goalProgress,
   listActiveMembers, listAwards, listIncidents, listReturns, listShipments, logisticsSummary, orderLogistics, listCommissionPlans, listCustomers, listKits, listNotifications, listOrders, listProducts, listTasks, realtimeSnapshot, flowSnapshot,
-  salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
+  profitReport, salesReport, saveProduct, teamPerformance, transitionOrder, unreadCount,
   dre, financeSummary, listFrustrated, listPayables, listPayments, listReceivables,
   conversationSummary, conversationSettings, listConversations,
   listAdSpend, listCampaigns, marketingReport, trackingSummary, listAdLogins, listAdAccounts, listPlatformCampaigns, adAppStatus, amPlatformAdmin,
@@ -39,7 +39,7 @@ d('Telas do menu carregam para cada cargo (Postgres real)', () => {
     devolucoes: async (tx) => { await listReturns(tx, org, { status: 'active' }); await listReturns(tx, org, { status: 'all' }); },
     tarefas: async (tx) => { await listTasks(tx, org, { scope: 'mine', status: 'open' }); await listTasks(tx, org, { scope: 'all', status: 'done' }); },
     produtos: async (tx) => { await listProducts(tx, org); await listKits(tx, org); },
-    relatorios: async (tx) => { for (const group of ['day', 'seller', 'product']) await salesReport(tx, org, { ...period(), group }); await stockReport(tx, org, period()); },
+    relatorios: async (tx, p) => { if (p.has('finance.read')) await profitReport(tx, org, period()); for (const group of ['day', 'seller', 'product']) await salesReport(tx, org, { ...period(), group }); await stockReport(tx, org, period()); },
     estoque: async (tx) => { await stockOverview(tx, org); await stockMovements(tx, org, { limit: 30 }); },
     colaboradores: async (tx) => { await listActiveMembers(tx, org); await teamPerformance(tx, org, period()); },
     desempenho: (tx) => teamPerformance(tx, org, period()),

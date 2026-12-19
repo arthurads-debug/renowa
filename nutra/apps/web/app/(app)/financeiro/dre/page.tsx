@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </section>
       <p className="text-xs text-forest-400">
         Comissões calculadas sobre pedidos recebidos no período, pelos planos vigentes (as contas da categoria &quot;Comissões pagas&quot;, {formatBRL(r.commissionPayablesCents)} no período, são o pagamento delas e não entram de novo).
-        O frete pago é o informado em cada pedido: não lance o mesmo frete de novo em Despesas. Impostos entram quando lançados em Despesas. O custo do produto fica registrado no item no momento do pedido; pedidos anteriores a esta versão usam o custo cadastrado quando ela foi instalada.
+        O frete pago é o informado em cada pedido: não lance o mesmo frete de novo em Despesas. Anúncios vêm das contas conectadas; salário, ferramentas e impostos, dos valores definidos em Relatórios › Custos e lucro (sem valor definido, das Despesas). O custo do produto fica registrado no item no momento do pedido; pedidos anteriores a esta versão usam o custo cadastrado quando ela foi instalada.
       </p>
     </div>
   );

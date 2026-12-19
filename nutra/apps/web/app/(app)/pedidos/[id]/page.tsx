@@ -73,7 +73,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <table className="table">
             <thead><tr><th>Item</th><th className="text-right">Qtd.</th><th className="text-right">Unitário</th><th className="text-right">Total</th></tr></thead>
             <tbody>{items.map((i) => (
-              <tr key={i.id}><td>{i.isKit && <span className="badge mr-2 bg-lime-200 text-forest-800">kit</span>}{i.description}</td>
+              <tr key={i.id}><td>{i.isKit && <span className="badge mr-2 bg-lime-200 text-forest-800">kit</span>}{i.description}{i.kitLabel && i.kitLabel !== i.description && <span className="block text-xs font-semibold text-leaf-700">{i.kitLabel}</span>}</td>
                 <td className="text-right tabular-nums">{i.quantity}</td><td className="text-right tabular-nums">{formatBRL(i.unitPriceCents)}</td><td className="text-right tabular-nums">{formatBRL(i.totalCents)}</td></tr>))}
             </tbody>
           </table>

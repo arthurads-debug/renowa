@@ -115,6 +115,23 @@ d('Painel da vendedora: gasto por campanha, CPA, comissão e lançamento rápido
     await asUser(db, seller.id, (tx) => transitionOrder(tx, o2, { orderId: r.id, axis: 'commercial', to: 'confirmed' }));
     expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, r.id))).order.commercial).toBe('confirmed');
 
+    // editar rascunho: mesmo pedido e número, outro kit, endereço, nome e pagamento; a colega e o pedido confirmado não
+    const e1 = await sell({ items: [{ productId: p, quantity: 1 }], agreedCents: '488,00', paymentMethod: 'pix', confirm: '0' });
+    const phone = e1.order.customerPhone;
+    const edit = (u: string, over: Record<string, unknown>) => asUser(db, u, (tx) => quickOrder(tx, o2, { orderId: e1.id, name: 'Cliente Certo', phone, ...address, discountCents: '0', shippingCents: '0',
+      items: [{ kitId: kit, quantity: 1 }], confirm: '0', ...over }));
+    await expect(edit(other.id, {})).rejects.toThrow(/permiss/);
+    expect(await edit(seller.id, { street: 'Rua Nova', number: '77', notes: 'portão azul' })).toBe(e1.id);
+    const e2 = await asUser(db, owner.id, (tx) => getOrder(tx, o2, e1.id));
+    expect(e2.order).toMatchObject({ number: e1.order.number, commercial: 'draft', customerId: e1.order.customerId, customerName: 'Cliente Certo', totalCents: 48800, discountCents: 0, paymentMethod: null,
+      notes: 'portão azul', sellerUserId: seller.id, shippingAddress: expect.objectContaining({ street: 'Rua Nova', number: '77' }) });
+    expect(e2.items).toEqual([expect.objectContaining({ kitId: kit, productId: null, quantity: 1 })]);
+    // gestão edita e lança de vez: a venda continua de quem vendeu
+    await edit(owner.id, { items: [{ productId: p, quantity: 5 }], agreedCents: '600,00', paymentMethod: 'boleto', confirm: '1' });
+    expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, e1.id))).order).toMatchObject({ commercial: 'confirmed', totalCents: 60000, paymentMethod: 'boleto', sellerUserId: seller.id });
+    await expect(edit(seller.id, { name: 'Outro' })).rejects.toThrow(/rascunho/);
+    expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, e1.id))).order.customerName).toBe('Cliente Certo');
+
     // combinado cartão, entrou por Pix: os dois ficam registrados
     await asUser(db, owner.id, (tx) => receiveOrder(tx, o2, { orderId: a.id, amountCents: '488,00', method: 'pix' }));
     expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, a.id))).order).toMatchObject({ financial: 'received', paymentMethod: 'card', paidBy: [{ method: 'pix', cents: 48800 }] });

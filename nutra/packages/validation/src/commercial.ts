@@ -180,6 +180,8 @@ export const orderPaymentMethodInput = z.object({ orderId: uuid, method: opt(z.e
 
 /** Lançamento rápido de pedido pela vendedora: cliente, endereço e itens numa tela só. */
 export const quickOrderInput = z.object({
+  /** Preenchido = edita este rascunho em vez de criar outro pedido. */
+  orderId: opt(uuid),
   name: z.string().trim().min(2, 'nome do cliente').max(160),
   phone: phoneBR,
   cpf: opt(cpf),

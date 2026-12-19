@@ -41,6 +41,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   ];
   const canReceive = confirmed && ctx.permissions.has('finance.manage') && ['to_receive', 'partially_received'].includes(o.financial);
   const open = o.totalCents - o.receivedCents;
+  const canEditDraft = o.commercial === 'draft' && ['orders.create', 'customers.manage', 'customers.pii'].every((p) => ctx.permissions.has(p))
+    && (ctx.permissions.has('orders.manage') || o.sellerUserId === ctx.user.id);
   const canCancel = o.commercial !== 'canceled' && o.logistics === 'awaiting_shipment' && o.receivedCents === 0
     && (ctx.permissions.has('orders.manage') || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id));
   return (
@@ -53,9 +55,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <section className="card flex flex-wrap items-center justify-between gap-4 border-amber-200 bg-amber-50">
           <div><h2 className="font-bold text-forest-900">Este pedido é um rascunho</h2>
             <p className="mt-1 text-sm text-forest-600">Não conta na meta e não vai para envio enquanto não for confirmado. Confira os itens, o valor e o endereço.</p></div>
+          <div className="flex flex-wrap items-start gap-2">
+          {canEditDraft && <Link href={`/vendedor/pedido?rascunho=${o.id}`} className="btn-secondary">Editar rascunho</Link>}
           <ActionForm action={transitionAction} submit="Confirmar pedido" confirm={`Confirmar o pedido #${o.number}? Ele passa a contar na meta e segue para envio.`}>
             <input type="hidden" name="orderId" value={o.id} /><input type="hidden" name="axis" value="commercial" /><input type="hidden" name="to" value="confirmed" />
           </ActionForm>
+          </div>
         </section>
       )}
       <div className="grid gap-4 md:grid-cols-3">

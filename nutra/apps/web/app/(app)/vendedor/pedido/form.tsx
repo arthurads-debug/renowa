@@ -3,6 +3,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from 'reac
 import Link from 'next/link';
 import { PAYMENT_METHOD, SALE_PAYMENT_METHODS } from '@nutra/shared';
 import { lookupCepAction, lookupCustomerAction, quickOrderAction } from '../actions';
+import type { DraftValues } from './draft';
 
 export interface KitOption { id: string; name: string; units: number; priceCents: number; stock: number | null }
 export interface ProductOption { id: string; name: string; stock: number | null }
@@ -16,13 +17,14 @@ const maskPhone = (s: string) => { const d = onlyDigits(s).slice(0, 11); return 
 const maskCpf = (s: string) => onlyDigits(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskCep = (s: string) => onlyDigits(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
-export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto' }) {
+export function QuickOrderForm({ kits, products, ship, edit, closed }: { kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto'; edit?: DraftValues; closed?: boolean }) {
   const [state, run, pending] = useActionState(quickOrderAction, null);
-  const [f, setF] = useState({ name: '', phone: '', cpf: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', notes: '' });
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [choice, setChoice] = useState<string | null>(kits.length ? null : CUSTOM);
-  const [value, setValue] = useState('');
-  const [method, setMethod] = useState<string | null>(null);
+  const [f, setF] = useState(() => ({ name: edit?.name ?? '', phone: maskPhone((edit?.phone ?? '').replace(/^\+55/, '')), cpf: maskCpf(edit?.cpf ?? ''), zip: maskCep(edit?.zip ?? ''), street: edit?.street ?? '',
+    number: edit?.number_ ?? '', complement: edit?.complement ?? '', district: edit?.district ?? '', city: edit?.city ?? '', state: edit?.state ?? '', notes: edit?.notes ?? '' }));
+  const [qty, setQty] = useState<Record<string, number>>(edit?.qty ?? {});
+  const [choice, setChoice] = useState<string | null>(edit?.kitId ?? (edit && Object.keys(edit.qty).length ? CUSTOM : kits.length ? null : CUSTOM));
+  const [value, setValue] = useState(edit && edit.totalCents > 0 ? money(edit.totalCents) : '');
+  const [method, setMethod] = useState<string | null>(edit?.method ?? null);
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -30,12 +32,14 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
   const [draft, setDraft] = useState(false); // qual dos dois botões foi usado
   const [, start] = useTransition();
   const numberRef = useRef<HTMLInputElement>(null);
+  const filledCep = useRef(onlyDigits(edit?.zip ?? '')); // endereço que já veio pronto: não buscar de novo por cima
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((x) => ({ ...x, [k]: e.target.value }));
 
   // CEP completo → endereço preenchido; o cursor vai para o número
   useEffect(() => {
     const cep = onlyDigits(f.zip);
-    if (cep.length !== 8) { setCepMsg(null); return; }
+    if (cep.length !== 8 || cep === filledCep.current) { setCepMsg(null); return; }
+    filledCep.current = '';
     setCepMsg('Buscando endereço…');
     start(async () => {
       const r = await lookupCepAction(cep);
@@ -54,6 +58,7 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
       const c = await lookupCustomerAction(d);
       if (!c) { setKnown(null); return; }
       setKnown(c.name);
+      if (c.address && !onlyDigits(f.zip)) filledCep.current = onlyDigits(c.address.zip);
       setF((x) => ({
         ...x, name: x.name || c.name, cpf: x.cpf || (c.cpf ? maskCpf(c.cpf) : ''),
         ...(c.address && !onlyDigits(x.zip) ? { zip: maskCep(c.address.zip), street: c.address.street, number: c.address.number, complement: c.address.complement ?? '',
@@ -89,14 +94,25 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" className="btn-secondary" onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))}>{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
           {state.id && <Link href={`/pedidos/${state.id}`} className="btn-secondary">{draft ? 'Abrir o rascunho' : 'Ver pedido'}</Link>}
-          <button type="button" className="btn" onClick={() => window.location.reload()}>Lançar outro</button>
+          <button type="button" className="btn" onClick={() => { window.location.href = window.location.pathname; }}>Lançar outro</button>
         </div>
+      </div>
+    );
+  }
+
+  if (closed) {
+    return (
+      <div className="card mx-auto max-w-xl text-center">
+        <h2 className="text-xl font-bold text-forest-900">Este pedido não pode mais ser editado</h2>
+        <p className="mt-1 text-sm text-forest-500">Só dá para editar enquanto ele é rascunho.</p>
+        <div className="mt-5 flex justify-center gap-2">{edit && <Link href={`/pedidos/${edit.id}`} className="btn">Ver pedido</Link>}</div>
       </div>
     );
   }
 
   return (
     <form action={run} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      {edit && <input type="hidden" name="orderId" value={edit.id} />}
       <input type="hidden" name="items" value={JSON.stringify(items)} />
       <input type="hidden" name="discountCents" value="0" />
       <input type="hidden" name="shippingCents" value="0" />
@@ -129,6 +145,7 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
 
         <section className="card space-y-4">
           <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">3</span> Kit</h2>
+          {edit?.note && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{edit.note}</p>}
           <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Kit">
             {kits.map((k) => <Option key={k.id} on={choice === k.id} pick={() => pick(k.id)} title={k.name} big={k.priceCents > 0 ? brl(k.priceCents) : 'Valor a combinar'}
               small={k.stock === null ? `${k.units} un.` : k.stock <= 0 ? 'sem estoque' : `${k.stock} kit(s) em estoque`} warn={k.stock !== null && k.stock <= 0} />)}
@@ -180,7 +197,7 @@ export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; pr
           {pending && !draft && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />} Lançar pedido
         </button>
         {missing && <p className="text-center text-xs text-forest-400">{missing}</p>}
-        <button name="confirm" value="0" onClick={() => setDraft(true)} className="btn-secondary w-full justify-center" disabled={pending || noSale !== null}>{pending && draft ? 'Salvando…' : 'Salvar como rascunho'}</button>
+        <button name="confirm" value="0" onClick={() => setDraft(true)} className="btn-secondary w-full justify-center" disabled={pending || noSale !== null}>{pending && draft ? 'Salvando…' : edit ? 'Salvar rascunho' : 'Salvar como rascunho'}</button>
         <p className="text-center text-xs text-forest-400">Rascunho não conta na meta e não é enviado até você confirmar.</p>
         <button type="button" disabled={missing !== null} onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))} className="btn-secondary w-full justify-center">{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
         {state && !state.ok && <p role="status" className="text-sm text-red-600">{state.message}</p>}

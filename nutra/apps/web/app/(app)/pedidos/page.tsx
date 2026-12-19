@@ -4,6 +4,7 @@ import { COMMERCIAL_STATUS, FINANCIAL_STATUS, LOGISTICS_STATUS, formatBRL, forma
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { LinkRow } from '@/components/ui/link-row';
 import { Pager } from '@/components/ui/pager';
 
 export const metadata = { title: 'Pedidos' };
@@ -40,9 +41,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       {rows.length === 0 ? <EmptyState title="Nenhum pedido encontrado" text={Object.values(filter).some(Boolean) ? 'Ajuste os filtros.' : 'Os pedidos criados aparecem aqui.'} /> : (
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th></tr></thead>
+            <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th><th /></tr></thead>
             <tbody>{rows.map((o) => (
-              <tr key={o.id}>
+              <LinkRow key={o.id} href={`/pedidos/${o.id}`}>
                 <td><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link>
                   {o.externalSource === '123log' && <span className="block whitespace-nowrap font-mono text-[11px] text-forest-400">123log {o.externalCode}</span>}</td>
                 <td>{o.customerName ?? <span className="text-forest-300">Cliente oculto</span>}{o.kit && <span className="block text-[11px] text-forest-400">{o.kit}</span>}</td>
@@ -52,7 +53,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                 <td>{o.commercial === 'confirmed' ? <StatusBadge axis="financial" status={o.financial} /> : <span className="text-forest-300">—</span>}</td>
                 <td className="text-right tabular-nums">{formatBRL(o.totalCents)}</td>
                 <td className="whitespace-nowrap text-xs text-forest-400">{formatDateTime(o.createdAt)}</td>
-              </tr>))}
+                <td className="whitespace-nowrap text-right"><Link href={`/pedidos/${o.id}`} className="text-sm font-semibold text-leaf-600 hover:underline" aria-label={`Abrir pedido ${o.number}`}>{o.commercial === 'draft' ? 'Abrir rascunho' : 'Abrir'}</Link></td>
+              </LinkRow>))}
             </tbody>
           </table>
         </div>

@@ -12,7 +12,7 @@ import { serviceRun } from '@/lib/whatsapp';
 export async function quickOrderAction(_: ActionState, f: FormData): Promise<ActionState> {
   const draft = f.get('confirm') === '0';
   const r = await act((tx, c) => quickOrder(tx, c.org.organizationId, { ...fields(f), items: jsonField(f, 'items') }),
-    draft ? 'Ainda não conta na meta nem foi para envio. Quando a venda fechar, abra o pedido e clique em Confirmar pedido.' : 'Pedido lançado.', ['/vendedor', '/pedidos', '/logistica', '/financeiro/receber']);
+    draft ? 'Ainda não conta na meta nem foi para envio. Quando a venda fechar, abra o pedido e clique em Confirmar pedido.' : 'Pedido lançado.', ['/vendedor', '/pedidos', '/logistica', '/financeiro/receber', ...(f.get('orderId') ? [`/pedidos/${String(f.get('orderId'))}`] : [])]);
   if (!r?.ok || !r.id || draft) return r;
   const id = r.id; let org = ''; let wants = f.get('send123') === '1';
   const queued = await act(async (tx, c) => {

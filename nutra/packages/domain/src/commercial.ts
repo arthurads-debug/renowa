@@ -214,7 +214,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       paidBy: paidBy.map((p) => ({ method: p.method, cents: n(p.cents) })),
       freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
-    items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, kitLabel: i.kit_label as string | null })),
+    items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, productId: i.product_id as string | null, kitId: i.kit_id as string | null, kitLabel: i.kit_label as string | null })),
     history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),
   };
 }
@@ -355,6 +355,10 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
     const { rows } = await guard(tx.query<{ id: string }>(
       'insert into public.customers (organization_id, name, phone, owner_user_id) values ($1,$2,$3,auth.uid()) returning id', [org, q.name, q.phone]));
     customerId = rows[0]!.id;
+  } else if (q.orderId) {
+    // editando: corrige o nome só do cliente que já era o deste rascunho
+    await guard(tx.query(`update public.customers set name = $3 where organization_id = $1 and id = $2 and name is distinct from $3
+      and exists (select 1 from public.orders where organization_id = $1 and id = $4 and customer_id = $2 and commercial_status = 'draft')`, [org, customerId, q.name, q.orderId]));
   }
   if (q.cpf) {
     await guard(tx.query(`insert into public.customer_private (customer_id, organization_id, cpf) values ($2, $1, $3)
@@ -381,9 +385,13 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
     reprice = q.agreedCents > table || q.items.every((i) => i.productId);
     discountCents = reprice ? 0 : table - q.agreedCents; shippingCents = 0;
   }
-  const orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
+  let orderId = q.orderId;
+  if (orderId) {
+    await guard(tx.query('select public.order_draft_update($1,$2,$3,$4::jsonb,$5,$6,$7,$8)', [org, orderId, customerId,
+      JSON.stringify(q.items.map((i) => ({ product_id: i.productId ?? null, kit_id: i.kitId ?? null, quantity: i.quantity }))), discountCents, shippingCents, q.notes ?? null, addressId]));
+  } else orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
   if (reprice) await guard(tx.query('select public.order_set_agreed($1,$2,$3)', [org, orderId, q.agreedCents]));
-  if (q.paymentMethod) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
+  if (q.paymentMethod || q.orderId) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
   return orderId;
 }

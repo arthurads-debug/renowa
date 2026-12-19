@@ -56,7 +56,7 @@ export async function financeSummary(tx: Tx, org: string, period?: Period): Prom
 // =====================================================================
 export interface ReceivableRow {
   id: string; number: number; customerName: string | null; customerPhone: string | null; externalCode: string | null; externalSource: string | null; logistics: string; financial: string;
-  totalCents: number; receivedCents: number; balanceCents: number; confirmedAt: Date | null; deliveredAt: Date | null; daysSinceDelivery: number | null;
+  totalCents: number; receivedCents: number; balanceCents: number; confirmedAt: Date | null; deliveredAt: Date | null; daysSinceDelivery: number | null; paymentMethod: string | null;
 }
 
 export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: ReceivableRow[]; total: number; totalBalanceCents: number }> {
@@ -65,7 +65,7 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
   const q = f.q ? `%${f.q.toLowerCase()}%` : null;
   const { rows } = await guard(tx.query(`
     select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.external_code, o.external_source, o.logistics_status, o.financial_status, o.total_cents, o.received_cents,
-           o.total_cents - o.received_cents as balance, o.confirmed_at, o.delivered_at,
+           o.total_cents - o.received_cents as balance, o.payment_method, o.confirmed_at, o.delivered_at,
            case when o.delivered_at is null then null else floor(extract(epoch from now() - o.delivered_at) / 86400)::int end as days,
            count(*) over() as total, sum(o.total_cents - o.received_cents) over() as total_balance
       from public.orders o left join public.customers c on c.id = o.customer_id
@@ -86,7 +86,7 @@ export async function listReceivables(tx: Tx, org: string, raw: unknown = {}): P
     rows: rows.map((r) => ({
       id: r.id, number: n(r.number), customerName: r.customer_name, customerPhone: r.customer_phone ?? null, externalCode: r.external_code ?? null, externalSource: r.external_source ?? null, logistics: r.logistics_status, financial: r.financial_status,
       totalCents: n(r.total_cents), receivedCents: n(r.received_cents), balanceCents: n(r.balance),
-      confirmedAt: r.confirmed_at, deliveredAt: r.delivered_at, daysSinceDelivery: r.days === null ? null : n(r.days),
+      confirmedAt: r.confirmed_at, deliveredAt: r.delivered_at, daysSinceDelivery: r.days === null ? null : n(r.days), paymentMethod: r.payment_method ?? null,
     })),
     total: n(rows[0]?.total), totalBalanceCents: n(rows[0]?.total_balance),
   };
@@ -140,7 +140,7 @@ export async function reconcilePayment(tx: Tx, org: string, raw: unknown): Promi
 // =====================================================================
 export interface FrustratedRow {
   id: string; number: number; customerName: string | null; customerPhone: string | null; totalCents: number; receivedCents: number;
-  deliveredAt: Date | null; frustratedAt: Date | null; sellerName: string | null;
+  deliveredAt: Date | null; frustratedAt: Date | null; sellerName: string | null; paymentMethod: string | null;
 }
 
 export async function listFrustrated(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: FrustratedRow[]; total: number; totalCents: number }> {
@@ -148,7 +148,7 @@ export async function listFrustrated(tx: Tx, org: string, raw: unknown = {}): Pr
   await requirePermission(tx, org, 'finance.read');
   const q = f.q ? `%${f.q.toLowerCase()}%` : null;
   const { rows } = await guard(tx.query(`
-    select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.total_cents, o.received_cents, o.delivered_at,
+    select o.id, o.number, c.name as customer_name, c.phone as customer_phone, o.total_cents, o.received_cents, o.payment_method, o.delivered_at,
            (select max(h.occurred_at) from public.order_status_history h where h.order_id = o.id and h.axis = 'financial' and h.to_status = 'frustrated') as frustrated_at,
            coalesce(s.full_name, s.email) as seller_name, count(*) over() as total, sum(o.total_cents - o.received_cents) over() as total_cents_sum
       from public.orders o
@@ -161,7 +161,7 @@ export async function listFrustrated(tx: Tx, org: string, raw: unknown = {}): Pr
   return {
     rows: rows.map((r) => ({
       id: r.id, number: n(r.number), customerName: r.customer_name, customerPhone: r.customer_phone, totalCents: n(r.total_cents),
-      receivedCents: n(r.received_cents), deliveredAt: r.delivered_at, frustratedAt: r.frustrated_at, sellerName: r.seller_name,
+      receivedCents: n(r.received_cents), deliveredAt: r.delivered_at, frustratedAt: r.frustrated_at, sellerName: r.seller_name, paymentMethod: r.payment_method ?? null,
     })),
     total: n(rows[0]?.total), totalCents: n(rows[0]?.total_cents_sum),
   };

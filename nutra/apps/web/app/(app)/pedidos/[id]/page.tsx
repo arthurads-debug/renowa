@@ -8,7 +8,7 @@ import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
-import { freightCostAction, receiveAction, transitionAction } from '../actions';
+import { cancelOrderAction, freightCostAction, paymentMethodAction, receiveAction, transitionAction } from '../actions';
 import { setOrderAdCodeAction, setOrderCampaignAction } from '../../trafego/actions';
 import { Log123Card } from './log123';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
@@ -41,6 +41,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   ];
   const canReceive = confirmed && ctx.permissions.has('finance.manage') && ['to_receive', 'partially_received'].includes(o.financial);
   const open = o.totalCents - o.receivedCents;
+  const canCancel = o.commercial !== 'canceled' && o.logistics === 'awaiting_shipment' && o.receivedCents === 0
+    && (ctx.permissions.has('orders.manage') || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id));
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Pedido" title={`#${o.number}`} description={`${o.customerName ?? "Cliente"} · criado em ${formatDateTime(o.createdAt)}${o.sellerName ? ` · vendedor ${o.sellerName}` : ''}`}>
@@ -83,6 +85,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <div className="flex justify-between"><dt className="text-forest-400">Frete cobrado</dt><dd className="tabular-nums">+ {formatBRL(o.shippingCents)}</dd></div>
             <div className="flex justify-between text-base font-bold text-forest-900"><dt>Total</dt><dd className="tabular-nums">{formatBRL(o.totalCents)}</dd></div>
             <div className="flex justify-between"><dt className="text-forest-400">Recebido</dt><dd className="tabular-nums text-leaf-600">{formatBRL(o.receivedCents)}</dd></div>
+            {o.paidBy.map((p) => <div key={p.method} className="flex justify-between text-xs"><dt className="text-forest-400">Entrou por {PAYMENT_METHOD[p.method] ?? p.method}</dt><dd className="tabular-nums">{formatBRL(p.cents)}</dd></div>)}
           </dl>
           {o.notes && <p className="mt-4 rounded-xl bg-forest-50 p-3 text-sm text-forest-600">{o.notes}</p>}
         </section>
@@ -118,6 +121,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             ) : <p className="text-sm text-forest-400">{o.hasAddress ? 'Endereço oculto para o seu cargo.' : 'Sem endereço definido.'}</p>}
             {o.deliveredAt && <p className="mt-2 text-xs text-forest-400">Entregue em {formatDateTime(o.deliveredAt)}</p>}
           </section>
+          <section className="card">
+            <h2 className="text-lg font-bold text-forest-900">Forma de pagamento</h2>
+            <p className="mb-3 mt-1 text-xs text-forest-400">O que foi combinado na venda, só para controle. Ao registrar o recebimento, dá para escolher outra.</p>
+            {ctx.permissions.has('orders.manage') || ctx.permissions.has('finance.manage') || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id) ? (
+              <ActionForm action={paymentMethodAction} submit="Salvar" submitClass="btn-secondary" inline className="flex gap-1.5">
+                <input type="hidden" name="orderId" value={o.id} />
+                <select name="method" defaultValue={o.paymentMethod ?? ''} className="input min-w-0 flex-1" aria-label="Forma de pagamento combinada">
+                  <option value="">Não informada</option>{PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
+              </ActionForm>
+            ) : <p className="text-sm">{o.paymentMethod ? PAYMENT_METHOD[o.paymentMethod] : 'Não informada'}</p>}
+          </section>
           {confirmed && ctx.permissions.has('finance.read') && (
             <section className="card">
               <h2 className="text-lg font-bold text-forest-900">Custo do frete</h2>
@@ -131,6 +145,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               ) : <p className="text-sm">{o.freightCostCents === null ? 'Ainda não informado.' : formatBRL(o.freightCostCents)}</p>}
             </section>
           )}
+          {canCancel && (
+            <details className="card">
+              <summary className="cursor-pointer font-semibold text-red-700">Cancelar pedido</summary>
+              <ActionForm action={cancelOrderAction} submit="Cancelar pedido" submitClass="btn-secondary text-red-600" className="mt-3 space-y-2"
+                confirm={`Cancelar o pedido #${o.number}? Ele sai das metas e o envio é cancelado. Não dá para desfazer.`}>
+                <input type="hidden" name="orderId" value={o.id} />
+                <label className="label">Motivo<input name="reason" required minLength={3} maxLength={255} placeholder="Ex.: cliente desistiu" className="input mt-1" /></label>
+                <p className="text-xs text-forest-400">Só antes do envio. Depois que a transportadora coleta, a 123log não cancela mais.</p>
+              </ActionForm>
+            </details>
+          )}
           {canReceive && (
             <section className="card">
               <h2 className="mb-2 text-lg font-bold text-forest-900">Registrar recebimento</h2>
@@ -139,7 +164,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                 <input type="hidden" name="orderId" value={o.id} />
                 <input name="amountCents" required inputMode="decimal" defaultValue={(open / 100).toFixed(2).replace('.', ',')} className="input" aria-label="Valor recebido (R$)" />
                 <div className="grid grid-cols-2 gap-2">
-                  <select name="method" defaultValue="pix" className="input" aria-label="Forma de pagamento">
+                  <select name="method" defaultValue={o.paymentMethod ?? 'pix'} className="input" aria-label="Como o dinheiro entrou">
                     {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
                   <input type="date" name="paidAt" defaultValue={businessDate()} max={businessDate()} className="input" aria-label="Data do pagamento" />
                 </div>

@@ -49,7 +49,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       <ActionForm action={receiveFinanceAction} submit="Confirmar pagamento" submitClass="btn-secondary" inline className="flex flex-wrap items-center gap-1.5">
                         <input type="hidden" name="orderId" value={r.id} />
                         <input name="amountCents" required inputMode="decimal" defaultValue={((r.totalCents - r.receivedCents) / 100).toFixed(2).replace('.', ',')} className="input w-24" aria-label={`Valor recebido do pedido ${r.number}`} />
-                        <select name="method" defaultValue="pix" className="input w-32" aria-label="Forma de pagamento">
+                        <select name="method" defaultValue={r.paymentMethod ?? 'pix'} className="input w-32" aria-label="Forma de pagamento">
                           {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
                         <input type="date" name="paidAt" defaultValue={today} max={today} className="input w-36" aria-label="Data do pagamento" />
                       </ActionForm>

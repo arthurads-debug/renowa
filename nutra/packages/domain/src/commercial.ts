@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import {
-  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderFreightInput, orderInput,
+  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderCancelInput, orderFreightInput, orderInput, orderPaymentMethodInput,
   orderReceiveInput, orderTransitionInput, phoneBR, pipelineInput, productInput, quickOrderInput, stageInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
@@ -200,6 +200,8 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       from public.order_status_history h left join public.profiles p on p.id = h.actor_user_id where h.order_id = $1 order by h.id desc`, [id])).rows;
   const canPii = await has(tx, org, 'customers.pii');
   const canFinance = await has(tx, org, 'finance.read');
+  const paidBy = canFinance ? (await tx.query<{ method: string; cents: string }>(`select method, sum(amount_cents) as cents from public.order_payments
+      where organization_id = $1 and order_id = $2 group by method order by 2 desc`, [org, id])).rows : [];
   return {
     order: {
       id: o.id as string, number: n(o.number), customerId: o.customer_id as string, customerName: o.customer_name as string | null, customerPhone: o.customer_phone as string | null,
@@ -208,7 +210,8 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       shippingAddress: canPii ? (o.shipping_address as Record<string, string> | null) : null, hasAddress: o.shipping_address !== null,
       notes: o.notes as string | null, createdAt: o.created_at as Date, confirmedAt: o.confirmed_at as Date | null, deliveredAt: o.delivered_at as Date | null, receivedAt: o.received_at as Date | null,
       conversationId: o.conversation_id as string | null, campaignId: o.campaign_id as string | null, campaignName: o.campaign_name as string | null,
-      attribution: o.attribution as string | null,
+      attribution: o.attribution as string | null, paymentMethod: (o.payment_method as string | null) ?? null, sellerUserId: o.seller_user_id as string | null,
+      paidBy: paidBy.map((p) => ({ method: p.method, cents: n(p.cents) })),
       freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
     items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, kitLabel: i.kit_label as string | null })),
@@ -241,6 +244,20 @@ export async function receiveOrder(tx: Tx, org: string, raw: unknown): Promise<v
       when length($6) = 10 then ($6 || 'T12:00')::timestamp at time zone (select timezone from public.organizations where id = $1)
       else $6::timestamp at time zone (select timezone from public.organizations where id = $1) end)`,
     [org, r.orderId, r.amountCents, r.note ?? null, r.method, r.paidAt ?? null]));
+}
+
+/** Cancela antes do envio (quem vendeu ou a gestão). Se já estava na 123log, o gatilho do banco pede a suspensão lá. */
+export async function cancelOrder(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const r = orderCancelInput.parse(raw);
+  await requirePermission(tx, org, 'orders.read');
+  await guard(tx.query('select public.order_cancel($1,$2,$3)', [org, r.orderId, r.reason]));
+}
+
+/** Forma de pagamento combinada com o cliente (só controle). O banco confere: quem vendeu, gestão ou financeiro. */
+export async function setOrderPaymentMethod(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const r = orderPaymentMethodInput.parse(raw);
+  await requirePermission(tx, org, 'orders.read');
+  await guard(tx.query('select public.order_payment_method($1,$2,$3)', [org, r.orderId, r.method ?? null]));
 }
 
 /** Quanto a empresa paga para entregar o pedido (não é o frete cobrado do cliente). */
@@ -353,16 +370,20 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
     addressId = await addAddress(tx, org, customerId, { label: 'Entrega', zip: q.zip, street: q.street, number: q.number, complement: q.complement,
       district: q.district, city: q.city, state: q.state });
   }
-  let { discountCents, shippingCents } = q;
+  let { discountCents, shippingCents } = q; let reprice = false;
   if (q.agreedCents !== undefined) {
     if (q.agreedCents <= 0) throw new DomainError('invalid', 'Informe o valor combinado com o cliente.');
     const table = n((await tx.query(`select coalesce(sum(x.q * coalesce(p.price_cents, k.price_cents)), 0) as s
         from jsonb_to_recordset($2::jsonb) as x(p uuid, k uuid, q int)
         left join public.products p on p.id = x.p and p.organization_id = $1 left join public.kits k on k.id = x.k and k.organization_id = $1`,
       [org, JSON.stringify(q.items.map((i) => ({ p: i.productId ?? null, k: i.kitId ?? null, q: i.quantity })))])).rows[0]!.s);
-    discountCents = Math.max(0, table - q.agreedCents); shippingCents = Math.max(0, q.agreedCents - table);
+    // kit abaixo da tabela: desconto de verdade. Quantidade avulsa ou valor acima da tabela: o combinado é o próprio preço
+    reprice = q.agreedCents > table || q.items.every((i) => i.productId);
+    discountCents = reprice ? 0 : table - q.agreedCents; shippingCents = 0;
   }
   const orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
+  if (reprice) await guard(tx.query('select public.order_set_agreed($1,$2,$3)', [org, orderId, q.agreedCents]));
+  if (q.paymentMethod) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
   return orderId;
 }

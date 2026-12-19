@@ -76,6 +76,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-forest-400">
                       <StatusBadge axis="logistics" status={r.logistics} />
                       {r.deliveredAt && <span className={late ? 'font-semibold text-red-600' : ''}>entregue {formatDateTime(r.deliveredAt)} · há {r.daysSinceDelivery} dia(s)</span>}
+                      {r.paymentMethod && <span>combinado: {PAYMENT_METHOD[r.paymentMethod]}</span>}
                       {r.customerPhone && <a href={`tel:${r.customerPhone}`} className="hover:text-leaf-600">{r.customerPhone}</a>}
                       {r.externalCode && <span className="font-mono">{r.externalSource === '123log' ? '123log' : 'AfterPay'} {r.externalCode}</span>}
                     </p>
@@ -94,7 +95,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       <ActionForm action={receiveFinanceAction} submit="Confirmar pagamento" reset className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
                         <input type="hidden" name="orderId" value={r.id} />
                         <label className="label">Valor (R$)<input name="amountCents" required inputMode="decimal" defaultValue={money(r.balanceCents)} className="input mt-1" /></label>
-                        <label className="label">Forma<select name="method" defaultValue="pix" className="input mt-1">
+                        <label className="label">Como o dinheiro entrou<select name="method" defaultValue={r.paymentMethod ?? 'pix'} className="input mt-1">
                           {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select></label>
                         <label className="label">Data do pagamento<input type="date" name="paidAt" defaultValue={today} max={today} className="input mt-1" /></label>
                         <label className="label">Observação<input name="note" maxLength={1000} placeholder="Ex.: Pix no Nubank, comprovante no WhatsApp" className="input mt-1" /></label>

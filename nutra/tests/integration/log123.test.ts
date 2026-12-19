@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
-import { addMember, createDemoOrganization, createOrganization, listOrders, listTrackingEvents, log123Catalog, log123Map, log123Options, log123Save, log123Send, log123Shipment, log123Status, log123Suspend, quickOrder, saveKit, saveProduct, transitionOrder } from '@nutra/domain';
+import { addMember, cancelOrder, createDemoOrganization, createOrganization, listOrders, listTrackingEvents, log123Catalog, log123Map, log123Options, log123Save, log123Send, log123Shipment, log123Status, log123Suspend, quickOrder, saveKit, saveProduct, transitionOrder } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 import { buildOrder, errorText, offerStock, parseDetail, parseImport, shipmentTarget, syncLog123, type ServiceRun } from '../../apps/web/lib/log123-core';
 
@@ -153,6 +153,14 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
     expect(await ship(b)).toMatchObject({ status: 'error', message: expect.stringContaining('Sem oferta') });
     const warn = await db.pool.query("select count(*)::int n from public.notifications where organization_id = $1 and user_id = $2 and kind = 'logistics.log123'", [org, seller.id]);
     expect(warn.rows[0].n).toBe(1);
+  });
+
+  it('quem vendeu cancela o próprio pedido já na 123log: o Nutra pede a suspensão lá', async () => {
+    const id = await newOrder(); await tick();
+    expect(await ship(id)).toMatchObject({ status: 'sent' });
+    await asUser(db, seller.id, (tx) => cancelOrder(tx, org, { orderId: id, reason: 'Endereço errado' }));
+    expect(await ship(id)).toMatchObject({ status: 'suspending' });
+    await tick(); expect(await ship(id)).toMatchObject({ status: 'suspended' });
   });
 
   it('cancelado antes de sair não chega à 123log; recusa 400 vira erro; já coletado não cancela', async () => {

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addCommissionVersion, addMember, adAccountsDiscovered, chooseAdAccounts, createCommissionPlan, createOrganization, findCustomerByPhone, listAdAccounts,
-  listSellerCampaigns, quickOrder, receiveOrder, saveProduct, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
+  addCommissionVersion, addMember, adAccountsDiscovered, cancelOrder, chooseAdAccounts, createCommissionPlan, createOrganization, findCustomerByPhone, listAdAccounts,
+  getOrder, listReceivables, listSellerCampaigns, quickOrder, receiveOrder, saveKit, saveProduct, setOrderPaymentMethod, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -55,6 +55,64 @@ d('Painel da vendedora: gasto por campanha, CPA, comissão e lançamento rápido
     expect(counts).toEqual({ c: 1, a: 1, s: 'draft' });
 
     await expect(asUser(db, seller.id, (tx) => quickOrder(tx, org, { name: 'X', phone: '1', ...address, items: [], discountCents: '0', shippingCents: '0' }))).rejects.toThrow();
+  });
+
+  it('kit, quantidade personalizada e forma de pagamento: o combinado é controle, o recebimento guarda como entrou', async () => {
+    const o2 = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Kits', slug: uniqueSlug('kits') }));
+    await asUser(db, owner.id, (tx) => addMember(tx, o2, { email: seller.email, role: 'seller' }));
+    await asUser(db, owner.id, (tx) => addMember(tx, o2, { email: other.email, role: 'seller' }));
+    const p = await asUser(db, owner.id, (tx) => saveProduct(tx, o2, null, { sku: 'U', name: 'Frasco', priceCents: '488,00', costCents: '7,00', active: 'on' }));
+    const kit = await asUser(db, owner.id, (tx) => saveKit(tx, o2, null, { sku: 'K4', name: 'Kit 4 unidades', priceCents: '488,00', active: 'on', items: [{ productId: p, quantity: 4 }] }));
+    let i = 0;
+    const sell = async (over: Record<string, unknown>) => {
+      const id = await asUser(db, seller.id, (tx) => quickOrder(tx, o2, { name: 'Cliente', phone: `9199000777${i++}`, ...address, discountCents: '0', shippingCents: '0', ...over }));
+      return { id, ...(await asUser(db, owner.id, (tx) => getOrder(tx, o2, id))) };
+    };
+    // kit no preço da tabela
+    const a = await sell({ items: [{ kitId: kit, quantity: 1 }], paymentMethod: 'boleto' });
+    expect(a.order).toMatchObject({ commercial: 'confirmed', totalCents: 48800, discountCents: 0, shippingCents: 0, paymentMethod: 'boleto', paidBy: [] });
+    expect(a.items[0]).toMatchObject({ kitLabel: 'Kit 4 unidades', quantity: 1 });
+    // kit mais barato é desconto; mais caro (parcelado) é preço, sem frete inventado
+    expect((await sell({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '450,00', paymentMethod: 'pix' })).order).toMatchObject({ totalCents: 45000, subtotalCents: 48800, discountCents: 3800 });
+    expect((await sell({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '531,32', paymentMethod: 'card' })).order).toMatchObject({ totalCents: 53132, subtotalCents: 53132, discountCents: 0, shippingCents: 0 });
+    // personalizado: quantidade e valor livres, sem desconto fictício sobre a tabela; a sobra do arredondamento é de centavos
+    const c = await sell({ items: [{ productId: p, quantity: 5 }], agreedCents: '600,01', paymentMethod: 'pix' });
+    expect(c.order).toMatchObject({ totalCents: 60001, subtotalCents: 60005, discountCents: 4, shippingCents: 0 });
+    expect(c.items[0]).toMatchObject({ quantity: 5, unitPriceCents: 12001, kitLabel: 'Oferta personalizada · 5 un.' });
+    const two = await asUser(db, owner.id, (tx) => saveProduct(tx, o2, null, { sku: 'V', name: 'Outro', priceCents: '10,00', costCents: '1,00', active: 'on' }));
+    const m = await sell({ items: [{ productId: p, quantity: 3 }, { productId: two, quantity: 7 }], agreedCents: '333,33' });
+    expect(m.order.totalCents).toBe(33333); expect(m.order.discountCents).toBeLessThan(10); expect(m.order.paymentMethod).toBeNull();
+
+    // quem vendeu corrige a forma; colega não; forma inválida não
+    await asUser(db, seller.id, (tx) => setOrderPaymentMethod(tx, o2, { orderId: a.id, method: 'card' }));
+    await expect(asUser(db, other.id, (tx) => setOrderPaymentMethod(tx, o2, { orderId: a.id, method: 'pix' }))).rejects.toThrow();
+    await expect(asUser(db, seller.id, (tx) => setOrderPaymentMethod(tx, o2, { orderId: a.id, method: 'cheque' }))).rejects.toThrow();
+    // valor só muda em rascunho
+    await expect(asUser(db, seller.id, (tx) => tx.query('select public.order_set_agreed($1,$2,100)', [o2, a.id]))).rejects.toThrow(/antes de confirmar/);
+    expect((await asUser(db, owner.id, (tx) => listReceivables(tx, o2, {}))).rows.find((r) => r.id === a.id)?.paymentMethod).toBe('card');
+
+    // quem vendeu cancela antes do envio, com motivo; colega não; enviado ou pago não
+    const cancel = (u: string, orderId: string, reason = 'Cliente desistiu') => asUser(db, u, (tx) => cancelOrder(tx, o2, { orderId, reason }));
+    await expect(cancel(other.id, c.id)).rejects.toThrow(/permiss/);
+    await expect(cancel(seller.id, c.id, 'x')).rejects.toThrow();
+    await cancel(seller.id, c.id);
+    const gone = await asUser(db, owner.id, (tx) => getOrder(tx, o2, c.id));
+    expect(gone.order.commercial).toBe('canceled');
+    expect(gone.history[0]).toMatchObject({ to: 'canceled', note: 'Cliente desistiu' });
+    await expect(cancel(seller.id, c.id)).rejects.toThrow(/já está cancelado/);
+    // a gestão é avisada com o nome de quem cancelou e o motivo; quem cancelou não recebe o próprio aviso
+    const told = (await db.pool.query("select n.user_id, n.title, n.body from public.notifications n where n.organization_id = $1 and n.kind = 'order.canceled'", [o2])).rows;
+    const name = (await db.pool.query("select coalesce(nullif(trim(full_name), ''), email) n from public.profiles where id = $1", [seller.id])).rows[0].n;
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ user_id: owner.id, title: `Pedido #${gone.order.number} cancelado por vendedora ${name}` });
+    expect(told[0].body).toContain('motivo: Cliente desistiu');
+    await asService(db, (tx) => tx.query("update public.orders set logistics_status = 'posted' where id = $1", [m.id]));
+    await expect(cancel(seller.id, m.id)).rejects.toThrow(/já foi enviado/);
+
+    // combinado cartão, entrou por Pix: os dois ficam registrados
+    await asUser(db, owner.id, (tx) => receiveOrder(tx, o2, { orderId: a.id, amountCents: '488,00', method: 'pix' }));
+    expect((await asUser(db, owner.id, (tx) => getOrder(tx, o2, a.id))).order).toMatchObject({ financial: 'received', paymentMethod: 'card', paidBy: [{ method: 'pix', cents: 48800 }] });
+    await expect(cancel(seller.id, a.id)).rejects.toThrow(/pagamento recebido/);
   });
 
   it('painel: gasto só das campanhas da vendedora, CPA, comissão liberada e prevista; colega e vendedora não veem outra pessoa', async () => {

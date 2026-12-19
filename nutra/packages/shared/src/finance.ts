@@ -3,6 +3,8 @@ export const PAYMENT_METHODS = ['pix', 'boleto', 'card', 'cash', 'transfer', 'ot
 export const PAYMENT_METHOD: Record<string, string> = {
   pix: 'Pix', boleto: 'Boleto', card: 'Cartão', cash: 'Dinheiro', transfer: 'Transferência', other: 'Outro',
 };
+/** Formas oferecidas ao lançar a venda; ao receber valem todas. */
+export const SALE_PAYMENT_METHODS = ['pix', 'boleto', 'card'] as const;
 export const PAYABLE_CATEGORIES = ['goods', 'shipping', 'marketing', 'payroll', 'commission', 'taxes', 'rent', 'software', 'fees', 'other'] as const;
 export const PAYABLE_CATEGORY: Record<string, string> = {
   goods: 'Mercadoria', shipping: 'Frete', marketing: 'Marketing e anúncios', payroll: 'Folha de pagamento', commission: 'Comissões pagas',

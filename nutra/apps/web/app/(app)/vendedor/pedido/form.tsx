@@ -1,9 +1,13 @@
 'use client';
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { PAYMENT_METHOD, SALE_PAYMENT_METHODS } from '@nutra/shared';
 import { lookupCepAction, lookupCustomerAction, quickOrderAction } from '../actions';
 
-export interface CatalogItem { key: string; name: string; kind: 'Kit' | 'Produto'; priceCents: number; stock: number | null }
+export interface KitOption { id: string; name: string; units: number; priceCents: number; stock: number | null }
+export interface ProductOption { id: string; name: string; stock: number | null }
+const money = (c: number) => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+const CUSTOM = 'custom';
 
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const toCents = (s: string) => { const v = Number(s.replace(/\./g, '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : 0; };
@@ -12,17 +16,16 @@ const maskPhone = (s: string) => { const d = onlyDigits(s).slice(0, 11); return 
 const maskCpf = (s: string) => onlyDigits(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskCep = (s: string) => onlyDigits(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
-export function QuickOrderForm({ catalog, ship }: { catalog: CatalogItem[]; ship: 'off' | 'ask' | 'auto' }) {
+export function QuickOrderForm({ kits, products, ship }: { kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto' }) {
   const [state, run, pending] = useActionState(quickOrderAction, null);
   const [f, setF] = useState({ name: '', phone: '', cpf: '', zip: '', street: '', number: '', complement: '', district: '', city: '', state: '', notes: '' });
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [discount, setDiscount] = useState('');
-  const [shipping, setShipping] = useState('');
-  const [agreed, setAgreed] = useState('');
+  const [choice, setChoice] = useState<string | null>(kits.length ? null : CUSTOM);
+  const [value, setValue] = useState('');
+  const [method, setMethod] = useState<string | null>(null);
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [confirmNow, setConfirmNow] = useState(true);
   const [send123, setSend123] = useState(true);
   const [, start] = useTransition();
   const numberRef = useRef<HTMLInputElement>(null);
@@ -58,18 +61,19 @@ export function QuickOrderForm({ catalog, ship }: { catalog: CatalogItem[]; ship
     });
   };
 
-  const lines = catalog.filter((c) => (qty[c.key] ?? 0) > 0);
-  const subtotal = useMemo(() => lines.reduce((s, c) => s + c.priceCents * (qty[c.key] ?? 0), 0), [lines, qty]);
-  const total = toCents(agreed) || Math.max(0, subtotal - toCents(discount) + toCents(shipping));
-  const items = lines.map((c) => (c.key.startsWith('p:') ? { productId: c.key.slice(2), quantity: qty[c.key] } : { kitId: c.key.slice(2), quantity: qty[c.key] }));
-  const bump = (k: string, d: number) => setQty((q) => ({ ...q, [k]: Math.max(0, Math.min(99, (q[k] ?? 0) + d)) }));
+  const kit = kits.find((k) => k.id === choice) ?? null;
+  const lines = kit ? [{ key: kit.id, qty: 1, name: kit.name }]
+    : choice === CUSTOM ? products.filter((p) => (qty[p.id] ?? 0) > 0).map((p) => ({ key: p.id, qty: qty[p.id]!, name: p.name })) : [];
+  const total = toCents(value);
+  const items = kit ? [{ kitId: kit.id, quantity: 1 }] : lines.map((l) => ({ productId: l.key, quantity: l.qty }));
+  const missing = lines.length === 0 ? (choice === CUSTOM ? 'Escolha a quantidade.' : 'Escolha um kit ou o personalizado.') : total <= 0 ? 'Informe o valor da venda.' : !method ? 'Escolha a forma de pagamento.' : null;
+  const pick = (id: string) => { setChoice(id); const k = kits.find((x) => x.id === id); setValue(k && k.priceCents > 0 ? money(k.priceCents) : ''); };
+  const setQ = (k: string, v: number) => setQty((q) => ({ ...q, [k]: Math.max(0, Math.min(999, Math.floor(v) || 0)) }));
 
   const summary = [
     `*Pedido* — ${f.name || 'cliente'}`,
-    ...lines.map((c) => `• ${qty[c.key]}× ${c.name}${toCents(agreed) ? '' : ` — ${brl(c.priceCents * (qty[c.key] ?? 0))}`}`),
-    !toCents(agreed) && toCents(discount) ? `Desconto: − ${brl(toCents(discount))}` : '',
-    !toCents(agreed) && toCents(shipping) ? `Frete: ${brl(toCents(shipping))}` : '',
-    `*Total: ${brl(total)}* (pagamento na entrega)`,
+    ...lines.map((l) => `• ${l.qty}× ${l.name}`),
+    `*Total: ${brl(total)}* (pagamento na entrega${method ? `, por ${PAYMENT_METHOD[method]}` : ''})`,
     f.street ? `Entrega: ${f.street}, ${f.number}${f.complement ? ` (${f.complement})` : ''} — ${f.district}, ${f.city}/${f.state} — CEP ${f.zip}` : '',
   ].filter(Boolean).join('\n');
 
@@ -92,9 +96,10 @@ export function QuickOrderForm({ catalog, ship }: { catalog: CatalogItem[]; ship
   return (
     <form action={run} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <input type="hidden" name="items" value={JSON.stringify(items)} />
-      <input type="hidden" name="discountCents" value={discount || '0'} />
-      <input type="hidden" name="shippingCents" value={shipping || '0'} />
-      <input type="hidden" name="agreedCents" value={toCents(agreed) ? agreed : ''} />
+      <input type="hidden" name="discountCents" value="0" />
+      <input type="hidden" name="shippingCents" value="0" />
+      <input type="hidden" name="agreedCents" value={total > 0 && total !== kit?.priceCents ? value : ''} />
+      <input type="hidden" name="paymentMethod" value={method ?? ''} />
       <div className="space-y-6">
         <section className="card space-y-4">
           <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">1</span> Cliente</h2>
@@ -121,52 +126,73 @@ export function QuickOrderForm({ catalog, ship }: { catalog: CatalogItem[]; ship
         </section>
 
         <section className="card space-y-4">
-          <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">3</span> Produtos</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">{catalog.map((c) => {
-            const q = qty[c.key] ?? 0;
-            const out = c.stock !== null && c.stock <= 0;
-            return (
-              <li key={c.key} className={`flex items-center gap-3 rounded-2xl border p-3 transition ${q > 0 ? 'border-leaf-500 bg-lime-300/10' : 'border-forest-100'}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-forest-900">{c.name}</p>
-                  <p className="text-xs text-forest-500">{c.kind} · {brl(c.priceCents)}
-                    {c.stock !== null && <span className={`ml-1 ${out ? 'text-red-600' : c.stock <= 10 ? 'text-amber-600' : 'text-forest-400'}`}>· {out ? 'esgotado' : `${c.stock} em estoque`}</span>}</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => bump(c.key, -1)} disabled={q === 0} className="grid h-8 w-8 place-items-center rounded-full border border-forest-100 text-forest-600 disabled:opacity-30" aria-label={`Menos ${c.name}`}>−</button>
-                  <span className="w-6 text-center font-semibold tabular-nums">{q}</span>
-                  <button type="button" onClick={() => bump(c.key, 1)} className="grid h-8 w-8 place-items-center rounded-full bg-forest-900 text-white" aria-label={`Mais ${c.name}`}>+</button>
-                </div>
-              </li>);
-          })}</ul>
+          <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">3</span> Kit</h2>
+          <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Kit">
+            {kits.map((k) => <Option key={k.id} on={choice === k.id} pick={() => pick(k.id)} title={k.name} big={k.priceCents > 0 ? brl(k.priceCents) : 'Valor a combinar'}
+              small={k.stock === null ? `${k.units} un.` : k.stock <= 0 ? 'sem estoque' : `${k.stock} kit(s) em estoque`} warn={k.stock !== null && k.stock <= 0} />)}
+            {products.length > 0 && <Option on={choice === CUSTOM} pick={() => pick(CUSTOM)} title="Personalizado" big="Você define" small="quantidade e valor" />}
+          </div>
+          {choice === CUSTOM && (
+            <ul className="space-y-2">{products.map((p) => {
+              const q = qty[p.id] ?? 0;
+              return (
+                <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-forest-100 p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-forest-900">{p.name}</p>
+                    {p.stock !== null && <p className={`text-xs ${q > p.stock ? 'text-red-600' : 'text-forest-400'}`}>{p.stock} em estoque</p>}
+                  </div>
+                  <button type="button" onClick={() => setQ(p.id, q - 1)} disabled={q === 0} className="grid h-9 w-9 place-items-center rounded-full border border-forest-100 text-forest-600 disabled:opacity-30" aria-label={`Menos ${p.name}`}>−</button>
+                  <input value={q || ''} onChange={(e) => setQ(p.id, Number(onlyDigits(e.target.value)))} inputMode="numeric" placeholder="0" className="input !w-16 text-center font-semibold tabular-nums" aria-label={`Quantidade de ${p.name}`} />
+                  <button type="button" onClick={() => setQ(p.id, q + 1)} className="grid h-9 w-9 place-items-center rounded-full bg-forest-900 text-white" aria-label={`Mais ${p.name}`}>+</button>
+                </li>);
+            })}</ul>
+          )}
+          {choice && <label className="label block max-w-xs">Valor da venda (R$)<input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1 text-lg font-bold" />
+            {kit && <span className="mt-1 block text-xs font-normal text-forest-400">Preço do kit. Mude se combinou outro valor.</span>}</label>}
+        </section>
+
+        <section className="card space-y-4">
+          <h2 className="flex items-center gap-2 font-bold text-forest-900"><span className="grid h-6 w-6 place-items-center rounded-full bg-forest-900 text-xs text-white">4</span> Forma de pagamento</h2>
+          <div className="grid grid-cols-3 gap-3" role="radiogroup" aria-label="Forma de pagamento">
+            {SALE_PAYMENT_METHODS.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
+                className={`rounded-2xl border px-3 py-3 text-sm font-semibold transition ${method === m ? 'border-leaf-500 bg-lime-300/20 text-forest-900' : 'border-forest-100 text-forest-600 hover:border-forest-200'}`}>{PAYMENT_METHOD[m]}</button>))}
+          </div>
+          <p className="text-xs text-forest-400">Só para controle. Se o cliente pagar de outro jeito, dá para mudar ao registrar o recebimento.</p>
           <label className="label">Observações para a entrega <span className="font-normal text-forest-400">(opcional)</span><textarea name="notes" rows={2} maxLength={4000} value={f.notes} onChange={set('notes')} className="input mt-1" /></label>
         </section>
       </div>
 
       <aside className="card h-fit space-y-3 lg:sticky lg:top-6">
         <h2 className="font-bold text-forest-900">Resumo</h2>
-        {lines.length === 0 ? <p className="text-sm text-forest-400">Escolha ao menos um produto.</p> : (
-          <ul className="space-y-1 text-sm">{lines.map((c) => <li key={c.key} className="flex justify-between gap-2"><span className="truncate">{qty[c.key]}× {c.name}</span><span className="tabular-nums">{brl(c.priceCents * (qty[c.key] ?? 0))}</span></li>)}</ul>
+        {lines.length === 0 ? <p className="text-sm text-forest-400">Nada escolhido ainda.</p> : (
+          <ul className="space-y-1 text-sm">{lines.map((l) => <li key={l.key}>{l.qty}× {l.name}</li>)}</ul>
         )}
-        <label className="label">Valor combinado com o cliente (R$)<input value={agreed} onChange={(e) => setAgreed(e.target.value)} inputMode="decimal" placeholder={subtotal ? (subtotal / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'} className="input mt-1" />
-          <span className="mt-1 block text-xs font-normal text-forest-400">Vazio, vale o preço da tabela.</span></label>
-        {!toCents(agreed) && <div className="grid grid-cols-2 gap-2">
-          <label className="label">Desconto (R$)<input value={discount} onChange={(e) => setDiscount(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1" /></label>
-          <label className="label">Frete (R$)<input value={shipping} onChange={(e) => setShipping(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1" /></label>
-        </div>}
+        {method && <p className="flex justify-between text-sm"><span className="text-forest-500">Pagamento</span><span>{PAYMENT_METHOD[method]}</span></p>}
         <div className="flex items-baseline justify-between border-t border-forest-100 pt-3"><span className="text-forest-500">Total</span><span className="text-2xl font-extrabold tabular-nums text-forest-900">{brl(total)}</span></div>
-        <label className="flex items-center gap-2 text-sm text-forest-600"><input type="checkbox" checked={confirmNow} onChange={(e) => setConfirmNow(e.target.checked)} /> Confirmar agora (vai para envio)</label>
-        <input type="hidden" name="confirm" value={confirmNow ? '1' : '0'} />
-        {ship === 'ask' && <label className={`flex items-center gap-2 text-sm text-forest-600 ${confirmNow ? '' : 'opacity-40'}`}><input type="checkbox" checked={confirmNow && send123} disabled={!confirmNow} onChange={(e) => setSend123(e.target.checked)} /> Enviar já para a 123log separar e postar</label>}
-        {ship === 'ask' && <input type="hidden" name="send123" value={confirmNow && send123 ? '1' : '0'} />}
-        {ship === 'auto' && confirmNow && <p className="text-xs text-forest-500">Ao confirmar, o pedido vai sozinho para a 123log.</p>}
-        <button className="btn w-full justify-center" disabled={pending || lines.length === 0}>
+        {/* lançar é sempre confirmar: rascunho não conta nas metas nem vai para a 123log */}
+        <input type="hidden" name="confirm" value="1" />
+        {ship === 'ask' && <label className="flex items-center gap-2 text-sm text-forest-600"><input type="checkbox" checked={send123} onChange={(e) => setSend123(e.target.checked)} /> Enviar já para a 123log separar e postar</label>}
+        {ship === 'ask' && <input type="hidden" name="send123" value={send123 ? '1' : '0'} />}
+        {ship === 'auto' && <p className="text-xs text-forest-500">O pedido entra confirmado e vai sozinho para a 123log.</p>}
+        <button className="btn w-full justify-center" disabled={pending || missing !== null}>
           {pending && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />} Lançar pedido
         </button>
-        <button type="button" disabled={lines.length === 0} onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))} className="btn-secondary w-full justify-center">{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
+        {missing && <p className="text-center text-xs text-forest-400">{missing}</p>}
+        <button type="button" disabled={missing !== null} onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))} className="btn-secondary w-full justify-center">{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
         {state && !state.ok && <p role="status" className="text-sm text-red-600">{state.message}</p>}
-        <p className="text-xs text-forest-400">O total oficial é calculado pelo servidor com os preços cadastrados.</p>
       </aside>
     </form>
+  );
+}
+
+function Option({ on, pick, title, big, small, warn }: { on: boolean; pick: () => void; title: string; big: string; small: string; warn?: boolean }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={pick}
+      className={`rounded-2xl border p-4 text-left transition ${on ? 'border-leaf-500 bg-lime-300/20' : 'border-forest-100 hover:border-forest-200'}`}>
+      <span className="block text-sm font-semibold text-forest-900">{title}</span>
+      <span className="mt-1 block text-lg font-extrabold tabular-nums text-forest-900">{big}</span>
+      <span className={`block text-xs ${warn ? 'text-red-600' : 'text-forest-400'}`}>{small}</span>
+    </button>
   );
 }

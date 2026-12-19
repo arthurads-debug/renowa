@@ -175,6 +175,9 @@ export const commissionVersionInput = z.object({
 export const reportInput = z.object({ from: day, to: day, group: z.enum(['day', 'seller', 'product']).default('day') })
   .refine((p) => p.to >= p.from, 'o fim deve ser depois do início');
 
+export const orderCancelInput = z.object({ orderId: uuid, reason: z.string().trim().min(3, 'escreva o motivo').max(255) });
+export const orderPaymentMethodInput = z.object({ orderId: uuid, method: opt(z.enum(PAYMENT_METHODS)) });
+
 /** Lançamento rápido de pedido pela vendedora: cliente, endereço e itens numa tela só. */
 export const quickOrderInput = z.object({
   name: z.string().trim().min(2, 'nome do cliente').max(160),
@@ -192,6 +195,8 @@ export const quickOrderInput = z.object({
   discountCents: brl, shippingCents: brl,
   /** Valor fechado com o cliente: o servidor acha o desconto (ou acréscimo) sobre a tabela. */
   agreedCents: opt(brl),
+  /** Forma de pagamento combinada (controle; a recebida é escolhida no recebimento). */
+  paymentMethod: opt(z.enum(PAYMENT_METHODS)),
   notes: opt(z.string().trim().max(4000)),
   confirm: z.preprocess((v) => v === undefined || v === null || v === '' ? true : v === true || v === 'on' || v === 'true' || v === '1', z.boolean()),
 });

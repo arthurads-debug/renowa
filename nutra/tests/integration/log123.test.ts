@@ -42,9 +42,11 @@ d('123log: pedido enviado, acompanhado e cancelado (Postgres real, 123log falsa)
       : json({ results: [{ code: 'OF-1', name: 'Kit 3', price: 100, products: [{ code: 'P', name: 'Frasco', quantity: 3 }] }], next: 'http://interno.exemplo/api/v1/ofertas/external?cursor=abc' });
     if (path === '/produtos/external') return json([{ code: 'P', name: 'Frasco', stock_quantity: stock }]);
     if (path === '/pedidos/external' && method === 'GET') {
+      // a 123log filtra pelo dia do Brasil, não pelo UTC
+      const br = (ms: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(ms));
       const from = u.searchParams.get('date_from')!; const to = u.searchParams.get('date_to')!;
       expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBeLessThanOrEqual(90);
-      const all = [...remote.values()].filter((r) => { const d = String(r.date ?? new Date().toISOString()).slice(0, 10); return d >= from && d <= to || (!r.date && to >= new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)); });
+      const all = [...remote.values()].filter((r) => { const d = Number.isNaN(Date.parse(String(r.date))) ? br(Date.now()) : br(Date.parse(String(r.date))); return d >= from && d <= to || (!r.date && to >= br(Date.now() - 2 * 86_400_000)); });
       const at = Number(u.searchParams.get('cursor') ?? 0); // páginas de 2, como se fossem 100
       return json({ results: all.slice(at, at + 2).map(({ products: _p, customer_address: _a, ...r }) => r), next: at + 2 < all.length ? `https://x/api/v1/pedidos/external?cursor=${at + 2}` : null });
     }

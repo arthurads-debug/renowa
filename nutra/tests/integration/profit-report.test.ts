@@ -109,18 +109,18 @@ d('Custos e lucro em 7 partes (Postgres real)', () => {
     expect((await asUser(db, mkt.id, (tx) => tx.query('select * from public.cost_settings where organization_id = $1', [org]))).rows).toHaveLength(0);
   });
 
-  it('convite que recebe as vendas sem vendedora: assume os pedidos da 123log ao entrar, uma vez só', async () => {
+  it('convite que recebe as vendas sem vendedora: assume os da 123log até a data marcada, e só uma vez', async () => {
     const nova = await createUser(db, 'pr-nova');
     await asService(db, async (tx) => {
       await tx.query("update public.orders set seller_user_id = null, external_source = '123log', external_code = 'MAN777' where id = $1", [b]);
-      await tx.query("update public.orders set seller_user_id = null where id = $1", [c]);
-      await tx.query("insert into public.invitations (organization_id, email, role_key, takes_orders) values ($1, $2, 'seller', true)", [org, nova.email]);
+      await tx.query("update public.orders set seller_user_id = null, external_source = '123log', external_code = 'MAN778', confirmed_at = now() + interval '1 hour' where id = $1", [c]);
+      await tx.query("insert into public.invitations (organization_id, email, role_key, takes_orders_until) values ($1, $2, 'seller', now())", [org, nova.email]);
     });
     await asUser(db, nova.id, (tx) => tx.query('select public.accept_my_invitations()'));
     const { rows } = await asService(db, (tx) => tx.query('select id, seller_user_id from public.orders where organization_id = $1', [org]));
     expect(rows.find((x) => x.id === b)!.seller_user_id).toBe(nova.id);
     expect(rows.find((x) => x.id === c)!.seller_user_id).toBeNull();
     expect(rows.find((x) => x.id === a)!.seller_user_id).toBe(seller.id);
-    expect((await asService(db, (tx) => tx.query('select takes_orders from public.invitations where organization_id = $1 and email = $2', [org, nova.email]))).rows[0]!.takes_orders).toBe(false);
+    expect((await asService(db, (tx) => tx.query('select takes_orders_until from public.invitations where organization_id = $1 and email = $2', [org, nova.email]))).rows[0]!.takes_orders_until).toBeNull();
   });
 });

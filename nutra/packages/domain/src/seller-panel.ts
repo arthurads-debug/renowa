@@ -140,6 +140,14 @@ export async function createSuggestedTiers(tx: Tx, org: string): Promise<number>
 }
 
 /** Rotina (serviço): grava conquistas novas e avisa o vendedor e os gestores. */
+/** Placar do meio-dia e das 18h (notificação divertida); cada horário sai uma vez por dia. Só o serviço chama. */
+export async function dailyPulseCheck(tx: Tx, now?: Date): Promise<number> {
+  const { rows } = await guard(now
+    ? tx.query<{ n: number }>('select public.daily_pulse_check($1::timestamptz) as n', [now.toISOString()])
+    : tx.query<{ n: number }>('select public.daily_pulse_check() as n'));
+  return n(rows[0]?.n);
+}
+
 export async function revenueTiersCheck(tx: Tx): Promise<number> {
   const { rows } = await guard(tx.query<{ n: number }>('select public.revenue_tiers_check() as n'));
   return n(rows[0]?.n);

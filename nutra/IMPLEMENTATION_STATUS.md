@@ -453,3 +453,11 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Item | Estado | Evidência |
 |---|---|---|
 | Item com o produto na quantidade exata de um kit de um produto só (ex.: "UROVIX - VENDA DIRETA" × 4 vindo da 123log) conta como esse kit nos Mais vendidos do painel da vendedora e da visão geral, e no nome do kit dos relatórios | ✅ | `private.item_kit_match`; `seller-dashboard.test.ts` · ensaio com os dados reais (desfeito): Kit 4 frascos 6 vendas, Kit 6 frascos 5 vendas |
+
+## Placar do meio-dia e das 18h (21/12/2026) — ✅ código e testes · ✅ migration `20261221001400_daily_pulse` aplicada em produção (21/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Às 12h e às 18h (fuso da empresa), notificação divertida com o faturamento do dia: gestão recebe o da empresa (com a meta do dia, se houver); vendedora recebe o próprio, pelo nome | ✅ | `public.daily_pulse_check` (rotina de cada minuto); `tests/integration/daily-pulse.test.ts` · ensaio com os dados reais (desfeito) |
+| Tom pelo resultado: meta batida, bom ritmo (meta: 40% ao meio-dia, 75% às 18h; sem meta: igual ou acima de ontem na mesma hora), ritmo fraco, placar zerado; frase muda com o dia | ✅ | idem |
+| Uma vez por horário e só nos primeiros 30 minutos (rotina parada não manda aviso velho); demonstração não recebe | ✅ | idem |
+| Vai para o sino e para o celular (Web Push e Pushcut) como as outras notificações | ✅ código · 🟡 chegada no celular a conferir | `pushConsumer` |

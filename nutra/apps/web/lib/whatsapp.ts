@@ -4,7 +4,7 @@ import { syncAfterpay } from './afterpay-core';
 import { syncLog123 } from './log123-core';
 import { processNfe } from './focus-core';
 import { getDb, withService, withUser } from '@nutra/database';
-import { integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
+import { dailyPulseCheck, integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, flows, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
@@ -83,7 +83,7 @@ export async function listTemplates(org: string, wabaId: string | null): Promise
 }
 
 /** Processa eventos pendentes (automações). Chamado pela rotina de cada minuto e após webhooks. */
-export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; flows?: flows.FlowRunResult; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number }; log123?: { orgs: number; done: number; failed: number } }> {
+export async function drainEvents(rounds = 4): Promise<{ published: number; failed: number; purchases?: { sent: number; waiting: number; failed: number }; funnels?: { runs: number; sent: number; failed: number }; flows?: flows.FlowRunResult; geo?: { located: number; failed: number }; street?: { located: number; missed: number }; tiers?: number; pulse?: number; afterpay?: { orgs: number; applied: number; failed: number }; nfe?: { done: number; failed: number }; log123?: { orgs: number; done: number; failed: number } }> {
   const db = getDb(); const consumers = [automationConsumer({ whatsapp: waConfigFor }), capiConsumer, capiOrderEventsConsumer, flows.flowConsumer(), funnelConsumer(), pushConsumer];
   let published = 0; let failed = 0;
   for (let i = 0; i < rounds; i++) {
@@ -91,6 +91,9 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
     published += r.published; failed += r.failed;
     if (r.published + r.failed === 0) break;
   }
+  // placar do meio-dia e das 18h (antes do resto, para chegar na hora; o aviso vai ao celular no próximo minuto)
+  const pulse = await serviceRun((tx) => dailyPulseCheck(tx)).catch((e) => { console.error('[placar]', (e as Error).message); return undefined; });
+  if (pulse) await drainOnce(db, consumers).catch(() => undefined);
   // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
   const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
   // etapas do pedido (enviado, entregue, cancelado, devolvido): depois das compras, para a compra sair primeiro
@@ -111,7 +114,7 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   const log123 = await syncLog123(serviceRun).catch((e) => { console.error('[123log]', (e as Error).name); return undefined; });
   // e o endereço completo vira o ponto na rua (OpenStreetMap: no máximo 3 por minuto, por último para não atrasar nada)
   const street = await geocodeAddresses(serviceRun).catch((e) => { console.error('[geo-rua]', (e as Error).message); return undefined; });
-  return { published, failed, purchases, funnels, flows: flowRuns, geo, street, tiers, afterpay, nfe, log123 };
+  return { published, failed, purchases, funnels, flows: flowRuns, geo, street, tiers, pulse, afterpay, nfe, log123 };
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);

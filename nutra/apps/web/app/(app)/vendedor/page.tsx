@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import Link from 'next/link';
 import { listActiveMembers, listProducts, sellerDashboard, sellerPanel, type SellerDashboard, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
 import { businessDate, formatBRL, GOAL_METRICS, type GoalMetric } from '@nutra/shared';
@@ -246,7 +247,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           ))}
         </nav>
         {canTeam && members.length > 0 && (
-          <form action="/vendedor" className="flex items-center gap-2 text-sm">
+          <Form action="/vendedor" className="flex items-center gap-2 text-sm">
             {period !== 'hoje' && <input type="hidden" name="p" value={period} />}
             <label className="text-forest-500" htmlFor="v">Ver painel de</label>
             <select id="v" name="v" defaultValue={viewing ?? ''} className="input !w-auto !py-1.5">
@@ -254,7 +255,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               {members.filter((m) => m.userId !== ctx.user.id).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
             </select>
             <button className="btn-secondary !py-1.5">Ver</button>
-          </form>
+          </Form>
         )}
       </div>
 

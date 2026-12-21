@@ -447,3 +447,9 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Tarefas: título em linha inteira, botões abaixo no celular; Relatórios: indicadores em 2/3/4 colunas (antes 7 espremidas no computador); modo TV no celular | ✅ | |
 | Pedidos: sem a coluna "Abrir" (a linha toda abre); valores em dinheiro não quebram linha nas tabelas | ✅ | |
 | Telas com o banco real (Clarissa, pedidos reais) não conferidas pelo agente no celular | 🟡 | a revisão usou a demonstração local |
+| Gráficos (painel da vendedora, Tráfego, Início, Relatórios): leitura ao tocar mostra o valor inteiro (valor não quebra nem encolhe; a caixa cresce com o número) | ✅ código · 🟡 conferir num iPhone após publicar | `vendedor/charts.tsx` |
+
+## Mais vendidos por kit (21/12/2026) — ✅ código e testes · ✅ migration `20261221001300_top_kits` aplicada em produção (21/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Item com o produto na quantidade exata de um kit de um produto só (ex.: "UROVIX - VENDA DIRETA" × 4 vindo da 123log) conta como esse kit nos Mais vendidos do painel da vendedora e da visão geral, e no nome do kit dos relatórios | ✅ | `private.item_kit_match`; `seller-dashboard.test.ts` · ensaio com os dados reais (desfeito): Kit 4 frascos 6 vendas, Kit 6 frascos 5 vendas |

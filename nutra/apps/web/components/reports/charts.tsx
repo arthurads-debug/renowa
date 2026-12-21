@@ -62,11 +62,11 @@ export function TrendChart({ days }: { days: Day[] }) {
         </>}
       </svg>
       {h && hover !== null && (
-        <div className="pointer-events-none absolute top-0 w-48 rounded-xl border border-forest-100 bg-white/95 px-3 py-2 text-xs shadow-soft backdrop-blur"
+        <div className="pointer-events-none absolute top-0 z-10 w-48 whitespace-nowrap rounded-xl border border-forest-100 bg-white px-3 py-2 text-xs shadow-soft"
           style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 96px), calc(100% - 192px))` }}>
           <p className="font-semibold text-forest-900">{ddmm(h.day)}</p>
           {([['Vendido', brl(h.sold)], ['Recebido', brl(h.paid)], ['Anúncios', brl(h.spend)], ['Pedidos', String(h.orders)]] as const).map(([l, v]) => (
-            <p key={l} className="flex justify-between text-forest-500"><span>{l}</span><span className="tabular-nums text-forest-900">{v}</span></p>
+            <p key={l} className="flex justify-between gap-3 text-forest-500"><span>{l}</span><span className="shrink-0 tabular-nums text-forest-900">{v}</span></p>
           ))}
         </div>
       )}

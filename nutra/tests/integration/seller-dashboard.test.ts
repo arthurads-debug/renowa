@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addCommissionVersion, addMember, adAccountsDiscovered, cancelOrder, chooseAdAccounts, createCommissionPlan, createOrganization, findCustomerByPhone, listAdAccounts,
-  getOrder, listReceivables, listSellerCampaigns, quickOrder, receiveOrder, saveKit, saveProduct, setOrderPaymentMethod, transitionOrder, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
+  dashboardSummary, getOrder, listReceivables, listSellerCampaigns, quickOrder, receiveOrder, saveKit, saveProduct, setOrderPaymentMethod, transitionOrder, sellerDashboard, setCampaignSeller, storeAdLogin, storeAdSync,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -175,5 +175,27 @@ d('Painel da vendedora: gasto por campanha, CPA, comissão e lançamento rápido
     expect((await asUser(db, other.id, (tx) => sellerDashboard(tx, org, { from: t, to: t }))).ads.spend).toBe(0);
     await expect(asUser(db, other.id, (tx) => sellerDashboard(tx, org, { userId: seller.id, from: t, to: t }))).rejects.toThrow();
     expect((await asUser(db, owner.id, (tx) => sellerDashboard(tx, org, { userId: seller.id, from: t, to: t }))).commission.all).toBe(4000);
+  });
+
+  it('mais vendidos: frascos avulsos na quantidade de um kit (como a 123log manda) contam como esse kit', async () => {
+    const o3 = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Kits 123', slug: uniqueSlug('kits123') }));
+    await asUser(db, owner.id, (tx) => addMember(tx, o3, { email: seller.email, role: 'seller' }));
+    const p = await asUser(db, owner.id, (tx) => saveProduct(tx, o3, null, { sku: 'URO', name: 'Urovix', priceCents: '122,00', costCents: '7,00', active: 'on' }));
+    const k4 = await asUser(db, owner.id, (tx) => saveKit(tx, o3, null, { sku: 'KIT-4', name: 'Kit 4 frascos', priceCents: '488,00', active: 'on', items: [{ productId: p, quantity: 4 }] }));
+    await asUser(db, owner.id, (tx) => saveKit(tx, o3, null, { sku: 'KIT-6', name: 'Kit 6 frascos', priceCents: '688,00', active: 'on', items: [{ productId: p, quantity: 6 }] }));
+    let i = 0;
+    const sell = (items: unknown[]) => asUser(db, seller.id, (tx) => quickOrder(tx, o3, { name: 'Cliente', phone: `9199000888${i++}`, ...address, discountCents: '0', shippingCents: '0', paymentMethod: 'pix', items }));
+    await sell([{ productId: p, quantity: 6 }]);
+    await sell([{ productId: p, quantity: 6 }]);
+    await sell([{ productId: p, quantity: 4 }]);
+    await sell([{ kitId: k4, quantity: 1 }]);
+    await sell([{ productId: p, quantity: 3 }]);
+    const t = today();
+    const d = await asUser(db, seller.id, (tx) => sellerDashboard(tx, o3, { from: t, to: t }));
+    expect(d.topProducts.map((x) => [x.name, x.qty])).toEqual([['Urovix', 3], ['Kit 6 frascos', 2], ['Kit 4 frascos', 2]]);
+    const items = (await db.pool.query('select i.kit_label from public.order_items i join public.orders o on o.id = i.order_id where i.organization_id = $1 order by o.number', [o3])).rows;
+    expect(items.map((x) => x.kit_label)).toEqual(['Kit 6 frascos', 'Kit 6 frascos', 'Kit 4 frascos', 'Kit 4 frascos', 'Oferta personalizada · 3 un.']);
+    const s = await asUser(db, owner.id, (tx) => dashboardSummary(tx, o3, { from: t, to: t }));
+    expect(s.topProducts.map((x) => x.name).sort()).toEqual(['Kit 4 frascos', 'Kit 6 frascos', 'Urovix']);
   });
 });

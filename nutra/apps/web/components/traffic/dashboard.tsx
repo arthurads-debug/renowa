@@ -181,12 +181,12 @@ export function DailyChart({ days }: { days: { day: string; spend: number; reven
         </>}
       </svg>
       {h && hover !== null && (
-        <div className="pointer-events-none absolute top-0 w-40 rounded-xl border border-forest-100 bg-white/95 px-3 py-2 text-xs shadow-soft backdrop-blur"
+        <div className="pointer-events-none absolute top-0 z-10 w-40 whitespace-nowrap rounded-xl border border-forest-100 bg-white px-3 py-2 text-xs shadow-soft"
           style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 80px), calc(100% - 160px))` }}>
           <p className="font-semibold text-forest-900">{ddmm(h.day)}</p>
-          <p className="mt-1 flex justify-between text-forest-500"><span>Investido</span><span className="tabular-nums text-forest-900">{brl(h.spend)}</span></p>
-          <p className="flex justify-between text-forest-500"><span>Faturado</span><span className="tabular-nums text-forest-900">{brl(h.revenue)}</span></p>
-          <p className="flex justify-between text-forest-500"><span>Pedidos</span><span className="tabular-nums text-forest-900">{h.orders}</span></p>
+          <p className="mt-1 flex justify-between gap-3 text-forest-500"><span>Investido</span><span className="shrink-0 tabular-nums text-forest-900">{brl(h.spend)}</span></p>
+          <p className="flex justify-between gap-3 text-forest-500"><span>Faturado</span><span className="shrink-0 tabular-nums text-forest-900">{brl(h.revenue)}</span></p>
+          <p className="flex justify-between gap-3 text-forest-500"><span>Pedidos</span><span className="shrink-0 tabular-nums text-forest-900">{h.orders}</span></p>
         </div>
       )}
     </div>

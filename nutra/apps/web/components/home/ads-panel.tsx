@@ -33,11 +33,11 @@ export function HourChart({ hours }: { hours: { h: number; conversations: number
       </div>
       <div className="mt-1.5 flex justify-between font-mono text-[10px] text-forest-300"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
       {h && (
-        <div className="pointer-events-none absolute top-0 w-36 rounded-xl border border-forest-100 bg-white/95 px-3 py-2 text-xs shadow-soft backdrop-blur"
+        <div className="pointer-events-none absolute top-0 z-10 w-36 whitespace-nowrap rounded-xl border border-forest-100 bg-white px-3 py-2 text-xs shadow-soft"
           style={{ left: `clamp(0px, calc(${((hover! + 0.5) / 24) * 100}% - 72px), calc(100% - 144px))` }}>
           <p className="font-semibold text-forest-900">{String(h.h).padStart(2, '0')}h</p>
-          <p className="mt-1 flex justify-between text-forest-500"><span>Conversas</span><span className="tabular-nums text-forest-900">{h.conversations}</span></p>
-          <p className="flex justify-between text-forest-500"><span>Pedidos</span><span className="tabular-nums text-forest-900">{h.orders}</span></p>
+          <p className="mt-1 flex justify-between gap-3 text-forest-500"><span>Conversas</span><span className="shrink-0 tabular-nums text-forest-900">{h.conversations}</span></p>
+          <p className="flex justify-between gap-3 text-forest-500"><span>Pedidos</span><span className="shrink-0 tabular-nums text-forest-900">{h.orders}</span></p>
         </div>
       )}
     </div>

@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const short = (c: number) => {
@@ -17,6 +17,9 @@ export interface Point { label: string; sold: number; paid: number; orders: numb
 export function SalesChart({ points, height = 260 }: { points: Point[]; height?: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const [tipW, setTipW] = useState(176);
+  useLayoutEffect(() => { const w = tipRef.current?.offsetWidth; if (w && w !== tipW) setTipW(w); });
   const W = 760; const H = height; const P = { l: 52, r: 8, t: 14, b: 26 };
   const max = Math.max(100, ...points.map((p) => Math.max(p.sold, p.paid)));
   const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; })();
@@ -68,13 +71,13 @@ export function SalesChart({ points, height = 260 }: { points: Point[]; height?:
         </>}
       </svg>
       {h && hover !== null && (
-        <div className="pointer-events-none absolute top-0 w-44 rounded-xl border border-forest-100 bg-white/95 px-3 py-2 text-xs shadow-soft backdrop-blur"
-          style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 88px), calc(100% - 176px))` }}>
+        <div ref={tipRef} className="pointer-events-none absolute top-0 z-10 w-max min-w-[11rem] max-w-full whitespace-nowrap rounded-xl border border-forest-100 bg-white px-3 py-2 text-xs shadow-soft"
+          style={{ left: `clamp(0px, calc(${(x(hover) / W) * 100}% - ${tipW / 2}px), calc(100% - ${tipW}px))` }}>
           <p className="font-semibold text-forest-900">{h.label}</p>
-          <p className="mt-1 flex justify-between text-forest-500"><span>Vendido</span><span className="tabular-nums text-forest-900">{brl(h.sold)}</span></p>
-          <p className="flex justify-between text-forest-500"><span>Recebido</span><span className="tabular-nums text-forest-900">{brl(h.paid)}</span></p>
-          <p className="flex justify-between text-forest-500"><span>Pedidos</span><span className="tabular-nums text-forest-900">{h.orders}</span></p>
-          {h.spend !== null && <p className="flex justify-between text-forest-500"><span>Anúncios</span><span className="tabular-nums text-forest-900">{brl(h.spend)}</span></p>}
+          <p className="mt-1 flex justify-between gap-4 text-forest-500"><span>Vendido</span><span className="shrink-0 tabular-nums text-forest-900">{brl(h.sold)}</span></p>
+          <p className="flex justify-between gap-4 text-forest-500"><span>Recebido</span><span className="shrink-0 tabular-nums text-forest-900">{brl(h.paid)}</span></p>
+          <p className="flex justify-between gap-4 text-forest-500"><span>Pedidos</span><span className="shrink-0 tabular-nums text-forest-900">{h.orders}</span></p>
+          {h.spend !== null && <p className="flex justify-between gap-4 text-forest-500"><span>Anúncios</span><span className="shrink-0 tabular-nums text-forest-900">{brl(h.spend)}</span></p>}
         </div>
       )}
     </div>
@@ -98,8 +101,8 @@ export function SpendBars({ points }: { points: Point[] }) {
       </div>
       <div className="mt-1 flex justify-between text-[10px] text-forest-300"><span>{points[0]?.label}</span><span>{points.at(-1)?.label}</span></div>
       {h && (
-        <div className="pointer-events-none absolute -top-2 right-0 rounded-lg border border-forest-100 bg-white/95 px-2.5 py-1.5 text-[11px] shadow-soft">
-          <strong className="text-forest-900">{h.label}</strong> · anúncios {brl(h.spend ?? 0)} · recebido {brl(h.paid)}
+        <div className="pointer-events-none absolute -top-2 right-0 z-10 max-w-full rounded-lg border border-forest-100 bg-white px-2.5 py-1.5 text-[11px] shadow-soft [&_span]:whitespace-nowrap">
+          <strong className="text-forest-900">{h.label}</strong> · anúncios <span>{brl(h.spend ?? 0)}</span> · recebido <span>{brl(h.paid)}</span>
         </div>
       )}
     </div>

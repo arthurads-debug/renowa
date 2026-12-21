@@ -7,9 +7,10 @@ import { MobileMenu } from '@/components/ui/mobile-menu';
 import { importantUnread, myOpenTasks, unreadCount } from '@nutra/domain';
 import { appContext, asCurrentUser, screenRole, type AppContext } from '@/lib/session';
 import { signOut } from '../login/actions';
-import { createDemoAction, deleteDemoAction, switchOrg, switchView } from './actions';
-import { DemoBanner, DemoButton } from '@/components/demo';
+import { deleteDemoAction, switchOrg, switchView } from './actions';
+import { DemoBanner } from '@/components/demo';
 import { ClaudiaDock } from '@/components/claudia';
+import { TableLabels } from '@/components/ui/table-labels';
 
 export const dynamic = 'force-dynamic';
 // a Nina pode consultar o site algumas vezes antes de responder
@@ -40,10 +41,6 @@ function Sidebar({ ctx, menu, unread, view }: { ctx: AppContext; menu: MenuSecti
                 {view === 'seller' ? 'Voltar ao perfil de proprietário' : 'Ir para o perfil de vendedor'}
               </button>
             </form>
-          )}
-          {!ctx.memberships.some((m) => m.isDemo) && (
-            <DemoButton action={createDemoAction} label="Ver demonstração"
-              className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 px-2 py-1.5 text-[11px] font-semibold text-white/70 transition hover:bg-white/10" />
           )}
         </div>
       </div>
@@ -90,10 +87,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <MobileMenu><Sidebar ctx={ctx} menu={menu} unread={unread} view={view} /></MobileMenu>
           </div>
         </header>
-        <main className="app-main relative flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
-          <div className="mx-auto max-w-6xl">{children}</div>
+        <main className="app-main relative min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
+          <div className="mx-auto min-w-0 max-w-6xl">{children}</div>
         </main>
       </div>
+      <TableLabels />
       <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} tasks={tasks} unread={alerts} />
     </div>
   );

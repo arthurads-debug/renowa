@@ -156,8 +156,8 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   return (
     <>
       {peek && bubble && (
-        <div className={`fixed bottom-[76px] right-3 z-40 flex items-end ${leaving ? 'claudia-leave' : ''}`} role="status">
-          <div className={`claudia-bubble relative mb-14 mr-[-6px] rounded-2xl border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)] ${bubble.href ? 'max-w-[236px]' : 'max-w-[300px]'}`}>
+        <div className={`fixed bottom-[76px] left-3 right-3 z-40 flex items-end justify-end sm:left-auto ${leaving ? 'claudia-leave' : ''}`} role="status">
+          <div className={`claudia-bubble relative min-w-0 rounded-2xl sm:mb-14 sm:mr-[-6px] border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)] ${bubble.href ? 'sm:max-w-[236px]' : 'sm:max-w-[300px]'} max-w-full`}>
             <button type="button" onClick={() => dismiss(bubble)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
             {bubble.href ? (
               <Link href={bubble.href} onClick={() => dismiss(bubble)} className="block">
@@ -172,9 +172,9 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
                 <p className="mt-2 inline-flex items-center gap-1 font-semibold text-leaf-600">Ver todos os avisos <Icon name="arrow" className="h-3 w-3" /></p>
               </button>
             )}
-            <span aria-hidden className="absolute -right-[7px] bottom-4 h-3.5 w-3.5 rotate-45 border-r border-t border-forest-100 bg-white" />
+            <span aria-hidden className="absolute -right-[7px] bottom-4 hidden h-3.5 w-3.5 rotate-45 border-r border-t border-forest-100 bg-white sm:block" />
           </div>
-          <Link href={bubble.href ?? '#'} onClick={(e) => { if (!bubble.href) { e.preventDefault(); openInsights(); } dismiss(bubble); }} aria-label={bubble.title} className="block">
+          <Link href={bubble.href ?? '#'} onClick={(e) => { if (!bubble.href) { e.preventDefault(); openInsights(); } dismiss(bubble); }} aria-label={bubble.title} className="hidden sm:block">
             <ClaudiaMascot pose={bubble.level === 'good' ? 'aprovando' : 'notificando'} height={128} motion="hop" enter alt="Nina com um aviso" />
           </Link>
         </div>
@@ -182,12 +182,12 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
 
       <button type="button" onClick={() => { setOpen((o) => !o); setMode('chat'); if (nudge) setSeen(nudge.key); }} aria-expanded={open}
         aria-label={open ? 'Fechar a Nina' : tasks && tasks.count > 0 ? `Falar com a Nina: ${plural(tasks.count, 'tarefa aberta', 'tarefas abertas')}` : 'Falar com a Nina'}
-        className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] py-2 pl-2 pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70 ${blinking ? `nina-alert ${late ? 'is-late' : ''}` : ''}`}>
+        className={`fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] p-1.5 sm:bottom-5 sm:right-5 sm:py-2 sm:pl-2 sm:pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70 ${blinking ? `nina-alert ${late ? 'is-late' : ''}` : ''}`}>
         <span className="relative block"><Face size={34} live />
           {blinking && <span aria-hidden className={`nina-light absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D] ${late ? 'bg-amber-300' : 'bg-lime-300'}`}>{tasks!.count > 9 ? '9+' : tasks!.count}</span>}
           {!blinking && unread > 0 && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{unread > 9 ? '9+' : unread}</span>}
         </span>
-        Nina
+        <span className="hidden sm:inline">Nina</span>
       </button>
 
       {open && (

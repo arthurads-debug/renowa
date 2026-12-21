@@ -66,7 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       ) : (
         <>
           <section className="card overflow-x-auto p-0">
-            <table className="w-full min-w-[860px] text-sm">
+            <table className="table-cards w-full min-w-[860px] text-sm">
               <thead className="bg-forest-50/60 text-left text-xs uppercase tracking-wide text-forest-400">
                 <tr><th className="px-4 py-3">{GROUPS[group].replace('Por ', '')}</th><th className="px-3 py-3 text-right">Investido</th><th className="px-3 py-3 text-right">Cliques</th>
                   <th className="px-3 py-3 text-right">Conversas</th><th className="px-3 py-3 text-right">Pedidos</th><th className="px-3 py-3 text-right">CPA</th>

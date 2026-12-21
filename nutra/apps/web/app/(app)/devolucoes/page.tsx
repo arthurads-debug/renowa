@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Logística" title="Devoluções" description="Mercadoria que volta: recusas, não localizados e pedidos do cliente. Para abrir uma devolução, use a tela do pedido.">
-        <nav className="flex gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
           <Link key={k} href={`?status=${k}`} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${status === k ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>{TABS[k]}</Link>))}
         </nav>
       </PageHeader>

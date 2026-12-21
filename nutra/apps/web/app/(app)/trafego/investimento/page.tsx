@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
 
       {rows.length === 0 ? <EmptyState title="Nenhum investimento lançado" text="Os lançamentos aparecem aqui, do mais recente para o mais antigo." /> : (
         <section className="card overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="table-cards w-full min-w-[640px] text-sm">
             <thead className="bg-forest-50/60 text-left text-xs uppercase tracking-wide text-forest-400">
               <tr><th className="px-4 py-3">Dia</th><th className="px-3 py-3">Campanha</th><th className="px-3 py-3 text-right">Valor</th>
                 <th className="px-3 py-3 text-right">Impressões</th><th className="px-3 py-3 text-right">Cliques</th><th className="px-4 py-3">Origem</th></tr>

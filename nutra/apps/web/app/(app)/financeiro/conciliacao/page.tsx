@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Financeiro" title="Conciliação" description="Confira cada recebimento no extrato do banco ou da maquininha e marque como conciliado. A leitura automática de extrato ainda não está integrada.">
-        <nav className="flex gap-1 rounded-xl bg-forest-50 p-1">
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">
           <Link href="?aba=pendentes" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${!done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>A conciliar</Link>
           <Link href="?aba=conciliados" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>Conciliados</Link>
         </nav>

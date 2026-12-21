@@ -64,7 +64,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-      <nav className="flex gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
+      <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
         <Link key={k} href={`?${new URLSearchParams({ status: k, ...(category ? { categoria: category } : {}) })}`}
           className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${status === k ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>{TABS[k]}</Link>))}
       </nav>

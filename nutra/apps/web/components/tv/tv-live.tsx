@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 export function TvClock() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => { setNow(new Date()); const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
-  if (!now) return <span className="font-mono text-4xl font-semibold tabular-nums text-white/80">--:--</span>;
+  if (!now) return <span className="font-mono text-2xl font-semibold tabular-nums text-white/80 sm:text-4xl">--:--</span>;
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { ...o, timeZone: 'America/Belem' }).format(now);
   return (
     <div className="text-right leading-tight">
-      <p className="font-mono text-4xl font-semibold tabular-nums text-white">{f({ hour: '2-digit', minute: '2-digit', hour12: false })}<span className="text-lime-300/60">:{f({ second: '2-digit' }).padStart(2, '0')}</span></p>
+      <p className="font-mono text-2xl font-semibold tabular-nums text-white sm:text-4xl">{f({ hour: '2-digit', minute: '2-digit', hour12: false })}<span className="text-lime-300/60">:{f({ second: '2-digit' }).padStart(2, '0')}</span></p>
       <p className="text-sm capitalize text-white/50">{f({ weekday: 'long', day: '2-digit', month: 'long' })}</p>
     </div>
   );

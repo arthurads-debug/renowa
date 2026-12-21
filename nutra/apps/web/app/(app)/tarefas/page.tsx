@@ -25,8 +25,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Comercial" title="Tarefas" description="Quem recebe uma tarefa é avisado nas notificações.">
-        <nav className="flex gap-1 rounded-xl bg-forest-50 p-1">{tab(q({ escopo: 'minhas' }), 'Minhas', scope === 'mine')}{tab(q({ escopo: 'todas' }), 'Todas que vejo', scope === 'all')}</nav>
-        <nav className="flex gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((s) => <span key={s}>{tab(q({ status: s }), STATUS[s], status === s)}</span>)}</nav>
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{tab(q({ escopo: 'minhas' }), 'Minhas', scope === 'mine')}{tab(q({ escopo: 'todas' }), 'Todas que vejo', scope === 'all')}</nav>
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((s) => <span key={s}>{tab(q({ status: s }), STATUS[s], status === s)}</span>)}</nav>
       </PageHeader>
       {canManage && (
         <details className="card group">
@@ -45,8 +45,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           const late = t.status === 'open' && t.dueAt && new Date(t.dueAt).getTime() < now;
           const mine = t.assigneeUserId === ctx.user.id || t.createdBy === ctx.user.id;
           return (
-            <li key={t.id} className="card flex flex-wrap items-start gap-4 py-4">
-              <div className="min-w-0 flex-1">
+            <li key={t.id} className="card flex flex-wrap items-start gap-x-4 gap-y-3 py-4">
+              <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
                 <p className={`font-semibold ${t.status === 'done' ? 'text-forest-400 line-through' : 'text-forest-900'}`}>{t.title}</p>
                 {t.description && <p className="mt-0.5 text-sm text-forest-600">{t.description}</p>}
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-forest-400">

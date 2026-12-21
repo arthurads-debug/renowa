@@ -112,7 +112,7 @@ export function CampaignTable({ rows }: { rows: AdCampaignPanelRow[] }) {
         <p className="px-5 pb-6 text-sm text-forest-400">{only ? 'Nenhuma campanha ativa agora. Veja "Todas com gasto" para as que rodaram no período.' : 'Nenhuma campanha com gasto no período.'}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1080px] text-sm">
+          <table className="table-cards w-full min-w-[1080px] text-sm">
             <thead className="border-y border-forest-50 bg-forest-50/50 text-left text-[11px] uppercase tracking-wide text-forest-400">
               <tr>
                 <th className="px-5 py-2.5 font-medium">Campanha</th>

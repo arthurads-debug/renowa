@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { getDb, withUser } from '@nutra/database';
-import { createDemoOrganization, deleteDemoOrganization } from '@nutra/domain';
+import { deleteDemoOrganization } from '@nutra/domain';
 import { appContext, currentUser, ORG_COOKIE, VIEW_COOKIE } from '@/lib/session';
 import { toState, type ActionState } from '@/lib/actions';
 import { ADS_VIEW_COOKIE, encodeAdsView } from '@/lib/ads-view';
@@ -21,17 +21,7 @@ export async function switchOrg(form: FormData) {
 
 const orgCookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/nutra' };
 
-/** Cria (ou abre) a organização de demonstração, com dados fictícios, e passa a usá-la. */
-export async function createDemoAction(_: ActionState, _f: FormData): Promise<ActionState> {
-  const user = await currentUser();
-  if (!user) redirect('/login');
-  let id: string;
-  try { id = await withUser(getDb(), user.id, (tx) => createDemoOrganization(tx)); } catch (e) { return toState(e); }
-  (await cookies()).set(ORG_COOKIE, id, orgCookie);
-  redirect('/visao-geral');
-}
-
-/** Apaga a organização de demonstração atual (o banco recusa organizações reais). */
+/** Apaga uma organização de demonstração antiga (o banco recusa organizações reais). Criar nova não é mais oferecido. */
 export async function deleteDemoAction(_: ActionState, f: FormData): Promise<ActionState> {
   const user = await currentUser();
   if (!user) redirect('/login');

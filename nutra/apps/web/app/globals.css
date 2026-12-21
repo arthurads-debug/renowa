@@ -51,7 +51,7 @@
   .label-dark { @apply mb-1.5 block text-[13px] font-medium text-lime-100/70; }
 
   /* ---------- Superfícies ---------- */
-  .card { @apply relative rounded-2xl border border-forest-100/80 bg-white p-5 shadow-[0_1px_2px_rgba(14,33,27,.04)]; }
+  .card { @apply relative min-w-0 rounded-2xl border border-forest-100/80 bg-white p-5 shadow-[0_1px_2px_rgba(14,33,27,.04)]; }
   .card-dark {
     @apply relative overflow-hidden rounded-2xl p-6 text-white;
     background: linear-gradient(160deg, #1E4034 0%, #132B24 60%, #0E211B 100%);
@@ -63,8 +63,27 @@
   .table th { @apply border-b border-forest-100 px-3 py-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-forest-400; }
   .table td { @apply border-b border-forest-50 px-3 py-3 align-top text-forest-800; }
   .table tbody tr { @apply transition-colors; }
+  /* valores em dinheiro/números não quebram no meio ("R$" numa linha e o valor na outra) */
+  .table td.tabular-nums, .table td .tabular-nums { @apply whitespace-nowrap; }
   .table tbody tr:hover td { @apply bg-forest-50/50; }
   .table tbody tr:last-child td { @apply border-b-0; }
+
+  /* Celular: cada linha da tabela vira um cartão "Coluna: valor" (nomes vêm do cabeçalho, ver TableLabels).
+     Tabelas que precisam continuar em grade usam a classe table-grid. */
+  @media (max-width: 639px) {
+    :is(.table:not(.table-grid), .table-cards), :is(.table:not(.table-grid), .table-cards) tbody, :is(.table:not(.table-grid), .table-cards) tfoot { display: block; width: 100%; min-width: 0 !important; }
+    :is(.table:not(.table-grid), .table-cards) thead { display: none; }
+    :is(.table:not(.table-grid), .table-cards) tr { display: block; padding: 12px 16px; border-bottom: 1px solid rgb(var(--forest) / .07); }
+    :is(.table:not(.table-grid), .table-cards) tbody tr:last-child { border-bottom: 0; }
+    :is(.table:not(.table-grid), .table-cards) td { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 3px 0; border: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+    :is(.table:not(.table-grid), .table-cards) td::before { content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left; font-size: 12px; font-weight: 500; color: rgb(var(--forest) / .5); }
+    :is(.table:not(.table-grid), .table-cards) td:first-child { justify-content: flex-start; text-align: left; font-weight: 600; padding-bottom: 6px; }
+    :is(.table:not(.table-grid), .table-cards) td:first-child::before, :is(.table:not(.table-grid), .table-cards) td[data-label='']::before { display: none; }
+    :is(.table:not(.table-grid), .table-cards) td[data-label='']:not(:first-child) { justify-content: flex-end; }
+    :is(.table:not(.table-grid), .table-cards) td:empty { display: none; }
+    :is(.table:not(.table-grid), .table-cards) td > form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+    :is(.table:not(.table-grid), .table-cards) td :is(button, .btn, .btn-secondary) { white-space: nowrap; }
+  }
 
   .badge { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold; }
 
@@ -112,12 +131,15 @@
   .nav-sub .nav-link[aria-current='page']::before { left: -10px; }
 
   /* ---------- Abas internas (submenus de módulo) ---------- */
-  .tabs { @apply flex gap-1 overflow-x-auto rounded-xl border border-forest-100 bg-white p-1; }
+  .tabs { @apply flex gap-1 overflow-x-auto rounded-xl border border-forest-100 bg-white p-1 lg:flex-wrap; }
+  /* menus de seção (Financeiro, Marketing, Automações, Equipe): todas as abas à vista, quebrando linha */
+  nav.tabs { @apply flex-wrap overflow-visible; }
   .tab { @apply whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-forest-500 transition hover:text-forest-900; }
   .tab[aria-current='page'] { @apply bg-forest-900 text-white; }
 }
 
 @layer utilities {
+  .app-main .grid > * { min-width: 0; }
   .preserve-3d { transform-style: preserve-3d; }
   .no-scrollbar { scrollbar-width: none; }
   .no-scrollbar::-webkit-scrollbar { display: none; }

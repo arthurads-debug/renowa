@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       {rows.length === 0 ? <EmptyState title="Nenhum pedido encontrado" text={Object.values(filter).some(Boolean) ? 'Ajuste os filtros.' : 'Os pedidos criados aparecem aqui.'} /> : (
         <div className="card overflow-x-auto p-0">
           <table className="table">
-            <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th><th /></tr></thead>
+            <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th></tr></thead>
             <tbody>{rows.map((o) => (
               <LinkRow key={o.id} href={`/pedidos/${o.id}`}>
                 <td><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link>
@@ -53,7 +53,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                 <td>{o.commercial === 'confirmed' ? <StatusBadge axis="financial" status={o.financial} /> : <span className="text-forest-300">—</span>}</td>
                 <td className="text-right tabular-nums">{formatBRL(o.totalCents)}</td>
                 <td className="whitespace-nowrap text-xs text-forest-400">{formatDateTime(o.createdAt)}</td>
-                <td className="whitespace-nowrap text-right"><Link href={`/pedidos/${o.id}`} className="text-sm font-semibold text-leaf-600 hover:underline" aria-label={`Abrir pedido ${o.number}`}>{o.commercial === 'draft' ? 'Abrir rascunho' : 'Abrir'}</Link></td>
               </LinkRow>))}
             </tbody>
           </table>

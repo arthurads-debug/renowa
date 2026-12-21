@@ -58,7 +58,8 @@ Atualizado em 2026-12-17. Legenda: ✅ feito e testado · 🟡 feito, falta vali
 
 ## Organização de demonstração — ✅ código, testes e migration `20261203000600` aplicada em produção (03/12/2026, autorizado; nenhuma demonstração criada ainda — nasce pelo botão)
 Pedido do usuário (03/12/2026): ver o sistema com números "como se a operação já estivesse rodando". Exceção controlada à regra de dados fictícios:
-- Os dados ficam **só** numa organização `is_demo` ("Demonstração · Nutra"), criada pelo botão "Ver demonstração" (menu lateral ou tela de primeira organização). Faixa amarela "Dados de demonstração" em todas as telas dela; aparece como "(fictícia)" na troca de organização.
+- **21/12/2026: o site não cria mais demonstrações** (botão "Ver demonstração" retirado do menu e da tela de primeira organização, a pedido do usuário). Uma demonstração já existente continua com a faixa e o botão "Apagar demonstração". As funções do banco ficam (testes usam a demonstração como massa de dados).
+- Os dados ficam **só** numa organização `is_demo` ("Demonstração · Nutra"), criada antes pelo botão "Ver demonstração". Faixa amarela "Dados de demonstração" em todas as telas dela; aparece como "(fictícia)" na troca de organização.
 - 45 dias de operação: 8 produtos e 2 kits, 90 clientes (e-mails `@demo.nutra.local`, telefones e endereços inventados, sem CPF), ~400 pedidos com itens, histórico, rastreio, ocorrências e devoluções coerentes, 28 negócios no CRM, tarefas, metas do mês, premiação e comissão de 5%. Todos os pedidos têm o próprio usuário como vendedor (não se criam contas fictícias).
 - "Apagar demonstração" (só o proprietário) remove tudo da organização; organizações reais são recusadas pelo banco; `is_demo` não pode ser alterado. A auditoria do povoamento e da remoção permanece (é imutável). Eventos do outbox gerados pelo povoamento são descartados para o worker não processar dados fictícios.
 - Testes: criação única e idempotente, consistência (totais = itens, nenhum evento no futuro), nada na organização real, remoção sem sobras em nenhuma tabela com `organization_id`.
@@ -434,3 +435,15 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Pagamento do cliente vindo da 123log | ⛔ a API não informa; baixa manual | INTEGRATIONS.md |
 | Vendedora confirma o pedido, mas o botão de enviar é de quem cuida de pedidos ou logística | ✅ | idem |
 | Telas conferidas no navegador | 🟡 | conexão conferida; as demais após publicar |
+
+## Celular e computador: revisão de todas as telas (21/12/2026) — ✅ código e testes · 🟡 publicar
+Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px), com a organização de demonstração num banco local, medindo o que passava da largura e fotografando cada tela.
+| Item | Estado | Evidência |
+|---|---|---|
+| Nenhuma tela mais larga que o celular (antes: Equipe, Relatórios, Tempo real, Estoque, Despesas, Configurações, Integrações, Tráfego, TV) | ✅ medido de novo após a correção | itens de grade e cartões podem encolher (`.app-main .grid > *`, `.card`) |
+| Tabelas no celular viram cartões "Coluna: valor" (todas as `.table` e as do tráfego) | ✅ conferido no navegador | `components/ui/table-labels.tsx` + `globals.css`; classe `table-grid` mantém a grade se alguma tabela precisar |
+| Nina no celular: botão pequeno (só o rosto), aviso cabe na tela e não cobre a página; espaço no fim da página para o botão | ✅ | `components/claudia.tsx`, `app/(app)/layout.tsx` |
+| Menus de seção (Financeiro, Marketing, Automações, Equipe) e filtros em abas quebram linha: todas as opções à vista; Automações não corta mais no computador | ✅ | `nav.tabs` em `globals.css` |
+| Tarefas: título em linha inteira, botões abaixo no celular; Relatórios: indicadores em 2/3/4 colunas (antes 7 espremidas no computador); modo TV no celular | ✅ | |
+| Pedidos: sem a coluna "Abrir" (a linha toda abre); valores em dinheiro não quebram linha nas tabelas | ✅ | |
+| Telas com o banco real (Clarissa, pedidos reais) não conferidas pelo agente no celular | 🟡 | a revisão usou a demonstração local |

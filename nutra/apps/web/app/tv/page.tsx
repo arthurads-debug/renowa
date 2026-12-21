@@ -46,7 +46,7 @@ export default async function Tv() {
   const avgTicket = s.orders ? Math.round(s.cents / s.orders) : 0;
 
   return (
-    <main className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#050d0a] p-6 text-white lg:h-screen lg:overflow-hidden xl:p-8">
+    <main className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#050d0a] p-4 text-white sm:p-6 lg:h-screen lg:overflow-hidden xl:p-8">
       {/* fundo: grade fina + brilho de canto (estático) */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35]"
         style={{ backgroundImage: 'linear-gradient(rgba(158,220,94,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(158,220,94,.06) 1px, transparent 1px)', backgroundSize: '48px 48px', maskImage: 'radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%)' }} />
@@ -54,12 +54,12 @@ export default async function Tv() {
       <div aria-hidden className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/10 blur-[120px]" />
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-5">
-        <header className="flex shrink-0 items-center justify-between gap-6">
-          <div className="flex items-center gap-5">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <NutraLogo onDark size={36} />
-            <span className="h-8 w-px bg-white/15" />
-            <div>
-              <p className="text-xl font-semibold">{ctx.org.organizationName}</p>
+            <span className="hidden h-8 w-px bg-white/15 sm:block" />
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold sm:text-xl">{ctx.org.organizationName}</p>
               <LiveRefresh dark />
             </div>
           </div>
@@ -67,14 +67,14 @@ export default async function Tv() {
         </header>
 
         {/* Números do dia */}
-        <section className="grid shrink-0 grid-cols-2 gap-5 lg:grid-cols-4">
+        <section className="grid shrink-0 grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-5 lg:grid-cols-4">
           <Kpi label="Vendido hoje" accent><CountUp value={s.cents} money /></Kpi>
           <Kpi label="Pedidos confirmados"><CountUp value={s.orders} /></Kpi>
           <Kpi label="Ticket médio"><CountUp value={avgTicket} money /></Kpi>
           <Kpi label="Na última hora" hint={`${s.deliveredToday} entregues hoje`}><CountUp value={s.lastHour} /></Kpi>
         </section>
 
-        <section className="grid min-h-0 flex-1 gap-5 lg:grid-cols-12">
+        <section className="grid min-h-0 flex-1 gap-3 sm:gap-5 lg:grid-cols-12 [&>*]:min-w-0">
           {/* Vendas por hora */}
           <div className="tv-card flex min-h-[260px] flex-col lg:min-h-0 lg:col-span-7 xl:col-span-8">
             <div className="mb-3 flex shrink-0 items-end justify-between">
@@ -108,10 +108,10 @@ export default async function Tv() {
 
 function Kpi({ label, hint, accent = false, children }: { label: string; hint?: string; accent?: boolean; children: React.ReactNode }) {
   return (
-    <div className={`tv-card relative overflow-hidden ${accent ? 'ring-1 ring-lime-300/30' : ''}`}>
+    <div className={`tv-card relative min-w-0 overflow-hidden ${accent ? 'ring-1 ring-lime-300/30' : ''}`}>
       {accent && <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300 to-transparent" />}
       <p className="tv-label">{label}</p>
-      <p className={`mt-3 whitespace-nowrap font-extrabold leading-none ${accent ? 'text-gradient text-4xl xl:text-5xl' : 'text-3xl text-white xl:text-4xl'}`} style={{ fontStretch: '110%' }}>{children}</p>
+      <p className={`mt-3 whitespace-nowrap font-extrabold leading-none ${accent ? 'text-gradient text-3xl sm:text-4xl xl:text-5xl' : 'text-2xl text-white sm:text-3xl xl:text-4xl'}`} style={{ fontStretch: '110%' }}>{children}</p>
       {hint && <p className="mt-2 text-xs text-white/45">{hint}</p>}
     </div>
   );

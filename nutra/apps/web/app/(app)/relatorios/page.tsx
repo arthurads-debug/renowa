@@ -272,7 +272,7 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">{minis.map((m) => (
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{minis.map((m) => (
         <div key={m.label} className="card !p-4">
           <p className="text-[12px] font-medium text-forest-500">{m.label}</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-forest-900">{m.value}</p>

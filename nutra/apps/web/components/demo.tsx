@@ -4,20 +4,6 @@ import type { ActionState } from '@/components/ui/action-form';
 
 type Action = (s: ActionState, f: FormData) => Promise<ActionState>;
 
-/** Botão que cria/abre a organização de demonstração (leva alguns segundos para povoar). */
-export function DemoButton({ action, className, label = 'Ver demonstração com dados fictícios' }: { action: Action; className?: string; label?: string }) {
-  const [state, run, pending] = useActionState(action, null);
-  return (
-    <form action={run}>
-      <button className={className} disabled={pending}>
-        {pending && <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-        {pending ? 'Montando a demonstração…' : label}
-      </button>
-      {state && !state.ok && <p role="status" className="mt-1 text-xs text-red-400">{state.message}</p>}
-    </form>
-  );
-}
-
 /** Faixa fixa no topo enquanto a organização de demonstração estiver aberta. */
 export function DemoBanner({ organizationId, canDelete, deleteAction, realOrg, switchAction }: { organizationId: string; canDelete: boolean; deleteAction: Action; realOrg?: { id: string; name: string }; switchAction?: (f: FormData) => Promise<void> }) {
   const [state, run, pending] = useActionState(deleteAction, null);

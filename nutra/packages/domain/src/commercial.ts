@@ -392,6 +392,7 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
   } else orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
   if (reprice) await guard(tx.query('select public.order_set_agreed($1,$2,$3)', [org, orderId, q.agreedCents]));
   if (q.paymentMethod || q.orderId) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
+  if (q.creative || q.orderId) await guard(tx.query('select public.order_set_creative($1,$2,$3)', [org, orderId, q.creative ?? null]));
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
   return orderId;
 }

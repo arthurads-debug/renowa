@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DomainError, findCustomerByPhone, getOrder, listKits, listProducts, log123Status } from '@nutra/domain';
+import { DomainError, findCustomerByPhone, getOrder, listKits, listOrderCreatives, listProducts, orderAdOrigin, log123Status } from '@nutra/domain';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { draftChoice, type DraftValues } from './draft';
@@ -13,20 +13,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   const ctx = await requirePermission('orders.create');
   const org = ctx.org.organizationId;
   const canSend = ctx.permissions.has('logistics.manage') || ctx.permissions.has('orders.manage');
-  const [products, kits, l123] = await asCurrentUser(async (tx) => [await listProducts(tx, org, true), await listKits(tx, org, true),
-    ctx.permissions.has('orders.read') || ctx.permissions.has('integrations.read') ? await log123Status(tx, org) : null] as const);
+  const [products, kits, l123, creatives] = await asCurrentUser(async (tx) => [await listProducts(tx, org, true), await listKits(tx, org, true),
+    ctx.permissions.has('orders.read') || ctx.permissions.has('integrations.read') ? await log123Status(tx, org) : null,
+    ctx.permissions.has('orders.read') ? await listOrderCreatives(tx, org) : []] as const);
   const { rascunho } = await searchParams;
   let edit: DraftValues | undefined; let closed = false;
   if (rascunho) {
-    const { d, c } = await asCurrentUser(async (tx) => {
+    const { d, c, ad } = await asCurrentUser(async (tx) => {
       const found = await getOrder(tx, org, rascunho);
-      return { d: found, c: found.order.customerPhone ? await findCustomerByPhone(tx, org, found.order.customerPhone) : null };
+      return { d: found, c: found.order.customerPhone ? await findCustomerByPhone(tx, org, found.order.customerPhone) : null, ad: await orderAdOrigin(tx, org, rascunho) };
     }).catch((e) => { if (e instanceof DomainError || (e as { name?: string }).name === 'ZodError') notFound(); throw e; });
     const o = d.order; const a = o.shippingAddress ?? {};
     if (!ctx.permissions.has('orders.manage') && o.sellerUserId !== ctx.user.id) notFound();
     closed = o.commercial !== 'draft';
     edit = { id: o.id, number: o.number, name: o.customerName ?? '', phone: o.customerPhone ?? '', cpf: c?.cpf ?? '', zip: a.zip ?? '', street: a.street ?? '', number_: a.number ?? '',
-      complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', notes: o.notes ?? '', totalCents: o.totalCents, method: o.paymentMethod,
+      complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', notes: o.notes ?? '', totalCents: o.totalCents, method: o.paymentMethod, creative: ad,
       ...draftChoice(d.items, kits, products.map((p) => p.id)) };
   }
   const ship = !l123?.hasToken ? 'off' as const : l123.autoSend ? 'auto' as const : canSend ? 'ask' as const : 'off' as const;
@@ -44,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       </PageHeader>
       {kits.length + products.length === 0
         ? <EmptyState title="Nenhum produto ativo" text="O proprietário precisa cadastrar os produtos e kits antes." />
-        : <QuickOrderForm key={edit?.id ?? 'novo'} edit={edit} closed={closed} kits={kitOptions} products={products.map((p) => ({ id: p.id, name: p.name, stock: p.stock }))} ship={ship} />}
+        : <QuickOrderForm key={edit?.id ?? 'novo'} edit={edit} closed={closed} creatives={creatives} kits={kitOptions} products={products.map((p) => ({ id: p.id, name: p.name, stock: p.stock }))} ship={ship} />}
     </div>
   );
 }

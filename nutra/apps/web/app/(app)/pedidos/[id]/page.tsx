@@ -2,14 +2,16 @@ import Link from 'next/link';
 import { JourneyTimeline } from '@/components/journey/timeline';
 import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, listCampaigns, log123Shipment, log123Status, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
+import { DomainError, getOrder, listActiveMembers, listCampaigns, listOrderCreatives, orderConversion, log123Shipment, log123Status, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
 import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
 import { cancelOrderAction, freightCostAction, paymentMethodAction, receiveAction, transitionAction } from '../actions';
-import { setOrderAdCodeAction, setOrderCampaignAction } from '../../trafego/actions';
+import { setOrderAdCodeAction, setOrderCampaignAction, setOrderCreativeAction } from '../../trafego/actions';
+import { CreativeOptions } from '@/components/orders/creative-options';
+import { FacebookCard } from './facebook';
 import { Log123Card } from './log123';
 import { openIncidentAction, openReturnAction, setTrackingAction, trackingEventAction } from '../../rastreamento/actions';
 
@@ -24,7 +26,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
-  const [logi, members, campaigns, journey, adOrigin, l123, l123Ship] = await asCurrentUser((tx) => Promise.all([
+  const canCreative = canOrigin || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id);
+  const [logi, members, campaigns, journey, adOrigin, l123, l123Ship, creatives, conversion] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
@@ -32,6 +35,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     orderAdOrigin(tx, ctx.org.organizationId, o.id),
     log123Status(tx, ctx.org.organizationId),
     log123Shipment(tx, ctx.org.organizationId, o.id),
+    canCreative ? listOrderCreatives(tx, ctx.org.organizationId) : Promise.resolve([]),
+    canOrigin && confirmed && !ctx.org.isDemo ? orderConversion(tx, ctx.org.organizationId, o.id) : Promise.resolve(null),
   ]));
   const finished = ['delivered', 'returned'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
@@ -112,20 +117,31 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {adOrigin && <p className="mt-1 text-xs text-forest-500">Criativo <b className="text-forest-800">{adOrigin.ad}</b> · conjunto {adOrigin.adset} <span className="font-mono">#{adOrigin.code}</span></p>}
             {journey?.origin?.adId && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-forest-400">Criativo <OriginChip origin={journey.origin} /></p>}
             {o.conversationId && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${o.conversationId}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver atendimento</Link>}
+            {canCreative && (creatives.length > 0 || adOrigin) && (
+              <ActionForm action={setOrderCreativeAction} submit="Salvar criativo" submitClass="btn-secondary" className="mt-3 space-y-2">
+                <input type="hidden" name="orderId" value={o.id} />
+                <label className="label">Qual criativo trouxe esta venda?
+                  <select key={adOrigin?.key ?? ''} name="creative" defaultValue={adOrigin?.key ?? ''} className="input mt-1"><CreativeOptions list={creatives} current={adOrigin} /></select></label>
+              </ActionForm>
+            )}
             {canOrigin && (
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-semibold text-forest-600">Outras formas: código da mensagem ou só a campanha</summary>
               <ActionForm action={setOrderAdCodeAction} submit="Achar origem" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
                 <input type="hidden" name="orderId" value={o.id} />
                 <input name="origin" maxLength={4000} placeholder="Cole a mensagem do cliente ou o código" className="input min-w-0 flex-1" aria-label="Mensagem do cliente ou código do anúncio" />
               </ActionForm>
-            )}
-            {canOrigin && campaigns.length > 0 && (
+              {campaigns.length > 0 && (
               <ActionForm action={setOrderCampaignAction} submit="Salvar" submitClass="btn-secondary" inline className="mt-3 flex gap-1.5">
                 <input type="hidden" name="orderId" value={o.id} />
                 <select name="campaignId" defaultValue={o.campaignId ?? ''} className="input min-w-0 flex-1" aria-label="Campanha de origem">
                   <option value="">Sem origem</option>{campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
               </ActionForm>
+              )}
+              </details>
             )}
           </section>
+          {conversion && <FacebookCard orderId={o.id} c={conversion} totalCents={o.totalCents} canConnect={ctx.permissions.has('marketing.manage')} />}
           {journey && <JourneyTimeline journey={journey} linkOrders />}
           <section className="card">
             <h2 className="mb-2 text-lg font-bold text-forest-900">Entrega</h2>

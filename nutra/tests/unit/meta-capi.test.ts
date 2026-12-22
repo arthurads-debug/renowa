@@ -44,3 +44,31 @@ describe('API de Conversões para mensagens (respostas simuladas)', () => {
     expect(JSON.parse(bodies[0]!).data).toHaveLength(1);
   });
 });
+
+describe('Envio manual da venda (respostas simuladas)', () => {
+  const p = { orderId: '11111111-1111-4111-8111-111111111111', phone: '+5591999990000', valueCents: 25990, currency: 'BRL', eventTime: 1797800000.7 };
+  it('telefone só como SHA-256, igual ao exemplo da documentação da Meta', () => {
+    expect(metaCapi.hashPhone('+1 (650) 555-1212')).toBe('e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176');
+    const body = metaCapi.manualPurchasePayload(p);
+    expect(body).toEqual({ data: [{
+      event_name: 'Purchase', event_time: 1797800000, event_id: `nutra-${p.orderId}`, action_source: 'chat',
+      user_data: { ph: [metaCapi.hashPhone(p.phone)] }, custom_data: { currency: 'BRL', value: 259.9, order_id: p.orderId },
+    }] });
+    expect(JSON.stringify(body)).not.toContain('99999');
+  });
+  it('aceito, código vencido, conjunto errado, limite e nada recebido', async () => {
+    const f = (b: unknown, s = 200) => (async () => reply(b, s)) as unknown as typeof fetch;
+    const send = (x: typeof fetch) => metaCapi.capiSendManualPurchase(cfg, '12345', p, x);
+    await expect(send(f({ events_received: 1 }))).resolves.toBeUndefined();
+    await expect(send(f({ error: { code: 190, message: 'x' } }, 400))).rejects.toMatchObject({ retry: false, message: expect.stringMatching(/não vale mais/) });
+    await expect(send(f({ error: { code: 100, message: 'x' } }, 400))).rejects.toMatchObject({ retry: false, message: expect.stringMatching(/conjunto de dados/) });
+    await expect(send(f({ error: { code: 4, message: 'x' } }, 400))).rejects.toMatchObject({ retry: true });
+    await expect(send(f({ events_received: 0 }))).rejects.toThrow();
+  });
+  it('conferência do código: nome, sem permissão de leitura e código inválido', async () => {
+    const f = (b: unknown, s = 200) => (async () => reply(b, s)) as unknown as typeof fetch;
+    expect(await metaCapi.capiDatasetName(cfg, '12345', f({ id: '12345', name: 'Pixel Teste' }))).toBe('Pixel Teste');
+    expect(await metaCapi.capiDatasetName(cfg, '12345', f({ error: { code: 100 } }, 400))).toBeNull();
+    await expect(metaCapi.capiDatasetName(cfg, '12345', f({ error: { code: 190 } }, 400))).rejects.toThrow(/não vale mais/);
+  });
+});

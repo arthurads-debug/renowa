@@ -29,7 +29,12 @@ export default function Page() {
           escolher, o nome e o identificador das campanhas e os números diários de investimento, impressões e cliques.
           Usamos só a permissão de leitura (<code>ads_read</code> na Meta). Não criamos, alteramos nem pausamos anúncios.
         </li>
-        <li><strong>Chave de acesso das plataformas:</strong> o token que a Meta ou o Google entrega depois do login fica guardado cifrado no cofre do banco de dados (Supabase Vault) e só é usado pelo servidor para buscar os números acima.</li>
+        <li>
+          <strong>Vendas enviadas à Meta:</strong> quando a empresa decide informar uma venda ao Facebook para medir seus anúncios, enviamos o valor,
+          a data, um número interno do pedido e o telefone do cliente transformado em um código irreversível (SHA-256). Nome, endereço, CPF
+          e os produtos comprados não são enviados.
+        </li>
+        <li><strong>Chave de acesso das plataformas:</strong> o token que a Meta ou o Google entrega depois do login fica guardado cifrado no cofre do banco de dados (Supabase Vault) e só é usado pelo servidor para buscar os números e enviar as vendas acima.</li>
       </ul>
 
       <h2>Para que usamos</h2>

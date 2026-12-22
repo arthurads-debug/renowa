@@ -1,7 +1,9 @@
+import type { Creative } from '@nutra/domain';
+
 /** Rascunho aberto para edição, já no formato dos campos. */
 export interface DraftValues {
   id: string; number: number; name: string; phone: string; cpf: string; zip: string; street: string; number_: string; complement: string; district: string; city: string; state: string; notes: string;
-  kitId: string | null; qty: Record<string, number>; totalCents: number; method: string | null; note: string | null;
+  kitId: string | null; qty: Record<string, number>; totalCents: number; method: string | null; note: string | null; creative: Creative | null;
 }
 
 interface Item { productId: string | null; kitId: string | null; quantity: number; description: string }

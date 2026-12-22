@@ -1,10 +1,11 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
-import { amPlatformAdmin, chooseAdAccounts, chooseAdCampaigns, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, saveAdApp } from '@nutra/domain';
-import { AdsApiError } from '@nutra/integrations';
-import { adAppInput, adChooseInput, adLoginInput, adSyncInput } from '@nutra/validation';
+import { amPlatformAdmin, chooseAdAccounts, chooseAdCampaigns, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, removeMetaDataset, saveAdApp, saveMetaDataset } from '@nutra/domain';
+import { AdsApiError, metaCapi } from '@nutra/integrations';
+import { adAppInput, adChooseInput, adLoginInput, adSyncInput, metaDatasetInput } from '@nutra/validation';
 import { checkAdApp, discoverAccounts, syncAccount, syncMany, type Runner } from '@/lib/ads';
+import { metaVersion } from '@/lib/capi';
 import { act, fields, toState, type ActionState } from '@/lib/actions';
 import { appContext, asCurrentUser, requirePermission } from '@/lib/session';
 
@@ -129,4 +130,22 @@ export async function removeAppAction(_: ActionState, f: FormData): Promise<Acti
     refresh();
     return { ok: true, message: 'App removido. As contas e o histórico continuam; sem app, o botão de conectar some para todas as empresas.' };
   } catch (e) { unstable_rethrow(e); return toState(e); }
+}
+
+/** Conjunto de dados + código de acesso do Gerenciador de Eventos. Código recusado pela Meta não é guardado. */
+export async function saveDatasetAction(_: ActionState, f: FormData): Promise<ActionState> {
+  try {
+    const ctx = await requirePermission('marketing.manage');
+    const v = metaDatasetInput.parse(fields(f));
+    let name: string | null;
+    try { name = await metaCapi.capiDatasetName({ token: v.token, version: metaVersion() }, v.datasetId); } catch (e) {
+      return { ok: false, message: e instanceof metaCapi.CapiError ? 'O Facebook não reconheceu este código de acesso. Gere outro e cole inteiro.' : 'Não consegui falar com o Facebook. Tente de novo.' };
+    }
+    await asCurrentUser((tx) => saveMetaDataset(tx, ctx.org.organizationId, { ...v, name }));
+    refresh();
+    return { ok: true, message: name ? `Guardado: ${name}. Agora envie uma venda pela tela do pedido.` : 'Guardado. O Facebook não mostrou o nome; o teste de verdade é a primeira venda enviada.' };
+  } catch (e) { unstable_rethrow(e); return toState(e); }
+}
+export async function removeDatasetAction() {
+  return act((tx, c) => removeMetaDataset(tx, c.org.organizationId), 'Desconectado. O código de acesso foi apagado.', PATHS);
 }

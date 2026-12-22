@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { adAppStatus, amPlatformAdmin, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider, type PlatformCampaign } from '@nutra/domain';
+import { adAppStatus, amPlatformAdmin, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, metaDatasetStatus, type AdAccount, type AdAppStatus, type AdProvider, type PlatformCampaign } from '@nutra/domain';
 import { adStatusLabel, formatBRL, formatDateTime } from '@nutra/shared';
 import { adsReady } from '@/lib/ads';
 import { publicOrigin } from '@/lib/env';
@@ -12,6 +12,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
 import { MarketingNav } from '../nav';
 import { switchOrg } from '../../actions';
+import { SalesToFacebook } from './sales';
 import { activateAppAction, chooseAccountsAction, chooseCampaignsAction, linkPlatformAction, refreshLoginAction, removeAppAction, removeLoginAction, syncAllAction } from './actions';
 
 export const metadata = { title: 'Conexões de anúncios' };
@@ -116,8 +117,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   const sp = await searchParams;
   const org = ctx.org.organizationId;
   const canManage = ctx.permissions.has('marketing.manage');
-  const [logins, accounts, platform, campaigns, apps, platformAdmin] = await asCurrentUser(async (tx) => Promise.all([
-    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org), adAppStatus(tx), amPlatformAdmin(tx),
+  const [logins, accounts, platform, campaigns, apps, platformAdmin, dataset] = await asCurrentUser(async (tx) => Promise.all([
+    listAdLogins(tx, org), listAdAccounts(tx, org), listPlatformCampaigns(tx, org, 30), listCampaigns(tx, org), adAppStatus(tx), amPlatformAdmin(tx), metaDatasetStatus(tx, org),
   ]));
   const readyBy = adsReady(apps);
   const appOf = (p: AdProvider): AdAppStatus | undefined => apps.find((a) => a.provider === p);
@@ -209,6 +210,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
       </section>
 
       {platformAdmin && (['meta', 'google'] as const).filter((p) => readyBy[p] === null).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
+
+      {canManage && !ctx.org.isDemo && <SalesToFacebook d={dataset} />}
 
       {active.length > 0 && (
         <section id="campanhas" className="card scroll-mt-24 space-y-3">

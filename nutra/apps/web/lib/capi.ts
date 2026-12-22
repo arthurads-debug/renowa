@@ -1,8 +1,9 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
-import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets } from '@nutra/domain';
+import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets, manualConversionPrepare, manualConversionResult } from '@nutra/domain';
 import type { InlineConsumer } from '@nutra/events/outbox';
-import { metaCapi, whatsapp } from '@nutra/integrations';
+import { metaAds, metaCapi, whatsapp } from '@nutra/integrations';
+import { adsEnv } from './env';
 import { waConfigFor } from './wa-config';
 
 const MAX_AGE_S = 7 * 24 * 3600; // a atribuição pelo clique vale para interações dos últimos 7 dias
@@ -98,4 +99,24 @@ export async function sendPendingOrderEvents(limit = 30): Promise<{ sent: number
     }
   }
   return out;
+}
+
+export const metaVersion = () => metaAds.META_VERSION(adsEnv().meta?.version);
+
+/** Envia a venda que a gestão pediu (reservada por startManualConversion). Devolve null se deu certo, ou o motivo. */
+export async function sendManualPurchase(org: string, orderId: string): Promise<string | null> {
+  const db = getDb(); const run = <T,>(fn: (tx: Tx) => Promise<T>) => withService(db, fn);
+  const p = await run((tx) => manualConversionPrepare(tx, org, orderId));
+  if (!p) return 'Não achei o envio desta venda. Tente de novo.';
+  let why: string | null = null; let detail: string | null = null;
+  try {
+    await metaCapi.capiSendManualPurchase({ token: p.token, version: metaVersion() }, p.datasetId, { orderId, phone: p.phone, valueCents: p.valueCents, currency: 'BRL', eventTime: p.eventTime });
+  } catch (err) {
+    const api = err instanceof metaCapi.CapiError;
+    why = api ? (err.retry ? 'O Facebook está limitando os envios agora. Tente de novo em alguns minutos.' : err.message) : 'Não consegui falar com o Facebook. Tente de novo: a venda não conta duas vezes.';
+    detail = api ? `${why} (${err.detail})` : why;
+    if (!api) console.error('[capi-manual]', (err as Error)?.name);
+  }
+  await run((tx) => manualConversionResult(tx, org, orderId, why === null, detail));
+  return why;
 }

@@ -75,7 +75,7 @@ d('Rastreio por criativo: código no nome do anúncio e na mensagem (Postgres re
     await expect(asUser(db, seller.id, (tx) => setOrderAdCode(tx, org, { orderId, origin: 'Olá! Quero saber mais' }))).rejects.toThrow(/código/);
     await expect(asUser(db, other.id, (tx) => setOrderAdCode(tx, org, { orderId, origin: `#${video.code}` }))).rejects.toThrow(); // pedido de outra pessoa
     expect(await asUser(db, seller.id, (tx) => setOrderAdCode(tx, org, { orderId, origin: `Olá! Quero saber mais #${video.code}` }))).toEqual({ code: video.code });
-    expect(await asUser(db, seller.id, (tx) => orderAdOrigin(tx, org, orderId))).toEqual({ code: video.code, ad: 'Vídeo depoimento', adset: 'Homens 45+', campaign: 'Urovix Dez' });
+    expect(await asUser(db, seller.id, (tx) => orderAdOrigin(tx, org, orderId))).toEqual({ key: 'ad:7001', code: video.code, ad: 'Vídeo depoimento', adset: 'Homens 45+', campaign: 'Urovix Dez' });
     await asUser(db, owner.id, (tx) => transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed' }));
 
     // conversa pelo WhatsApp oficial vinda do anúncio 7002 (clique) e outra com o código digitado

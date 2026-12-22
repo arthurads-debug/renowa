@@ -1,6 +1,6 @@
 /** Campanhas, investimento, códigos de anúncio, contas de anúncio e app da agência por organização (fase 6). */
 import { z } from 'zod';
-import { day, empty, opt } from './common';
+import { creativeKey, day, empty, opt } from './common';
 import { uuid } from './organizations';
 import { brl } from './commercial';
 
@@ -48,6 +48,13 @@ export const adCodesInput = z.object({
 });
 export const adCodeDeleteInput = z.object({ adCodeId: uuid });
 export const orderAdCodeInput = z.object({ orderId: uuid, origin: z.string().max(4000).default('') });
+export const orderCreativeInput = z.object({ orderId: uuid, creative: creativeKey });
+/** Envio manual de vendas ao Facebook (conjunto de dados da empresa) */
+export const metaDatasetInput = z.object({
+  datasetId: z.preprocess((v) => String(v ?? '').replace(/\s/g, ''), z.string().regex(/^\d{5,30}$/, 'só os números do conjunto de dados')),
+  token: z.preprocess((v) => String(v ?? '').replace(/\s/g, ''), z.string().min(20, 'cole o código de acesso inteiro').max(1000)),
+});
+export const manualConversionInput = z.object({ orderId: uuid, valueCents: brl.refine((v) => v > 0, 'informe o valor da conversão') });
 export const linkAdInput = z.object({ campaignId: uuid, adId: z.string().trim().regex(/^[A-Za-z0-9_.:-]{3,80}$/, 'ID de anúncio inválido') });
 
 // Fase 6 · Conexão com Meta Ads / Google Ads

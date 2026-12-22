@@ -3,6 +3,8 @@ import { useActionState, useEffect, useRef, useState, useTransition } from 'reac
 import Link from 'next/link';
 import { PAYMENT_METHOD, SALE_PAYMENT_METHODS } from '@nutra/shared';
 import { lookupCepAction, lookupCustomerAction, quickOrderAction } from '../actions';
+import type { Creative } from '@nutra/domain';
+import { CreativeOptions } from '@/components/orders/creative-options';
 import type { DraftValues } from './draft';
 
 export interface KitOption { id: string; name: string; units: number; priceCents: number; stock: number | null }
@@ -17,7 +19,7 @@ const maskPhone = (s: string) => { const d = onlyDigits(s).slice(0, 11); return 
 const maskCpf = (s: string) => onlyDigits(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskCep = (s: string) => onlyDigits(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
-export function QuickOrderForm({ kits, products, ship, edit, closed }: { kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto'; edit?: DraftValues; closed?: boolean }) {
+export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }: { creatives: Creative[]; kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto'; edit?: DraftValues; closed?: boolean }) {
   const [state, run, pending] = useActionState(quickOrderAction, null);
   const [f, setF] = useState(() => ({ name: edit?.name ?? '', phone: maskPhone((edit?.phone ?? '').replace(/^\+55/, '')), cpf: maskCpf(edit?.cpf ?? ''), zip: maskCep(edit?.zip ?? ''), street: edit?.street ?? '',
     number: edit?.number_ ?? '', complement: edit?.complement ?? '', district: edit?.district ?? '', city: edit?.city ?? '', state: edit?.state ?? '', notes: edit?.notes ?? '' }));
@@ -25,6 +27,7 @@ export function QuickOrderForm({ kits, products, ship, edit, closed }: { kits: K
   const [choice, setChoice] = useState<string | null>(edit?.kitId ?? (edit && Object.keys(edit.qty).length ? CUSTOM : kits.length ? null : CUSTOM));
   const [value, setValue] = useState(edit && edit.totalCents > 0 ? money(edit.totalCents) : '');
   const [method, setMethod] = useState<string | null>(edit?.method ?? null);
+  const [creative, setCreative] = useState(edit?.creative?.key ?? '');
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -178,6 +181,8 @@ export function QuickOrderForm({ kits, products, ship, edit, closed }: { kits: K
                 className={`rounded-2xl border px-3 py-3 text-sm font-semibold transition ${method === m ? 'border-leaf-500 bg-lime-300/20 text-forest-900' : 'border-forest-100 text-forest-600 hover:border-forest-200'}`}>{PAYMENT_METHOD[m]}</button>))}
           </div>
           <p className="text-xs text-forest-400">Só para controle. Se o cliente pagar de outro jeito, dá para mudar ao registrar o recebimento.</p>
+          {(creatives.length > 0 || edit?.creative) && <label className="label block">Anúncio que trouxe o cliente <span className="font-normal text-forest-400">(opcional)</span>
+            <select name="creative" value={creative} onChange={(e) => setCreative(e.target.value)} className="input mt-1"><CreativeOptions list={creatives} current={edit?.creative} /></select></label>}
           <label className="label">Observações para a entrega <span className="font-normal text-forest-400">(opcional)</span><textarea name="notes" rows={2} maxLength={4000} value={f.notes} onChange={set('notes')} className="input mt-1" /></label>
         </section>
       </div>

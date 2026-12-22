@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import { businessDate } from '@nutra/shared';
-import {
+import { manualConversionInput, orderCreativeInput,
   adCodeDeleteInput, adCodesInput, adSpendInput, campaignInput, campaignUpdateInput, conversationCampaignInput, linkAdInput, marketingFilter, orderAdCodeInput, orderCampaignInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
@@ -408,11 +408,68 @@ export async function setOrderAdCode(tx: Tx, org: string, raw: unknown): Promise
   return f ? { code: f.code } : null;
 }
 
-export async function orderAdOrigin(tx: Tx, org: string, orderId: string): Promise<{ code: string; ad: string; adset: string; campaign: string } | null> {
+export interface AdOrigin { key: string; code: string; ad: string; adset: string; campaign: string }
+export interface Creative { key: string; ad: string; adset: string; campaign: string }
+
+/** Criativos para escolher no pedido: anúncios importados que contam nos relatórios e os que têm código próprio. */
+export async function listOrderCreatives(tx: Tx, org: string): Promise<Creative[]> {
+  await requirePermission(tx, org, 'orders.read');
+  return (await guard(tx.query<{ r: Creative[] }>('select public.order_creatives($1) as r', [org]))).rows[0]!.r;
+}
+
+/** Criativo que trouxe a venda; vazio tira a escolha. */
+export async function setOrderCreative(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const c = orderCreativeInput.parse(raw);
+  await requirePermission(tx, org, 'orders.create'); // o banco confere: gerente de pedidos ou dono do pedido
+  await guard(tx.query('select public.order_set_creative($1,$2,$3)', [org, c.orderId, c.creative ?? null]));
+}
+
+// Envio manual da venda ao Facebook
+export interface MetaDataset { datasetId: string; name: string | null; lastOkAt: Date | null; lastError: string | null; sent: number; sentValueCents: number }
+export interface OrderConversion { configured: boolean; block: string | null; status: CapiStatus | 'pending' | null; reason: string | null; valueCents: number; sentAt: Date | null; manual: boolean }
+
+export async function saveMetaDataset(tx: Tx, org: string, c: { datasetId: string; token: string; name: string | null }): Promise<void> {
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.meta_dataset_save($1,$2,$3,$4)', [org, c.datasetId, c.token, c.name]));
+}
+export async function removeMetaDataset(tx: Tx, org: string): Promise<void> {
+  await requirePermission(tx, org, 'marketing.manage');
+  await guard(tx.query('select public.meta_dataset_remove($1)', [org]));
+}
+export async function metaDatasetStatus(tx: Tx, org: string): Promise<MetaDataset | null> {
+  await requirePermission(tx, org, 'marketing.read');
+  const r = (await guard(tx.query<{ r: Record<string, unknown> | null }>('select public.meta_dataset_status($1) as r', [org]))).rows[0]!.r;
+  return r ? { datasetId: String(r.dataset_id), name: (r.name as string | null) ?? null, lastOkAt: r.last_ok_at ? new Date(String(r.last_ok_at)) : null,
+    lastError: (r.last_error as string | null) ?? null, sent: n(r.sent), sentValueCents: n(r.sent_value_cents) } : null;
+}
+export async function orderConversion(tx: Tx, org: string, orderId: string): Promise<OrderConversion> {
+  uuid.parse(orderId);
+  await requirePermission(tx, org, 'orders.manage');
+  const r = (await guard(tx.query<{ r: Record<string, unknown> }>('select public.capi_order_status($1,$2) as r', [org, orderId]))).rows[0]!.r;
+  return { configured: r.configured === true, block: (r.block as string | null) ?? null, status: (r.status as OrderConversion['status']) ?? null, reason: (r.reason as string | null) ?? null,
+    valueCents: n(r.value_cents), sentAt: r.sent_at ? new Date(String(r.sent_at)) : null, manual: r.channel === 'manual' };
+}
+/** Reserva o envio com o valor escolhido. O envio em si acontece no servidor, fora desta transação. */
+export async function startManualConversion(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const c = manualConversionInput.parse(raw);
+  await requirePermission(tx, org, 'orders.manage');
+  await guard(tx.query('select public.capi_manual_start($1,$2,$3)', [org, c.orderId, c.valueCents]));
+  return c.orderId;
+}
+/** Somente serviço. */
+export async function manualConversionPrepare(tx: Tx, org: string, orderId: string): Promise<{ datasetId: string; token: string; phone: string; valueCents: number; eventTime: number } | null> {
+  const r = (await guard(tx.query<{ r: Record<string, unknown> | null }>('select public.capi_manual_prepare($1,$2) as r', [org, orderId]))).rows[0]!.r;
+  return r ? { datasetId: String(r.dataset_id), token: String(r.token), phone: String(r.phone), valueCents: n(r.value_cents), eventTime: n(r.event_time) } : null;
+}
+export async function manualConversionResult(tx: Tx, org: string, orderId: string, ok: boolean, reason: string | null): Promise<void> {
+  await guard(tx.query('select public.capi_manual_result($1,$2,$3,$4)', [org, orderId, ok, reason]));
+}
+
+export async function orderAdOrigin(tx: Tx, org: string, orderId: string): Promise<AdOrigin | null> {
   uuid.parse(orderId);
   await requirePermission(tx, org, 'orders.read');
   const { rows } = await guard(tx.query('select public.order_ad_origin($1, $2) as o', [org, orderId]));
-  return (rows[0]?.o as { code: string; ad: string; adset: string; campaign: string } | null) ?? null;
+  return (rows[0]?.o as AdOrigin | null) ?? null;
 }
 
 /** Nome do anúncio e mensagem pronta para colar no Gerenciador de Anúncios. */

@@ -1,7 +1,7 @@
 /** Clientes, produtos e kits, pedidos, CRM, tarefas, metas, premiações, comissões e relatórios (fases 2, 8 e 9). */
 import { z } from 'zod';
 import { GOAL_METRICS, PAYMENT_METHODS, parseBRL, type GoalMetric } from '@nutra/shared';
-import { datetimeLocal, day, digits, empty, opt } from './common';
+import { creativeKey, datetimeLocal, day, digits, empty, opt } from './common';
 import { uuid } from './organizations';
 
 /** Valor em reais digitado ("1.234,56") → centavos inteiros. */
@@ -199,6 +199,8 @@ export const quickOrderInput = z.object({
   agreedCents: opt(brl),
   /** Forma de pagamento combinada (controle; a recebida é escolhida no recebimento). */
   paymentMethod: opt(z.enum(PAYMENT_METHODS)),
+  /** Criativo que trouxe o cliente. Vazio na edição do rascunho tira a escolha. */
+  creative: creativeKey,
   notes: opt(z.string().trim().max(4000)),
   confirm: z.preprocess((v) => v === undefined || v === null || v === '' ? true : v === true || v === 'on' || v === 'true' || v === '1', z.boolean()),
 });

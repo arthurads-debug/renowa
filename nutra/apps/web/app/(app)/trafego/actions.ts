@@ -1,6 +1,8 @@
 'use server';
-import { createAdCodes, createCampaign, deleteAdCode, linkAdToCampaign, setOrderAdCode, recordAdSpend, setConversationCampaign, setOrderCampaign, updateCampaign } from '@nutra/domain';
+import { createAdCodes, createCampaign, deleteAdCode, linkAdToCampaign, setOrderAdCode, setOrderCreative, startManualConversion, recordAdSpend, setConversationCampaign, setOrderCampaign, updateCampaign } from '@nutra/domain';
+import { revalidatePath } from 'next/cache';
 import { act, fields, type ActionState } from '@/lib/actions';
+import { sendManualPurchase } from '@/lib/capi';
 
 const PATHS = ['/trafego', '/trafego/campanhas', '/trafego/investimento', '/tracking'];
 
@@ -33,4 +35,17 @@ export async function deleteAdCodeAction(_: ActionState, f: FormData) {
 export async function setOrderAdCodeAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId') ?? '');
   return act(async (tx, c) => { await setOrderAdCode(tx, c.org.organizationId, fields(f)); }, 'Origem atualizada.', [...PATHS, '/pedidos', `/pedidos/${id}`]);
+}
+export async function setOrderCreativeAction(_: ActionState, f: FormData) {
+  const id = String(f.get('orderId') ?? '');
+  return act((tx, c) => setOrderCreative(tx, c.org.organizationId, fields(f)), 'Criativo salvo.', [...PATHS, '/pedidos', `/pedidos/${id}`]);
+}
+/** Reserva o envio com o valor escolhido (permissão e "uma vez só" conferidas no banco) e manda ao Facebook. */
+export async function sendConversionAction(_: ActionState, f: FormData): Promise<ActionState> {
+  let org = '';
+  const r = await act((tx, c) => { org = c.org.organizationId; return startManualConversion(tx, org, fields(f)); }, 'ok');
+  if (!r?.ok || !r.id) return r;
+  const why = await sendManualPurchase(org, r.id);
+  for (const p of [`/pedidos/${r.id}`, '/trafego/conexoes']) revalidatePath(p);
+  return why ? { ok: false, message: 'Não foi enviada. O motivo está acima.' } : { ok: true, message: 'O Facebook recebeu a venda.' };
 }

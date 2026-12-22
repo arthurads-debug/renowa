@@ -1,7 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
-import { amPlatformAdmin, chooseAdAccounts, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, saveAdApp } from '@nutra/domain';
+import { amPlatformAdmin, chooseAdAccounts, chooseAdCampaigns, linkPlatformCampaign, listAdAccounts, listAdLogins, removeAdApp, removeAdLogin, saveAdApp } from '@nutra/domain';
 import { AdsApiError } from '@nutra/integrations';
 import { adAppInput, adChooseInput, adLoginInput, adSyncInput } from '@nutra/validation';
 import { checkAdApp, discoverAccounts, syncAccount, syncMany, type Runner } from '@/lib/ads';
@@ -14,6 +14,10 @@ const refresh = () => { for (const p of PATHS) revalidatePath(p); };
 
 export async function linkPlatformAction(_: ActionState, f: FormData) {
   return act((tx, c) => linkPlatformCampaign(tx, c.org.organizationId, fields(f)), 'Ligação salva.', PATHS);
+}
+/** Campanhas que contam nos relatórios desta conta. */
+export async function chooseCampaignsAction(_: ActionState, f: FormData) {
+  return act((tx, c) => chooseAdCampaigns(tx, c.org.organizationId, fields(f)), 'Salvo. Os relatórios já contam só o que você escolheu.', [...PATHS, '/', '/relatorios', '/vendedor']);
 }
 export async function removeLoginAction(_: ActionState, f: FormData) {
   return act((tx, c) => removeAdLogin(tx, c.org.organizationId, fields(f)), 'Desconectado. O histórico já importado foi mantido.', PATHS);

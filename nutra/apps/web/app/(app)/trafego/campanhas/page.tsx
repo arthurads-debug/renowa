@@ -1,4 +1,5 @@
-import { listActiveMembers, listCampaigns, listSellerCampaigns } from '@nutra/domain';
+import Link from 'next/link';
+import { listActiveMembers, listCampaigns, listPlatformCampaigns, listSellerCampaigns } from '@nutra/domain';
 import { formatBRL } from '@nutra/shared';
 import { setCampaignSellerAction } from '../../vendedor/actions';
 import { CAMPAIGN_PLATFORM, CAMPAIGN_STATUS, adStatusLabel } from '@nutra/shared';
@@ -31,11 +32,16 @@ export default async function Page() {
   const ctx = await requirePermission('marketing.read');
   const canManage = ctx.permissions.has('marketing.manage');
   const org = ctx.org.organizationId;
-  const [rows, platform, members] = await asCurrentUser(async (tx) => [
+  const [all, platform, members, imported] = await asCurrentUser(async (tx) => [
     await listCampaigns(tx, org, { includeArchived: true }),
     await listSellerCampaigns(tx, org),
     canManage ? await listActiveMembers(tx, org) : [],
+    await listPlatformCampaigns(tx, org),
   ] as const);
+  // campanha que só existe por causa de uma campanha de anúncio fora dos relatórios (Conexões › Escolher campanhas) não aparece aqui
+  const counted = new Set(imported.filter((c) => c.counted).map((c) => c.campaignId));
+  const out = new Set(imported.filter((c) => !c.counted && !counted.has(c.campaignId)).map((c) => c.campaignId));
+  const rows = all.filter((c) => !out.has(c.id));
   const nameOf = new Map(members.map((m) => [m.userId, m.name]));
   // situação real vem da plataforma; "ativa" aqui dentro só quer dizer que o código de rastreio está em uso
   const adStatus = new Map<string, string | null>();
@@ -54,9 +60,10 @@ export default async function Page() {
       )}
 
       {/* Campanhas do Facebook/Google por vendedora: o gasto vai para o painel dela (CPA, ROAS) */}
-      <section id="vendedoras" className="card">
+      <section id="vendedoras" className="card scroll-mt-24">
         <h2 className="font-bold text-forest-900">Campanhas dos anúncios por vendedora</h2>
-        <p className="mt-1 text-sm text-forest-500">Marque de quem é cada campanha. O gasto dela entra no painel da vendedora, com CPA, custo por conversa e ROAS.</p>
+        <p className="mt-1 text-sm text-forest-500">Marque de quem é cada campanha. O gasto dela entra no painel da vendedora, com CPA, custo por conversa e ROAS.
+          {canManage && <> Falta alguma? <Link href="/trafego/conexoes#campanhas" className="font-semibold text-brand-700 hover:underline">Escolher quais campanhas contam</Link></>}</p>
         {platform.length === 0 ? <p className="mt-4 text-sm text-forest-400">Nenhuma campanha importada das contas de anúncio ativas.</p> : (
           <ul className="mt-4 divide-y divide-forest-100">{platform.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">

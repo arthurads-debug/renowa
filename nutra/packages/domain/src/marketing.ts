@@ -442,7 +442,7 @@ export async function adCampaignsPanel(tx: Tx, org: string, raw: unknown = {}): 
       from public.ad_platform_campaigns pc
       join public.ad_accounts a on a.id = pc.ad_account_id and a.enabled
       left join public.ad_platform_daily d on d.platform_campaign_id = pc.id and d.day between $2::date and $3::date
-     where pc.organization_id = $1 and ($4::uuid[] is null or a.id = any($4::uuid[]))
+     where pc.organization_id = $1 and (a.campaign_scope = 'all' or pc.counted) and ($4::uuid[] is null or a.id = any($4::uuid[]))
      group by pc.id, a.provider
     having coalesce(sum(d.spend_cents), 0) > 0 or pc.status = 'ACTIVE'
      order by coalesce(sum(d.spend_cents), 0) desc, pc.name

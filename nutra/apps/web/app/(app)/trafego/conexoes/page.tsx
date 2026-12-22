@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { adAppStatus, amPlatformAdmin, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider } from '@nutra/domain';
-import { formatBRL, formatDateTime } from '@nutra/shared';
+import { adAppStatus, amPlatformAdmin, listAdAccounts, listAdLogins, listCampaigns, listPlatformCampaigns, type AdAccount, type AdAppStatus, type AdProvider, type PlatformCampaign } from '@nutra/domain';
+import { adStatusLabel, formatBRL, formatDateTime } from '@nutra/shared';
 import { adsReady } from '@/lib/ads';
 import { publicOrigin } from '@/lib/env';
 import { guides } from '@/lib/setup';
@@ -12,7 +12,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
 import { MarketingNav } from '../nav';
 import { switchOrg } from '../../actions';
-import { activateAppAction, chooseAccountsAction, linkPlatformAction, refreshLoginAction, removeAppAction, removeLoginAction, syncAllAction } from './actions';
+import { activateAppAction, chooseAccountsAction, chooseCampaignsAction, linkPlatformAction, refreshLoginAction, removeAppAction, removeLoginAction, syncAllAction } from './actions';
 
 export const metadata = { title: 'Conexões de anúncios' };
 export const dynamic = 'force-dynamic';
@@ -81,6 +81,35 @@ function ChooseAccounts({ loginId, label, provider, accounts }: { loginId: strin
   );
 }
 
+/** Quais campanhas da conta entram nos relatórios (as outras ficam guardadas, sem contar). */
+function ChooseCampaigns({ account, campaigns }: { account: AdAccount; campaigns: PlatformCampaign[] }) {
+  const chosen = account.campaignScope === 'chosen';
+  return (
+    <ActionForm action={chooseCampaignsAction} submit="Salvar campanhas" className="group mt-3 space-y-3">
+      <input type="hidden" name="accountId" value={account.id} />
+      <fieldset className="grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">O que conta nos relatórios</legend>
+        {([['all', 'Todas as campanhas', 'As novas também entram sozinhas.'], ['chosen', 'Só as que eu marcar', 'As novas só entram se você marcar.']] as const).map(([v, t, d]) => (
+          <label key={v} className="flex cursor-pointer items-start gap-3 rounded-xl border border-forest-100 p-3 text-sm hover:bg-forest-50 has-[:checked]:border-brand-300 has-[:checked]:bg-forest-50">
+            <input type="radio" name="scope" value={v} defaultChecked={chosen === (v === 'chosen')} className="mt-0.5 h-4 w-4 accent-brand-600" />
+            <span><span className="block font-semibold text-forest-900">{t}</span><span className="block text-xs text-forest-500">{d}</span></span>
+          </label>))}
+      </fieldset>
+      <ul className="hidden divide-y divide-forest-50 rounded-xl border border-forest-100 group-has-[[value=chosen]:checked]:block">{campaigns.map((c) => (
+        <li key={c.id}>
+          <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-forest-50">
+            <input type="checkbox" name="campaignIds" value={c.id} defaultChecked={chosen && c.counted} className="h-5 w-5 shrink-0 accent-brand-600" />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words font-semibold text-forest-900">{c.name}</span>
+              <span className="block text-xs text-forest-500">{adStatusLabel(c.status)} · {formatBRL(c.spendCents)} em 30 dias</span>
+            </span>
+          </label>
+        </li>))}
+      </ul>
+    </ActionForm>
+  );
+}
+
 export default async function Page({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string; escolher?: string }> }) {
   const ctx = await requirePermission('marketing.read');
   const realOrg = ctx.memberships.find((m) => !m.isDemo);
@@ -95,6 +124,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
   const choosing = canManage ? logins.find((l) => l.id === sp.escolher) : undefined;
   const soon = (d: Date | null) => d && d.getTime() - Date.now() < 10 * 864e5;
   const active = accounts.filter((a) => a.enabled && a.available);
+  const linkable = platform.filter((c) => c.counted);
   const g = guides(publicOrigin(await headers()), { platformAdmin, adApps: { meta: readyBy.meta !== null, google: readyBy.google !== null } });
   return (
     <div className="space-y-6">
@@ -181,30 +211,45 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ o
       {platformAdmin && (['meta', 'google'] as const).filter((p) => readyBy[p] === null).map((p) => <SetupGuide key={p} guide={g[p]} open />)}
 
       {active.length > 0 && (
-        <section className="card space-y-3">
+        <section id="campanhas" className="card scroll-mt-24 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-bold text-forest-900">Contas no relatório</h2>
-              <p className="text-sm text-forest-500">Atualizadas todo dia às 6h. Para buscar agora, clique em Atualizar.</p>
+              <p className="text-sm text-forest-500">Atualizadas sozinhas a cada minuto. Para buscar agora, clique em Atualizar.</p>
             </div>
             {canManage && <ActionForm action={syncAllAction} submit="Atualizar agora" submitClass="btn text-sm" />}
           </div>
-          <ul className="divide-y divide-forest-50">{active.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          <ul className="divide-y divide-forest-50">{active.map((a) => {
+            const mine = platform.filter((c) => c.adAccountId === a.id);
+            const on = mine.filter((c) => c.counted);
+            return (
+            <li key={a.id} className="py-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
               <span><span className="font-semibold text-forest-900">{a.name}</span> <span className="text-xs text-forest-400">{a.provider === 'meta' ? 'Meta' : 'Google'}</span></span>
               <span className="text-xs">{a.lastError ? <span className="text-red-600">{a.lastError}</span> : a.lastSyncedAt ? `atualizada em ${formatDateTime(a.lastSyncedAt)}` : 'aguardando a primeira importação'}</span>
-            </li>))}
+              </div>
+              {mine.length > 0 && (
+                <p className="mt-1 text-forest-600">{a.campaignScope === 'all' ? `Contando todas as ${mine.length} campanhas.`
+                  : <>Contando só: <strong className="text-forest-900">{on.map((c) => c.name).join(', ') || 'nenhuma campanha'}</strong></>}{' '}
+                  <Link href="/trafego/campanhas#vendedoras" className="font-semibold text-brand-700 hover:underline">Atribuir a uma vendedora</Link></p>)}
+              {canManage && mine.length > 0 && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer font-semibold text-brand-700 hover:underline">Escolher campanhas</summary>
+                  <ChooseCampaigns key={`${a.campaignScope}:${on.map((c) => c.id).join()}`} account={a} campaigns={mine} />
+                </details>)}
+            </li>);
+          })}
           </ul>
         </section>
       )}
 
-      {platform.length > 0 && (
+      {linkable.length > 0 && (
         <details className="card">
-          <summary className="cursor-pointer list-none font-semibold text-forest-900">Campanhas importadas ({platform.length}) <span className="text-sm font-normal text-forest-500">— ajuste opcional</span></summary>
+          <summary className="cursor-pointer list-none font-semibold text-forest-900">Campanhas importadas ({linkable.length}) <span className="text-sm font-normal text-forest-500">— ajuste opcional</span></summary>
           <p className="mt-2 text-sm text-forest-500">Cada campanha da Meta/Google entra automaticamente numa campanha do Nutra com o mesmo nome. Se quiser juntar várias numa só, troque aqui.</p>
           <div className="mt-4 overflow-x-auto"><table className="table">
             <thead><tr><th>Campanha na plataforma</th><th className="text-right">Gasto 30 dias</th><th>Campanha no Nutra</th></tr></thead>
-            <tbody>{platform.map((pc) => (
+            <tbody>{linkable.map((pc) => (
               <tr key={pc.id}>
                 <td><p className="font-semibold">{pc.name}</p><p className="text-xs text-forest-400">{pc.accountName}</p></td>
                 <td className="text-right tabular-nums">{formatBRL(pc.spendCents)}</td>

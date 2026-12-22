@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  adAccountsDiscovered, adCampaignsPanel, attributeInbound, chooseAdAccounts, createOrganization, executiveSummary, ingestInbound, listAdAccounts,
+  adAccountsDiscovered, adCampaignsPanel, attributeInbound, chooseAdAccounts, chooseAdCampaigns, listPlatformCampaigns, listSellerCampaigns,  createOrganization, executiveSummary, ingestInbound, listAdAccounts,
   marketingReport, myPermissions, storeAdLogin, storeAdSync, trafficDashboard,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
@@ -66,5 +66,47 @@ d('Visualização por perfil/conta de anúncio (Postgres real)', () => {
     // lista vazia = todas; conta de outra empresa não vaza nada
     expect((await asUser(db, owner.id, (tx) => marketingReport(tx, org, { ...p, accounts: [] }))).totals.spendCents).toBe(15734);
     expect((await asUser(db, owner.id, (tx) => marketingReport(tx, org, { ...p, accounts: ['00000000-0000-4000-8000-000000000000'] }))).totals.spendCents).toBe(0);
+  });
+
+  it('só as campanhas marcadas contam em todos os relatórios; as outras ficam guardadas e campanha nova não entra sozinha', async () => {
+    const sync = (extra: { campaignId: string; campaignName: string; spendCents: number; adId: string }[] = []) => asService(db, (tx) => storeAdSync(tx, org, a1, today(), today(), [
+      { campaignId: 'c1', campaignName: 'Campanha A', spendCents: 10000, adId: 'ad-a' }, ...extra,
+    ].map((r) => ({ day: today(), impressions: 100, clicks: 1, adName: r.adId, ...r })), 'BRL'));
+    const mine = async () => (await asUser(db, owner.id, (tx) => listPlatformCampaigns(tx, org))).filter((c) => c.adAccountId === a1);
+    const spend = async () => (await asUser(db, owner.id, (tx) => marketingReport(tx, org, { ...p, accounts: [a1] }))).totals.spendCents;
+    const adsSpend = async () => (await asUser(db, owner.id, (tx) => trafficDashboard(tx, org, { ...p, accounts: [a1] }))).ads.reduce((s, a) => s + a.spendCents, 0);
+
+    await sync([{ campaignId: 'c3', campaignName: 'De outra pessoa', spendCents: 7000, adId: 'ad-c' }]);
+    expect(await spend()).toBe(17000);
+    const only = (await mine()).find((c) => c.externalId === 'c1')!;
+    const other = (await mine()).find((c) => c.externalId === 'c3')!;
+
+    expect(await asUser(db, owner.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a1, scope: 'chosen', campaignIds: only.id }))).toBe(1);
+    expect(await spend()).toBe(10000);
+    expect(await adsSpend()).toBe(10000);
+    expect((await asUser(db, owner.id, (tx) => adCampaignsPanel(tx, org, { ...p, accounts: [a1] }))).map((c) => c.name)).toEqual(['Campanha A']);
+    expect((await asUser(db, owner.id, (tx) => listSellerCampaigns(tx, org))).map((c) => c.name).sort()).toEqual(['Campanha A', 'Campanha B']); // a outra conta segue inteira
+
+    // a importação seguinte (várias vezes) mantém o filtro, atualiza as guardadas e não inclui a campanha nova
+    const next = [{ campaignId: 'c3', campaignName: 'De outra pessoa', spendCents: 8000, adId: 'ad-c' }, { campaignId: 'c4', campaignName: 'Novíssima', spendCents: 500, adId: 'ad-d' }];
+    await sync(next); await sync(next);
+    expect(await spend()).toBe(10000);
+    expect(await adsSpend()).toBe(10000);
+    expect((await mine()).map((c) => [c.name, c.counted, c.spendCents, c.campaignId !== null]).sort()).toEqual([
+      ['Campanha A', true, 10000, true], ['De outra pessoa', false, 8000, true], ['Novíssima', false, 500, false]]);
+
+    // trocar a escolha traz o histórico guardado, sem importar de novo
+    await asUser(db, owner.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a1, scope: 'chosen', campaignIds: [other.id] }));
+    expect(await spend()).toBe(8000);
+
+    // proteções: lista vazia, campanha de outra conta, quem não gerencia marketing
+    await expect(asUser(db, owner.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a1, scope: 'chosen' }))).rejects.toThrow(/pelo menos uma/);
+    await expect(asUser(db, owner.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a2, scope: 'chosen', campaignIds: [only.id] }))).rejects.toThrow(/não encontrada/);
+    const stranger = await createUser(db, 'view-fora');
+    await expect(asUser(db, stranger.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a1, scope: 'all' }))).rejects.toThrow();
+    expect((await asUser(db, stranger.id, (tx) => tx.query('select * from public.ad_platform_daily'))).rows).toHaveLength(0);
+
+    await asUser(db, owner.id, (tx) => chooseAdCampaigns(tx, org, { accountId: a1, scope: 'all' }));
+    expect(await spend()).toBe(18500);
   });
 });

@@ -60,6 +60,11 @@ export const adChooseInput = z.object({
   loginId: uuid,
   accountIds: z.preprocess((v) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]), z.array(uuid).max(500)),
 });
+export const adCampaignsChooseInput = z.object({
+  accountId: uuid,
+  scope: z.enum(['all', 'chosen']),
+  campaignIds: z.preprocess((v) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]), z.array(uuid).max(2000)),
+}).refine((v) => v.scope === 'all' || v.campaignIds.length > 0, { path: ['campanhas'], message: 'marque pelo menos uma' });
 export const adLoginInput = z.object({ loginId: uuid });
 export const adSyncInput = z.object({ accountId: uuid });
 

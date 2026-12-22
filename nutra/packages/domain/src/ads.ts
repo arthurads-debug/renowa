@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { adAccountToggleInput, adAppInput, adAppProviderInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
+import { adCampaignsChooseInput, adAccountToggleInput, adAppInput, adAppProviderInput, adChooseInput, adLoginInput, adPlatformLinkInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
 import { forbidden, guard } from './errors';
 
@@ -15,10 +15,14 @@ export interface AdLogin { id: string; provider: AdProvider; label: string; expi
 export interface AdAccount {
   id: string; loginId: string | null; provider: AdProvider; externalId: string; name: string; currency: string | null; managerId: string | null;
   status: string | null; enabled: boolean; available: boolean; lastSyncedAt: Date | null; lastError: string | null;
+  /** 'chosen': só as campanhas marcadas contam nos relatórios. */
+  campaignScope: 'all' | 'chosen';
 }
 export interface PlatformCampaign {
   id: string; adAccountId: string; accountName: string; provider: AdProvider; externalId: string; name: string; campaignId: string | null;
-  campaignName: string | null; spendCents: number; lastDay: string | null;
+  campaignName: string | null; spendCents: number; lastDay: string | null; status: string | null;
+  /** Entra nos relatórios (a conta conta todas, ou esta foi marcada). */
+  counted: boolean;
 }
 
 export async function listAdLogins(tx: Tx, org: string): Promise<AdLogin[]> {
@@ -30,27 +34,28 @@ export async function listAdLogins(tx: Tx, org: string): Promise<AdLogin[]> {
 export async function listAdAccounts(tx: Tx, org: string): Promise<AdAccount[]> {
   await requirePermission(tx, org, 'marketing.read');
   const { rows } = await tx.query(`
-    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error
+    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error, campaign_scope
       from public.ad_accounts where organization_id = $1 order by enabled desc, available desc, provider, name`, [org]);
   return rows.map((r) => ({ id: r.id, loginId: r.login_id, provider: r.provider, externalId: r.external_id, name: r.name, currency: r.currency,
-    managerId: r.manager_id, status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error }));
+    managerId: r.manager_id, status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error, campaignScope: r.campaign_scope }));
 }
 
-/** Campanhas vindas das plataformas, com o investimento dos últimos `days` dias. */
+/** Campanhas vindas das plataformas (inclusive as que não contam nos relatórios), com o investimento dos últimos `days` dias. */
 export async function listPlatformCampaigns(tx: Tx, org: string, days = 30): Promise<PlatformCampaign[]> {
   await requirePermission(tx, org, 'marketing.read');
   const { rows } = await tx.query(`
-    select pc.id, pc.ad_account_id, a.name as account_name, a.provider, pc.external_id, pc.name, pc.campaign_id, c.name as campaign_name,
+    select pc.id, pc.ad_account_id, a.name as account_name, a.provider, pc.external_id, pc.name, pc.campaign_id, c.name as campaign_name, pc.status,
+           (a.campaign_scope = 'all' or pc.counted) as counted,
            coalesce(sum(d.spend_cents) filter (where d.day >= current_date - $2::int), 0)::bigint as spend, max(d.day)::text as last_day
       from public.ad_platform_campaigns pc
       join public.ad_accounts a on a.id = pc.ad_account_id
       left join public.campaigns c on c.id = pc.campaign_id
-      left join public.ad_platform_daily d on d.platform_campaign_id = pc.id
+      left join public.ad_platform_daily_all d on d.platform_campaign_id = pc.id
      where pc.organization_id = $1 and a.enabled
-     group by pc.id, a.name, a.provider, c.name
+     group by pc.id, a.name, a.provider, a.campaign_scope, c.name
      order by (pc.campaign_id is null) desc, spend desc, pc.name`, [org, days]);
   return rows.map((r) => ({ id: r.id, adAccountId: r.ad_account_id, accountName: r.account_name, provider: r.provider, externalId: r.external_id, name: r.name,
-    campaignId: r.campaign_id, campaignName: r.campaign_name, spendCents: Number(r.spend), lastDay: r.last_day }));
+    campaignId: r.campaign_id, campaignName: r.campaign_name, spendCents: Number(r.spend), lastDay: r.last_day, status: r.status, counted: r.counted === true }));
 }
 
 /** Ida do OAuth: state de uso único guardado no banco (15 min, amarrado à organização e ao usuário). */
@@ -90,6 +95,15 @@ export async function chooseAdAccounts(tx: Tx, org: string, raw: unknown): Promi
   return Number(rows[0]!.n);
 }
 
+/** Quais campanhas da conta contam nos relatórios: todas, ou só as marcadas (campanha nova não entra sozinha). */
+export async function chooseAdCampaigns(tx: Tx, org: string, raw: unknown): Promise<number> {
+  const v = adCampaignsChooseInput.parse(raw);
+  await requirePermission(tx, org, 'marketing.manage');
+  const { rows } = await guard(tx.query<{ n: number }>('select public.ad_campaigns_choose($1,$2,$3::uuid[]) as n',
+    [org, v.accountId, v.scope === 'all' ? null : v.campaignIds]));
+  return Number(rows[0]!.n);
+}
+
 export async function adAccountsDiscovered(tx: Tx, org: string, loginId: string,
   accounts: { id: string; name: string; currency: string | null; status: string | null; managerId?: string | null }[]): Promise<number> {
   const payload = accounts.slice(0, 500).map((a) => ({ id: a.id, name: a.name, currency: a.currency, status: a.status, manager_id: a.managerId ?? null }));
@@ -116,11 +130,11 @@ export async function setAdAccountEnabled(tx: Tx, org: string, raw: unknown): Pr
 export async function getAdAccount(tx: Tx, org: string, accountId: string): Promise<AdAccount | null> {
   uuid.parse(accountId);
   const { rows } = await tx.query(`
-    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error
+    select id, login_id, provider, external_id, name, currency, manager_id, account_status, enabled, available, last_synced_at, last_error, campaign_scope
       from public.ad_accounts where organization_id = $1 and id = $2`, [org, accountId]);
   const r = rows[0];
   return r ? { id: r.id, loginId: r.login_id, provider: r.provider, externalId: r.external_id, name: r.name, currency: r.currency, managerId: r.manager_id,
-    status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error } : null;
+    status: r.account_status, enabled: r.enabled, available: r.available, lastSyncedAt: r.last_synced_at, lastError: r.last_error, campaignScope: r.campaign_scope } : null;
 }
 
 export interface SyncRow { day: string; campaignId: string; campaignName: string; spendCents: number; impressions: number; clicks: number; conversations?: number; linkClicks?: number;

@@ -68,7 +68,7 @@ export function SaleToProfit({ losses, detail }: { losses: ProfitReport['losses'
       <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-forest-900">{formatBRL(v)}<span className="block text-xs font-normal text-forest-500">{t.sold > 0 ? `${pct(v, t.sold)} da venda` : ''}</span></span>
     </li>
   );
-  const why = f.lostSales > 0 ? <>{formatBRL(f.lostSales)} que podem não ser pagos{f.saved > 0 && `, menos ${formatBRL(f.saved)} de produto que volta e comissão`}</> : null;
+  const why = f.lostSales > 0 ? <>{formatBRL(f.lostSales)} que podem não ser pagos{f.saved > 0 && `, menos ${formatBRL(f.saved)} de produto que volta${open.tax > 0 ? ', comissão e imposto' : ' e comissão'}`}</> : null;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">

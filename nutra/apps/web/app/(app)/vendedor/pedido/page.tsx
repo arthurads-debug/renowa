@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DomainError, findCustomerByPhone, getOrder, listKits, listOrderCreatives, listProducts, orderAdOrigin, log123Status } from '@nutra/domain';
+import { DomainError, findCustomerByPhone, getOrder, listKits, listOrderCreatives, listProducts, myDefaultCreative, orderAdOrigin, log123Status } from '@nutra/domain';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { draftChoice, type DraftValues } from './draft';
@@ -13,9 +13,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   const ctx = await requirePermission('orders.create');
   const org = ctx.org.organizationId;
   const canSend = ctx.permissions.has('logistics.manage') || ctx.permissions.has('orders.manage');
-  const [products, kits, l123, creatives] = await asCurrentUser(async (tx) => [await listProducts(tx, org, true), await listKits(tx, org, true),
+  const [products, kits, l123, creatives, mine] = await asCurrentUser(async (tx) => [await listProducts(tx, org, true), await listKits(tx, org, true),
     ctx.permissions.has('orders.read') || ctx.permissions.has('integrations.read') ? await log123Status(tx, org) : null,
-    ctx.permissions.has('orders.read') ? await listOrderCreatives(tx, org) : []] as const);
+    ctx.permissions.has('orders.read') ? await listOrderCreatives(tx, org) : [], await myDefaultCreative(tx, org)] as const);
   const { rascunho } = await searchParams;
   let edit: DraftValues | undefined; let closed = false;
   if (rascunho) {
@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
       </PageHeader>
       {kits.length + products.length === 0
         ? <EmptyState title="Nenhum produto ativo" text="O proprietário precisa cadastrar os produtos e kits antes." />
-        : <QuickOrderForm key={edit?.id ?? 'novo'} edit={edit} closed={closed} creatives={creatives} kits={kitOptions} products={products.map((p) => ({ id: p.id, name: p.name, stock: p.stock }))} ship={ship} />}
+        : <QuickOrderForm key={edit?.id ?? 'novo'} edit={edit} closed={closed} creatives={creatives} mine={creatives.some((c) => c.key === mine) ? mine : null} kits={kitOptions} products={products.map((p) => ({ id: p.id, name: p.name, stock: p.stock }))} ship={ship} />}
     </div>
   );
 }

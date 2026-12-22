@@ -503,3 +503,8 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Item | Estado | Evidência |
 |---|---|---|
 | Mais vendidos (visão geral e painel da vendedora), relatório completo, vendas por produto e estoque somam a parte exata de cada item no pedido, com desconto e sem centavo de arredondamento | ✅ conferido em produção | `private.item_net`; `sale-value.test.ts` |
+
+## Criativo automático da vendedora (22/12/2026) — ✅ código e testes · ✅ migration `20261222000200_seller_default_creative` aplicada em produção (autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Lançar pedido já vem com o criativo quando só existe um nas campanhas ligadas à vendedora; pedido de fora entra ao ganhar vendedora | ✅ | `private.seller_creative`, gatilhos `orders_seller_creative_*`; `order-creative.test.ts` |

@@ -5,6 +5,7 @@ import {
 } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
+import { myDefaultCreative } from './marketing';
 
 const has = async (tx: Tx, org: string, perm: string) =>
   (await tx.query<{ ok: boolean }>('select private.has_permission($1, $2) as ok', [org, perm])).rows[0]?.ok === true;
@@ -414,7 +415,10 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
   } else orderId = await insertOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
   if (reprice) await guard(tx.query('select public.order_set_agreed($1,$2,$3)', [org, orderId, q.agreedCents]));
   if (q.paymentMethod || q.orderId) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
-  if (q.creative || q.orderId) await guard(tx.query('select public.order_set_creative($1,$2,$3)', [org, orderId, q.creative ?? null]));
+  // campo enviado (mesmo vazio) é escolha de quem lançou; sem o campo, vale o criativo único da vendedora
+  const chose = typeof raw === 'object' && raw !== null && 'creative' in raw;
+  const creative = q.creative ?? (chose || q.orderId ? null : await myDefaultCreative(tx, org));
+  if (creative || q.orderId) await guard(tx.query('select public.order_set_creative($1,$2,$3)', [org, orderId, creative]));
   // 4 e 6 frascos valem sempre o preço do kit: o que passar disso é taxa do parcelamento, fora da conta
   await settleValue(tx, org, orderId, q.cardTotalCents || null, q.agreedCents !== undefined);
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });

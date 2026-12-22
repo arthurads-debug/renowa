@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   adAccountsDiscovered, adCodesReport, addMember, attributeInbound, capiPrepare, capiResult, capiRetryTargets, capiSummary, chooseAdAccounts, chooseAdCampaigns, createAdCodes, createOrganization,
-  ingestInbound, listAdAccounts, listOrderCreatives, listPlatformCampaigns, manualConversionPrepare, manualConversionResult, metaDatasetStatus, orderAdOrigin, orderConversion, quickOrder,
-  removeMetaDataset, saveMetaDataset, saveProduct, setOrderCreative, startManualConversion, storeAdLogin, storeAdSync, trafficDashboard, transitionOrder,
+  ingestInbound, listAdAccounts, listOrderCreatives, listPlatformCampaigns, manualConversionPrepare, manualConversionResult, metaDatasetStatus, myDefaultCreative, orderAdOrigin, orderConversion, quickOrder,
+  removeMetaDataset, saveMetaDataset, saveProduct, setCampaignSeller, setOrderCreative, startManualConversion, storeAdLogin, storeAdSync, trafficDashboard, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -132,5 +132,48 @@ d('Criativo no pedido e envio manual da venda ao Facebook (Postgres real)', () =
     await asUser(db, owner.id, (tx) => removeMetaDataset(tx, org));
     expect(await asUser(db, owner.id, (tx) => metaDatasetStatus(tx, org))).toBeNull();
     expect((await db.pool.query("select count(*)::int n from vault.secrets where name like 'nutra_meta_dataset_%'")).rows[0].n).toBe(0);
+  });
+
+  it('vendedora com um criativo só: a venda nasce nele; com dois, ela escolhe; quem tirou fica sem', async () => {
+    const o2 = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Criativo automático', slug: uniqueSlug('auto') }));
+    await asUser(db, owner.id, (tx) => addMember(tx, o2, { email: seller.email, role: 'seller' }));
+    const p = await asUser(db, owner.id, (tx) => saveProduct(tx, o2, null, { name: 'Frasco', sku: 'AUTO', priceCents: 20000, costCents: 700, active: true }));
+    const l = await asUser(db, owner.id, (tx) => storeAdLogin(tx, o2, { provider: 'meta', externalUserId: '77', label: 'Dono', token: 'token-auto-teste', expiresAt: null }));
+    await asUser(db, owner.id, (tx) => adAccountsDiscovered(tx, o2, l, [{ id: 'act_77', name: 'Conta', currency: 'BRL', status: 'Ativa' }]));
+    const acc = (await asUser(db, owner.id, (tx) => listAdAccounts(tx, o2)))[0]!.id;
+    await asUser(db, owner.id, (tx) => chooseAdAccounts(tx, o2, { loginId: l, accountIds: [acc] }));
+    const row = (adId: string) => ({ day: today(), campaignId: 'k1', campaignName: 'Campanha dela', spendCents: 1000, impressions: 10, clicks: 1, adId, adName: `Anúncio ${adId}`, adsetId: 's', adsetName: 'Conjunto' });
+    const sync = (...ads: string[]) => asService(db, (tx) => storeAdSync(tx, o2, acc, today(), today(), ads.map(row), 'BRL'));
+    const lancar = async (extra: Record<string, unknown> = {}) => {
+      const id = await asUser(db, seller.id, (tx) => quickOrder(tx, o2, { name: 'Cliente', phone: `9198${String(1000000 + n++)}`, zip: '66000000', street: 'Rua A', number: '1', district: 'Centro', city: 'Belém', state: 'PA',
+        items: [{ productId: p, quantity: 1 }], discountCents: 0, shippingCents: 0, agreedCents: 20000, paymentMethod: 'pix', ...extra }));
+      return { id, ad: (await asUser(db, owner.id, (tx) => orderAdOrigin(tx, o2, id)))?.key ?? null };
+    };
+    await sync('501');
+    expect((await lancar()).ad).toBeNull(); // campanha ainda sem vendedora
+    const camp = (await asUser(db, owner.id, (tx) => listPlatformCampaigns(tx, o2)))[0]!.id;
+    await asUser(db, owner.id, (tx) => setCampaignSeller(tx, o2, { campaignId: camp, userId: seller.id }));
+    expect(await asUser(db, seller.id, (tx) => myDefaultCreative(tx, o2))).toBe('ad:501');
+    expect(await asUser(db, owner.id, (tx) => myDefaultCreative(tx, o2))).toBeNull();
+    expect((await lancar()).ad).toBe('ad:501');
+    const none = await lancar({ creative: '', confirm: '0' }); expect(none.ad).toBeNull(); // escolheu "não veio de anúncio"
+    // editar o rascunho não traz o criativo de volta
+    expect((await lancar({ orderId: none.id, phone: '91981112222' })).ad).toBeNull();
+
+    // pedido de fora: ao ganhar vendedora, entra no criativo dela; com origem própria, não muda
+    const ext = async (campaign: string | null) => {
+      const c = (await db.pool.query("insert into public.customers (organization_id, name) values ($1, 'Fora') returning id", [o2])).rows[0].id;
+      const id = (await db.pool.query(`insert into public.orders (organization_id, number, customer_id, subtotal_cents, total_cents, external_source, external_code, campaign_id, attribution)
+        values ($1, private.next_number($1, 'order'), $2, 100, 100, '123log', $3, $4, $5) returning id`, [o2, c, `FORA${n++}`, campaign, campaign ? 'manual' : null])).rows[0].id;
+      await db.pool.query('update public.orders set seller_user_id = $2 where id = $1', [id, seller.id]);
+      return (await db.pool.query('select ad_code_id is not null as ad, campaign_id, attribution from public.orders where id = $1', [id])).rows[0];
+    };
+    const auto = await ext(null); expect(auto).toMatchObject({ ad: true, attribution: 'seller' });
+    expect(await ext(auto.campaign_id)).toMatchObject({ ad: false, attribution: 'manual' });
+
+    await sync('501', '502'); // segundo criativo: nada automático
+    expect(await asUser(db, seller.id, (tx) => myDefaultCreative(tx, o2))).toBeNull();
+    expect((await lancar()).ad).toBeNull();
+    expect(await ext(null)).toMatchObject({ ad: false, attribution: null });
   });
 });

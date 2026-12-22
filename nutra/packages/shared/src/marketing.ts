@@ -4,6 +4,7 @@ export const CAMPAIGN_PLATFORM: Record<string, string> = {
 };
 export const CAMPAIGN_STATUS: Record<string, string> = { active: 'Ativa', paused: 'Pausada', archived: 'Arquivada' };
 export const ATTRIBUTION: Record<string, string> = {
+  seller: 'Campanha ligada à vendedora',
   ad_referral: 'Anúncio Click-to-WhatsApp', code: 'Código na mensagem', manual: 'Informada pela equipe', conversation: 'Herdada do atendimento',
   none: 'Sem origem',
 };

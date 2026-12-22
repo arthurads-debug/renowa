@@ -19,7 +19,7 @@ const maskPhone = (s: string) => { const d = onlyDigits(s).slice(0, 11); return 
 const maskCpf = (s: string) => onlyDigits(s).slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
 const maskCep = (s: string) => onlyDigits(s).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2');
 
-export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }: { creatives: Creative[]; kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto'; edit?: DraftValues; closed?: boolean }) {
+export function QuickOrderForm({ creatives, mine, kits, products, ship, edit, closed }: { creatives: Creative[]; mine?: string | null; kits: KitOption[]; products: ProductOption[]; ship: 'off' | 'ask' | 'auto'; edit?: DraftValues; closed?: boolean }) {
   const [state, run, pending] = useActionState(quickOrderAction, null);
   const [f, setF] = useState(() => ({ name: edit?.name ?? '', phone: maskPhone((edit?.phone ?? '').replace(/^\+55/, '')), cpf: maskCpf(edit?.cpf ?? ''), zip: maskCep(edit?.zip ?? ''), street: edit?.street ?? '',
     number: edit?.number_ ?? '', complement: edit?.complement ?? '', district: edit?.district ?? '', city: edit?.city ?? '', state: edit?.state ?? '', notes: edit?.notes ?? '' }));
@@ -27,7 +27,7 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
   const [choice, setChoice] = useState<string | null>(edit?.kitId ?? (edit && Object.keys(edit.qty).length ? CUSTOM : kits.length ? null : CUSTOM));
   const [value, setValue] = useState(edit && edit.totalCents > 0 ? money(edit.totalCents) : '');
   const [method, setMethod] = useState<string | null>(edit?.method ?? null);
-  const [creative, setCreative] = useState(edit?.creative?.key ?? '');
+  const [creative, setCreative] = useState(edit ? edit.creative?.key ?? '' : mine ?? '');
   const [card, setCard] = useState(edit && edit.cardFeeCents > 0 ? money(edit.totalCents + edit.cardFeeCents) : ''); // quanto o cliente paga no cartão
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
@@ -197,7 +197,8 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
             <span className="mt-1 block text-xs font-normal text-forest-400">A taxa do parcelamento fica anotada no pedido e não entra na meta nem na comissão.</span></label>}
           <p className="text-xs text-forest-400">Só para controle. Se o cliente pagar de outro jeito, dá para mudar ao registrar o recebimento.</p>
           {(creatives.length > 0 || edit?.creative) && <label className="label block">Anúncio que trouxe o cliente <span className="font-normal text-forest-400">(opcional)</span>
-            <select name="creative" value={creative} onChange={(e) => setCreative(e.target.value)} className="input mt-1"><CreativeOptions list={creatives} current={edit?.creative} /></select></label>}
+            <select name="creative" value={creative} onChange={(e) => setCreative(e.target.value)} className="input mt-1"><CreativeOptions list={creatives} current={edit?.creative} /></select>
+            {!edit && mine && creative === mine && <span className="mt-1 block text-xs font-normal text-forest-400">Já vem com o seu anúncio. Se o cliente não veio dele, escolha “Não sei / não veio de anúncio”.</span>}</label>}
           <label className="label">Observações para a entrega <span className="font-normal text-forest-400">(opcional)</span><textarea name="notes" rows={2} maxLength={4000} value={f.notes} onChange={set('notes')} className="input mt-1" /></label>
         </section>
       </div>

@@ -417,6 +417,12 @@ export async function listOrderCreatives(tx: Tx, org: string): Promise<Creative[
   return (await guard(tx.query<{ r: Creative[] }>('select public.order_creatives($1) as r', [org]))).rows[0]!.r;
 }
 
+/** Criativo da própria vendedora, quando só existe um nas campanhas ligadas a ela. */
+export async function myDefaultCreative(tx: Tx, org: string): Promise<string | null> {
+  await requirePermission(tx, org, 'orders.create');
+  return (await guard(tx.query<{ k: string | null }>('select public.my_default_creative($1) as k', [org]))).rows[0]!.k;
+}
+
 /** Criativo que trouxe a venda; vazio tira a escolha. */
 export async function setOrderCreative(tx: Tx, org: string, raw: unknown): Promise<void> {
   const c = orderCreativeInput.parse(raw);

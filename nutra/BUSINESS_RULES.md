@@ -57,3 +57,8 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 - Além do frete, a 123log cobra "Logística" (separação e despacho) por pedido. É um custo próprio, `orders.handling_cost_cents`, somado aos custos em todos os relatórios e sempre mostrado separado do frete.
 - Só vale o valor lido no relatório da 123log (coluna Logística); vazio quer dizer que ainda não foi cobrada. Nada é estimado.
 - Termo/Boleto e Split, do mesmo relatório, estavam zerados e ainda não são lidos.
+
+## Criativo automático da vendedora (definido em 22/12/2026)
+- Se as campanhas ligadas à vendedora (e que contam nos relatórios) têm um único criativo, o pedido que ela lança já vem nele. Ela pode trocar ou marcar "não veio de anúncio", e a escolha dela vale.
+- Pedido de fora (123log, AfterPay) entra no criativo dela quando passa a ter vendedora e não tem outra origem (`attribution = 'seller'`).
+- Com mais de um criativo, nada é automático.

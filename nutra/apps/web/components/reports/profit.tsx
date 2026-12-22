@@ -48,10 +48,10 @@ export function SaleToProfit({ t, detail }: { t: ProfitRow; detail?: Partial<Rec
   const whole = bad ? out : t.sold; const left = bad ? t.sold : out; const right = Math.abs(t.profit);
   const outLabel = lost > 0 ? 'Custos e perdas' : 'Custos';
   const line = (key: string, label: string, v: number, sub: React.ReactNode, tone: string) => (
-    <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,230px)_minmax(0,1fr)_auto]">
+    <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,230px)_minmax(0,1fr)_8rem]">
       <span className="min-w-0 text-sm font-semibold text-forest-900">{label}{sub && <span className="block text-xs font-normal text-forest-500">{sub}</span>}</span>
       <span className="order-last col-span-2 h-2 rounded-full bg-forest-50 sm:order-none sm:col-span-1" aria-hidden><span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(1, (v / top) * 100)}%` }} /></span>
-      <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-forest-900 sm:min-w-28">{formatBRL(v)}<span className="block text-xs font-normal text-forest-500">{t.sold > 0 ? `${pct(v, t.sold)} da venda` : ''}</span></span>
+      <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-forest-900">{formatBRL(v)}<span className="block text-xs font-normal text-forest-500">{t.sold > 0 ? `${pct(v, t.sold)} da venda` : ''}</span></span>
     </li>
   );
   return (

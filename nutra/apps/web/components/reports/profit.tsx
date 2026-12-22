@@ -7,7 +7,7 @@ import { EmptyState, Stat } from '@/components/ui/page-header';
 import { importFreightAction, saveCostAction } from '@/app/(app)/relatorios/actions';
 
 export const COST_PARTS = [
-  ['product', 'Produto'], ['freight', 'Frete'], ['ads', 'Tráfego pago'], ['salary', 'Salário fixo'], ['commission', 'Comissão'], ['tools', 'Ferramentas'], ['tax', 'Impostos'],
+  ['product', 'Produto'], ['freight', 'Frete'], ['handling', 'Logística'], ['ads', 'Tráfego pago'], ['salary', 'Salário fixo'], ['commission', 'Comissão'], ['tools', 'Ferramentas'], ['tax', 'Impostos'],
 ] as const;
 type Part = (typeof COST_PARTS)[number][0];
 const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—');
@@ -18,6 +18,7 @@ export function missingCosts(r: ProfitReport): string[] {
   const t = r.total; const out: string[] = [];
   if (t.missing) out.push(`frete de ${t.missing} pedido${t.missing === 1 ? '' : 's'} já enviado${t.missing === 1 ? '' : 's'}`);
   if (t.waiting) out.push(`frete de ${t.waiting} pedido${t.waiting === 1 ? '' : 's'} ainda não enviado${t.waiting === 1 ? '' : 's'}`);
+  if (r.handlingMissing) out.push(`logística de ${r.handlingMissing} pedido${r.handlingMissing === 1 ? '' : 's'}`);
   if (!r.configured.includes('payroll') && !t.salary) out.push('salário fixo');
   if (!r.commissionPlans) out.push('comissão'); else if (r.noSeller) out.push(`comissão de ${r.noSeller} pedido${r.noSeller === 1 ? '' : 's'} sem vendedora`);
   if (!r.configured.includes('software') && !t.tools) out.push('ferramentas');
@@ -93,7 +94,7 @@ function Profit({ v, net }: { v: number; net: number }) {
 
 /** Tabela única de custos e lucro. `all`: inclui as partes que são do período todo (tráfego, salário, ferramentas). */
 export function ProfitTable({ rows, total, head, all, label }: { rows: ProfitRow[]; total: ProfitRow; head: string; all?: boolean; label?: (r: ProfitRow) => React.ReactNode }) {
-  const parts = COST_PARTS.filter(([k]) => all || ['product', 'freight', 'commission', 'tax'].includes(k));
+  const parts = COST_PARTS.filter(([k]) => all || ['product', 'freight', 'handling', 'commission', 'tax'].includes(k));
   const sum = (k: Part) => rows.reduce((a, x) => a + x[k], 0);
   const profit = rows.reduce((a, x) => a + x.profit, 0); const net = rows.reduce((a, x) => a + x.net, 0);
   if (!rows.length) return <EmptyState title="Sem vendas no período" />;
@@ -121,7 +122,7 @@ export function ProfitTable({ rows, total, head, all, label }: { rows: ProfitRow
     </div>
   );
 }
-const OWN_NOTE = 'Sobra = venda − produto, frete, comissão e impostos do pedido. Tráfego, salário e ferramentas são do período todo e entram em Custos e lucro e em Por dia.';
+const OWN_NOTE = 'Sobra = venda − produto, frete, logística, comissão e impostos do pedido. Tráfego, salário e ferramentas são do período todo e entram em Custos e lucro e em Por dia.';
 
 export function KitsView({ r }: { r: ProfitReport }) {
   const kits = new Map(r.kits.map((k) => [k.key, k]));
@@ -151,12 +152,13 @@ export function OrdersView({ r }: { r: ProfitReport }) {
       <MissingNote r={r} />
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>Pedido</th><th>Kit</th><th>Vendedora</th><th className="text-right">Vendido</th><th className="text-right">Sobra</th><th className="text-right">Produto</th><th className="text-right">Frete</th><th className="text-right">Comissão</th><th className="text-right">Impostos</th></tr></thead>
+          <thead><tr><th>Pedido</th><th>Kit</th><th>Vendedora</th><th className="text-right">Vendido</th><th className="text-right">Sobra</th><th className="text-right">Produto</th><th className="text-right">Frete</th><th className="text-right">Logística</th><th className="text-right">Comissão</th><th className="text-right">Impostos</th></tr></thead>
           <tbody>{r.orders.map((o) => (
             <tr key={o.id}>
               <td className="whitespace-nowrap"><Link href={`/pedidos/${o.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{o.number}</Link><span className="block text-[11px] text-forest-400">{brDate(o.day)}{o.code && ` · ${o.code}`}</span></td>
               <td className="min-w-40">{o.kit}</td><td className="text-xs">{o.seller}</td><td className={CLASS_NUM}>{formatBRL(o.sold)}<Sub>{o.received > 0 && `${formatBRL(o.received)} pago`}</Sub></td><Profit v={o.profit} net={o.net} /><Money v={o.product} />
               <td className={CLASS_NUM}>{o.freightState === 'ok' ? formatBRL(o.freight) : <span className={`text-xs ${o.freightState === 'missing' ? 'font-semibold text-amber-700' : 'text-forest-400'}`}>{FREIGHT[o.freightState]}</span>}</td>
+              <td className={CLASS_NUM}>{o.handling !== null ? formatBRL(o.handling) : <span className="text-xs text-forest-400">{o.freightState === 'waiting' ? 'aguarda envio' : 'sem valor'}</span>}</td>
               <Money v={o.commission} /><Money v={o.tax} />
             </tr>))}
           </tbody>
@@ -176,6 +178,7 @@ export function CostsView({ r, canManage }: { r: ProfitReport; canManage: boolea
   const from: Record<Part, React.ReactNode> = {
     product: 'custo de cada frasco, no cadastro do produto',
     freight: t.waiting + t.missing ? [t.missing && `${t.missing} já enviado${t.missing > 1 ? 's' : ''} sem valor`, t.waiting && `${t.waiting} aguardando envio`].filter(Boolean).join(' · ') : 'informado em todos os pedidos',
+    handling: `separação e despacho, cobrados pela 123log${r.handlingMissing ? ` · ${r.handlingMissing} já enviado${r.handlingMissing > 1 ? 's' : ''} sem valor` : ''}`,
     ads: r.configured.includes('marketing') ? 'das contas de anúncio conectadas' : t.ads ? 'das Despesas lançadas' : 'sem gasto no período',
     salary: monthly('salary'),
     commission: !r.commissionPlans ? 'ainda não definida' : <>{r.commissionBp !== null ? `${bp(r.commissionBp)} sobre pedidos pagos` : 'pelo plano de cada pessoa'}{r.noSeller > 0 && ` · ${r.noSeller} pedido(s) sem vendedora`}</>,
@@ -211,11 +214,11 @@ export function CostsView({ r, canManage }: { r: ProfitReport; canManage: boolea
             {field('tools', 'Ferramentas, total por mês (R$)', 'Ex.: 300,00', reais('tools'))}
             {field('tax', 'Impostos (% da venda)', 'Ex.: 6', reais('tax').replace(/,00$/, ''))}
           </div>
-          <p className="text-xs text-forest-500">Custo do frasco em <Link href="/produtos" className="font-semibold text-leaf-700 hover:underline">Produtos</Link> · percentual da vendedora em <Link href="/equipe/comissoes" className="font-semibold text-leaf-700 hover:underline">Comissões</Link> · frete em cada pedido ou pelo relatório abaixo.</p>
+          <p className="text-xs text-forest-500">Custo do frasco em <Link href="/produtos" className="font-semibold text-leaf-700 hover:underline">Produtos</Link> · percentual da vendedora em <Link href="/equipe/comissoes" className="font-semibold text-leaf-700 hover:underline">Comissões</Link> · frete e logística pelo relatório abaixo.</p>
           <details className="rounded-2xl border border-forest-100 p-4">
-            <summary className="cursor-pointer text-sm font-semibold text-forest-900">Trazer os fretes do relatório da 123log</summary>
-            <ActionForm action={importFreightAction} submit="Gravar fretes" reset className="mt-3 space-y-3">
-              <p className="text-xs text-forest-500">A 123log não envia o frete pela integração; ele aparece no painel deles, em Financeiro › Relatório, depois do envio. Selecione a tabela inteira, com a linha dos títulos, copie e cole aqui, ou escolha o arquivo em CSV.</p>
+            <summary className="cursor-pointer text-sm font-semibold text-forest-900">Trazer frete e logística do relatório da 123log</summary>
+            <ActionForm action={importFreightAction} submit="Gravar valores" reset className="mt-3 space-y-3">
+              <p className="text-xs text-forest-500">A 123log não envia o frete nem a logística pela integração; os dois aparecem no painel deles, em Financeiro › Relatório, depois do envio. Selecione a tabela inteira, com a linha dos títulos, copie e cole aqui, ou escolha o arquivo em CSV.</p>
               <label className="label">Tabela copiada<textarea name="text" rows={4} className="input mt-1 font-mono text-xs" /></label>
               <label className="label">Ou o arquivo CSV<input type="file" name="file" accept=".csv,.txt,text/csv" className="input mt-1" /></label>
             </ActionForm>

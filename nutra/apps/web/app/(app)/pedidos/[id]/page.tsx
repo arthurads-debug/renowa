@@ -200,6 +200,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                     defaultValue={o.freightCostCents === null ? '' : (o.freightCostCents / 100).toFixed(2).replace('.', ',')} />
                 </ActionForm>
               ) : <p className="text-sm">{o.freightCostCents === null ? 'Ainda não informado.' : formatBRL(o.freightCostCents)}</p>}
+              {o.handlingCostCents !== null && <p className="mt-3 flex justify-between text-sm"><span className="text-forest-500">Logística da 123log</span><span className="tabular-nums">{formatBRL(o.handlingCostCents)}</span></p>}
             </section>
           )}
           {canCancel && (

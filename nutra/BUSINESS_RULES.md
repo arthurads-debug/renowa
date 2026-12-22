@@ -52,3 +52,8 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 - O que passar do preço do kit vira taxa, no lançamento (só no cartão) e na importação da 123log/AfterPay. Abaixo do preço é desconto e fica como veio.
 - Alterar valor (página do pedido): a gestão, com motivo; quem vendeu, só no rascunho. Pedido pago, estornado, cancelado ou com nota fiscal não muda. Cada mudança fica em `order_value_changes`.
 - Para a 123log vai o que o cliente paga (venda + taxa). Pedido já enviado não é atualizado lá.
+
+## Logística da 123log (definido em 21/12/2026)
+- Além do frete, a 123log cobra "Logística" (separação e despacho) por pedido. É um custo próprio, `orders.handling_cost_cents`, somado aos custos em todos os relatórios e sempre mostrado separado do frete.
+- Só vale o valor lido no relatório da 123log (coluna Logística); vazio quer dizer que ainda não foi cobrada. Nada é estimado.
+- Termo/Boleto e Split, do mesmo relatório, estavam zerados e ainda não são lidos.

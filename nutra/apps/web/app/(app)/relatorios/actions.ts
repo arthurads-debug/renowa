@@ -19,6 +19,6 @@ export async function importFreightAction(_: ActionState, f: FormData): Promise<
     const r = await asCurrentUser((tx, c) => importFreightReport(tx, c.org.organizationId, text));
     for (const p of PATHS) revalidatePath(p);
     const un = r.unknown.length ? ` ${r.unknown.length} não encontrado(s) no Nutra: ${r.unknown.slice(0, 5).join(', ')}${r.unknown.length > 5 ? '…' : ''}.` : '';
-    return { ok: r.saved + r.same > 0, message: `${r.saved} frete(s) gravado(s)${r.same ? `, ${r.same} já estava(m) certo(s)` : ''}.${un}` };
+    return { ok: r.saved + r.same > 0, message: `${r.saved} pedido(s) atualizado(s)${r.same ? `, ${r.same} já estava(m) certo(s)` : ''}.${un}` };
   } catch (e) { unstable_rethrow(e); return toState(e); }
 }

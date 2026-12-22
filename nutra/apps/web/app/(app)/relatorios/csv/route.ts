@@ -35,12 +35,12 @@ export async function GET(req: NextRequest) {
       // número calculado aqui: sem a proteção de fórmula, que estragaria os negativos
       const m = (...v: number[]) => v.map((x) => `"${money(x)}"`);
       const [head, body] = group === 'pedido' ? [
-        ['Pedido', 'Número na 123log', 'Data', 'Kit', 'Vendedora', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Comissão (R$)', 'Impostos (R$)', 'Sobra (R$)'],
-        r.orders.map((o) => [o.number, cell(o.code ?? ''), cell(o.day), cell(o.kit), cell(o.seller), o.units, ...m(o.sold, o.received, o.product), cell(o.freightState === 'ok' ? money(o.freight) : ''), ...m(o.commission, o.tax, o.profit)]),
+        ['Pedido', 'Número na 123log', 'Data', 'Kit', 'Vendedora', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Logística (R$)', 'Comissão (R$)', 'Impostos (R$)', 'Sobra (R$)'],
+        r.orders.map((o) => [o.number, cell(o.code ?? ''), cell(o.day), cell(o.kit), cell(o.seller), o.units, ...m(o.sold, o.received, o.product), cell(o.freightState === 'ok' ? money(o.freight) : ''), cell(money(o.handling)), ...m(o.commission, o.tax, o.profit)]),
       ] : [
-        [{ kit: 'Kit', seller: 'Vendedora' }[group] ?? 'Dia', 'Pedidos', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Pedidos sem valor de frete',
+        [{ kit: 'Kit', seller: 'Vendedora' }[group] ?? 'Dia', 'Pedidos', 'Frascos', 'Vendido (R$)', 'Recebido (R$)', 'Produto (R$)', 'Frete (R$)', 'Pedidos sem valor de frete', 'Logística (R$)',
           ...(group === 'day' ? ['Tráfego pago (R$)', 'Salário fixo (R$)', 'Ferramentas (R$)', 'Outras despesas (R$)'] : []), 'Comissão (R$)', 'Impostos (R$)', group === 'day' ? 'Lucro (R$)' : 'Sobra (R$)'],
-        (group === 'kit' ? r.kits : group === 'seller' ? r.sellers : r.days).map((x) => [cell(x.label), x.orders, x.units, ...m(x.sold, x.received, x.product, x.freight), x.waiting + x.missing,
+        (group === 'kit' ? r.kits : group === 'seller' ? r.sellers : r.days).map((x) => [cell(x.label), x.orders, x.units, ...m(x.sold, x.received, x.product, x.freight), x.waiting + x.missing, ...m(x.handling),
           ...(group === 'day' ? m(x.ads, x.salary, x.tools, x.other) : []), ...m(x.commission, x.tax, x.profit)]),
       ];
       return new NextResponse('\uFEFF' + [head.map(cell).join(';'), ...body.map((x) => x.join(';'))].join('\r\n'), { headers: {

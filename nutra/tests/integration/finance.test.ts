@@ -136,7 +136,7 @@ d('Fase 7 · Financeiro (Postgres real)', () => {
     expect(r.grossProfitCents).toBe(r.netRevenueCents - r.cogsCents);
     expect(r.expenses.rent).toBe(150000);
     expect(r.expenses.marketing).toBeUndefined(); // cancelada não entra
-    expect(r.resultCents).toBe(r.grossProfitCents - r.freightCostCents - r.commissionsCents - r.expensesTotalCents);
+    expect(r.resultCents).toBe(r.grossProfitCents - r.freightCostCents - r.handlingCostCents - r.commissionsCents - r.expensesTotalCents);
     await expect(asUser(db, seller.id, (tx) => dre(tx, org, period))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(asUser(db, fin.id, (tx) => dre(tx, org, { from: '2020-01-01', to: '2025-01-01' }))).rejects.toThrow();
   });

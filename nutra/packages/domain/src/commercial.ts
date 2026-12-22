@@ -214,6 +214,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       conversationId: o.conversation_id as string | null, campaignId: o.campaign_id as string | null, campaignName: o.campaign_name as string | null,
       attribution: o.attribution as string | null, paymentMethod: (o.payment_method as string | null) ?? null, sellerUserId: o.seller_user_id as string | null,
       paidBy: paidBy.map((p) => ({ method: p.method, cents: n(p.cents) })),
+      handlingCostCents: !canFinance || o.handling_cost_cents === null || o.handling_cost_cents === undefined ? null : n(o.handling_cost_cents),
       freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
     items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, productId: i.product_id as string | null, kitId: i.kit_id as string | null, kitLabel: i.kit_label as string | null })),

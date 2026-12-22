@@ -493,3 +493,8 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | "Trazer os fretes do relatório da 123log" lê a tabela como ela sai do painel de verdade | ✅ conferido com o relatório real | `freight-report.test.ts` |
 | Pedido confirmado sem código de rastreio no 2º dia útil: aviso à gestão e a quem vendeu, uma vez, das 9h às 20h | ✅ | `public.tracking_watch`; `tracking-watch.test.ts` |
 | Frete chegar sozinho | ❌ a API da 123log não informa (documentação relida em 22/12/2026) | INTEGRATIONS.md |
+
+## Logística da 123log nos custos (21/12/2026) — ✅ código e testes · ✅ migration `20261221001900_handling_cost` aplicada em produção (autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Logística por pedido, lida junto com o frete no relatório da 123log e somada em Custos e lucro, por kit, pedido, dia e vendedora, DRE, lucro por anúncio e CSV | ✅ | `profit-report.test.ts`, `freight-report.test.ts` |

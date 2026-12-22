@@ -94,7 +94,20 @@ d('Custos e lucro em 7 partes (Postgres real)', () => {
     const text = 'ID\tFrete\nMAN777\tR$ 31,40\nMAN000\tR$ 10,00';
     expect(await asUser(db, owner.id, (tx) => importFreightReport(tx, org, text))).toEqual({ saved: 1, same: 0, unknown: ['MAN000'] });
     expect(await asUser(db, owner.id, (tx) => importFreightReport(tx, org, text))).toMatchObject({ saved: 0, same: 1 });
-    expect((await report()).orders.find((x) => x.id === b)).toMatchObject({ freight: 3140, freightState: 'ok' });
+    expect((await report()).orders.find((x) => x.id === b)).toMatchObject({ freight: 3140, handling: null, freightState: 'ok' });
+    // com a coluna Logística: custo próprio, que sai do lucro do pedido, do total e da DRE
+    const before = await report(); const dreBefore = await asUser(db, owner.id, (tx) => dre(tx, org, { from: t, to: t }));
+    const full = 'ID\tFrete\tLogística\nMAN777\tR$ 31,40\tR$ 7,00';
+    expect(await asUser(db, owner.id, (tx) => importFreightReport(tx, org, full))).toMatchObject({ saved: 1, same: 0 });
+    expect(await asUser(db, owner.id, (tx) => importFreightReport(tx, org, full))).toMatchObject({ saved: 0, same: 1 });
+    expect(await asUser(db, owner.id, (tx) => importFreightReport(tx, org, text))).toMatchObject({ saved: 0, same: 1 }); // sem a coluna: não apaga
+    const after = await report(); const dreAfter = await asUser(db, owner.id, (tx) => dre(tx, org, { from: t, to: t }));
+    expect(after.total).toMatchObject({ handling: 700, freight: before.total.freight, profit: before.total.profit - 700 });
+    expect(after.handlingMissing).toBe(before.handlingMissing - 1);
+    const pick = (r: typeof after) => r.orders.find((x) => x.id === b)!;
+    expect(pick(after)).toMatchObject({ handling: 700, profit: pick(before).profit - 700 });
+    for (const g of [after.kits, after.sellers, after.days]) expect(g.reduce((s, x) => s + x.handling, 0)).toBe(700);
+    expect(dreAfter).toMatchObject({ handlingCostCents: 700, resultCents: dreBefore.resultCents - 700 });
   });
 
   it('permissões: só quem vê o financeiro lê o lucro; só quem gerencia define valores', async () => {

@@ -6,8 +6,8 @@ import { DomainError, guard } from './errors';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 
-/** As 7 partes do custo, mais as outras despesas lançadas. Tudo em centavos. */
-export interface Costs { product: number; freight: number; ads: number; salary: number; commission: number; tools: number; tax: number; other: number }
+/** As partes do custo (handling = logística da 123log, à parte do frete), mais as outras despesas lançadas. Tudo em centavos. */
+export interface Costs { product: number; freight: number; handling: number; ads: number; salary: number; commission: number; tools: number; tax: number; other: number }
 export interface ProfitRow extends Costs {
   key: string; label: string; orders: number; units: number; sold: number; net: number; received: number;
   /** Pedidos ainda não enviados (frete nem existe) e enviados sem o valor do frete. */ waiting: number; missing: number; profit: number;
@@ -15,18 +15,18 @@ export interface ProfitRow extends Costs {
 export interface ProfitKit extends ProfitRow { minSold: number; maxSold: number }
 export interface ProfitOrder {
   id: string; number: number; code: string | null; day: string; seller: string; kit: string; units: number; sold: number; net: number; received: number;
-  product: number; freight: number; freightState: 'ok' | 'waiting' | 'missing'; commission: number; tax: number; profit: number; logistics: string; financial: string;
+  product: number; freight: number; /** Logística da 123log; null = ainda não cobrada. */ handling: number | null; freightState: 'ok' | 'waiting' | 'missing'; commission: number; tax: number; profit: number; logistics: string; financial: string;
 }
 export type CostKind = 'salary' | 'tools' | 'tax';
 export interface ProfitReport {
   from: string; to: string; total: ProfitRow; days: ProfitRow[]; kits: ProfitKit[]; sellers: ProfitRow[]; orders: ProfitOrder[];
   /** Categorias de Despesas trocadas por valor definido ou pelos anúncios importados. */ configured: string[];
-  settings: { kind: CostKind; from: string; value: number }[]; commissionBp: number | null; commissionPlans: number; noSeller: number;
+  settings: { kind: CostKind; from: string; value: number }[]; commissionBp: number | null; commissionPlans: number; noSeller: number; /** Pedidos já enviados sem o valor da logística. */ handlingMissing: number;
 }
 
 type J = Record<string, unknown>;
 function row(x: J): ProfitRow {
-  const c: Costs = { product: n(x.product), freight: n(x.freight), ads: n(x.ads), salary: n(x.salary), commission: n(x.commission), tools: n(x.tools), tax: n(x.tax), other: n(x.other) };
+  const c: Costs = { product: n(x.product), freight: n(x.freight), handling: n(x.handling), ads: n(x.ads), salary: n(x.salary), commission: n(x.commission), tools: n(x.tools), tax: n(x.tax), other: n(x.other) };
   const net = n(x.net);
   return { key: String(x.key ?? 'total'), label: String(x.label ?? 'Total'), orders: n(x.orders), units: n(x.units), sold: n(x.sold), net, received: n(x.received),
     waiting: n(x.waiting), missing: n(x.missing), ...c, profit: net - Object.values(c).reduce((a, b) => a + b, 0) };
@@ -45,12 +45,12 @@ export async function profitReport(tx: Tx, org: string, raw: unknown): Promise<P
     orders: j.orders!.map((x) => {
       const r = row(x);
       return { id: String(x.id), number: n(x.number), code: (x.code as string | null) ?? null, day: String(x.d), seller: String(x.seller), kit: String(x.kit), units: r.units, sold: r.sold, net: r.net,
-        received: r.received, product: r.product, freight: r.freight, freightState: x.freight_state as ProfitOrder['freightState'], commission: r.commission, tax: r.tax, profit: r.profit,
+        received: r.received, product: r.product, freight: r.freight, handling: x.handling === null || x.handling === undefined ? null : r.handling, freightState: x.freight_state as ProfitOrder['freightState'], commission: r.commission, tax: r.tax, profit: r.profit,
         logistics: String(x.logistics), financial: String(x.financial) };
     }),
     configured: j.configured as unknown as string[],
     settings: j.settings!.map((x) => ({ kind: x.kind as CostKind, from: String(x.from), value: n(x.value) })),
-    commissionBp: j.commission_bp === null ? null : n(j.commission_bp), commissionPlans: n(j.commission_plans), noSeller: n(j.no_seller),
+    commissionBp: j.commission_bp === null ? null : n(j.commission_bp), commissionPlans: n(j.commission_plans), noSeller: n(j.no_seller), handlingMissing: n((j.total as unknown as J).handling_missing),
   };
 }
 
@@ -63,10 +63,10 @@ export async function saveCostSetting(tx: Tx, org: string, raw: unknown): Promis
 
 const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 /**
- * Relatório financeiro da 123log copiado da tela ou exportado em CSV → número do pedido e frete.
+ * Relatório financeiro da 123log copiado da tela ou exportado em CSV → número do pedido, frete e logística (null sem a coluna).
  * Exige o cabeçalho (ID e Frete): sem ele não dá para saber qual coluna é o frete.
  */
-export function parseFreightReport(text: string): { number: string; cents: number }[] {
+export function parseFreightReport(text: string): { number: string; cents: number; handling: number | null }[] {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
   const sep = ['\t', ';', ','].find((s) => lines.some((l) => { const c = l.split(s).map((x) => plain(x.replace(/"/g, ''))); return c.includes('id') && c.includes('frete'); }));
   const split = (l: string) => {
@@ -77,8 +77,11 @@ export function parseFreightReport(text: string): { number: string; cents: numbe
   };
   if (!sep) throw new DomainError('invalid', 'Não achei as colunas "ID" e "Frete". Copie a tabela inteira, com a linha dos títulos.');
   const at = lines.findIndex((l) => { const c = split(l).map(plain); return c.includes('id') && c.includes('frete'); });
-  const head = split(lines[at]!).map(plain); const id = head.indexOf('id'); const fr = head.indexOf('frete');
-  const out = new Map<string, number>();
+  const head = split(lines[at]!).map(plain); const id = head.indexOf('id'); const fr = head.indexOf('frete'); const lg = head.indexOf('logistica');
+  const out = new Map<string, { cents: number; handling: number | null }>();
+  const read = (v: string, what: string, number: string) => {
+    try { return Math.abs(parseBRL(v.replace(/\u00a0/g, ' '))); } catch { throw new DomainError('invalid', `Não entendi ${what} do pedido ${number.slice(0, 40)}: "${v.slice(0, 20)}".`); }
+  };
   // Na tabela copiada do painel, a célula da transportadora quebra a linha do pedido em pedaços, com ou sem tabulação entre eles.
   // Pedaço novo só começa um pedido se tiver colunas e não começar por um valor em dinheiro.
   const money = /^-?(R\$\s*)?[\d.]*\d,\d{2}$/;
@@ -99,12 +102,11 @@ export function parseFreightReport(text: string): { number: string; cents: numbe
     }
     const number = (c[id] ?? '').replace(/^#/, ''); const v = c[fr] ?? '';
     if (!number || !v) continue;
-    let cents: number;
-    try { cents = Math.abs(parseBRL(v.replace(/\u00a0/g, ' '))); } catch { throw new DomainError('invalid', `Não entendi o frete do pedido ${number.slice(0, 40)}: "${v.slice(0, 20)}".`); }
-    out.set(number, cents);
+    const h = lg < 0 ? '' : (c[lg] ?? '');
+    out.set(number, { cents: read(v, 'o frete', number), handling: h && h !== '-' ? read(h, 'a logística', number) : null });
   }
   if (!out.size) throw new DomainError('invalid', 'O relatório não tem nenhum pedido com frete.');
-  return [...out].map(([number, cents]) => ({ number, cents }));
+  return [...out].map(([number, x]) => ({ number, ...x }));
 }
 
 export async function importFreightReport(tx: Tx, org: string, text: string): Promise<{ saved: number; same: number; unknown: string[] }> {

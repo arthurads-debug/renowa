@@ -73,9 +73,9 @@ d('Fase 6 · Conexão Meta/Google Ads no estilo UTMify (Postgres real)', () => {
     expect(await asService(db, (tx) => storeAdSync(tx, org, brl.id, ago(89), today(), rows, 'BRL'))).toBe(3);
     // conta em dólar: a importação já grava em reais (US$ 10,00 × PTAX 5,73440 = R$ 57,34) e guarda a cotação usada
     await asService(db, (tx) => storeAdSync(tx, org, usd.id, ago(89), today(), [{ day: ago(1), campaignId: '777', campaignName: 'Dólar', spendCents: 5734, impressions: 1, clicks: 1 }], 'USD'));
-    expect(await asService(db, (tx) => storeAdFx(tx, org, usd.id, 'USD', [{ day: ago(1), rate: '5.73440', quoteDate: ago(1), bulletin: 'Fechamento' }]))).toBe(1);
-    expect((await asUser(db, owner.id, (tx) => tx.query('select currency, rate::text, bulletin from public.ad_fx_daily where ad_account_id = $1', [usd.id]))).rows)
-      .toEqual([{ currency: 'USD', rate: '5.73440', bulletin: 'Fechamento' }]);
+    expect(await asService(db, (tx) => storeAdFx(tx, org, usd.id, 'USD', [{ day: ago(1), rate: '5.73440', quoteDate: ago(1), bulletin: 'Fechamento' }], 350))).toBe(1);
+    expect((await asUser(db, owner.id, (tx) => tx.query('select currency, rate::text, bulletin, iof_bp from public.ad_fx_daily where ad_account_id = $1', [usd.id]))).rows)
+      .toEqual([{ currency: 'USD', rate: '5.73440', bulletin: 'Fechamento', iof_bp: 350 }]);
     await expect(asUser(db, seller.id, (tx) => storeAdFx(tx, org, usd.id, 'USD', [{ day: ago(1), rate: '1.00000', quoteDate: ago(1), bulletin: 'Fechamento' }]))).rejects.toThrow();
     await expect(asService(db, (tx) => storeAdFx(tx, org, usd.id, 'BRL', [{ day: ago(1), rate: '1.00000', quoteDate: ago(1), bulletin: 'Fechamento' }]))).rejects.toThrow();
 

@@ -380,7 +380,7 @@ Documento do módulo: `docs/AUTOMACOES_FLUXOS.md` (auditoria, arquitetura, ADRs,
 | Conta em dólar (ou outra moeda cotada pelo BC) entra no relatório convertida para reais pela PTAX de venda do dia do gasto | ✅ código · testes | `tests/unit/ptax.test.ts`, `tests/integration/ads.test.ts` |
 | Cotação usada em cada dia guardada (`ad_fx_daily`, só leitura para quem vê marketing) | ✅ | `tests/integration/ads.test.ts` |
 | Hoje antes do fechamento usa o último boletim do dia; ajusta sozinho na reimportação de cada minuto | ✅ | `tests/unit/ptax.test.ts` |
-| IOF e taxa do cartão não entram (cotação oficial, não valor da fatura) | 🟡 conhecido | INTEGRATIONS.md |
+| IOF de 3,5% somado à cotação do dia (22/12/2026, migration `20261222000400_ads_iof` aplicada em produção, autorizado); a margem do banco no câmbio do cartão não entra | ✅ · 🟡 margem | `ptax.test.ts`, INTEGRATIONS.md |
 | Vários perfis do Facebook na mesma empresa, cada um com suas contas, somando no mesmo relatório | ✅ já existia; botão "Adicionar outro perfil do Facebook" e explicação na tela | Conexões |
 | Outros perfis/clientes só conseguem entrar depois de o app Renowa Nutra ser publicado com acesso avançado (antes disso, só quem tem função no app ou na BM Renowa) | ⏳ publicar o app | INTEGRATIONS.md |
 | Login feito com o app anterior pede para conectar de novo (em vez de "tente em alguns minutos") | ✅ | `tests/unit/ads.test.ts` |

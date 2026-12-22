@@ -38,10 +38,13 @@ describe('PTAX (cotação do Banco Central)', () => {
   });
 
   it('converte centavos com inteiros (sem erro de ponto flutuante), arredondando meio para cima', () => {
-    expect(ptax.convertCents(1000, '5.73440')).toBe(5734);
-    expect(ptax.convertCents(1, '5.73500')).toBe(6); // 5,735 centavos → 6
+    expect(ptax.IOF_BP).toBe(350);
+    expect(ptax.convertCents(1000, '5.73440')).toBe(5935); // US$ 10,00 × 5,7344 × 1,035 = 59,351
+    expect(ptax.convertCents(1000, '5.73440', 0)).toBe(5734);
+    expect(ptax.convertCents(1, '5.73500', 0)).toBe(6); // 5,735 centavos → 6
     expect(ptax.convertCents(0, '5.73440')).toBe(0);
-    expect(ptax.convertCents(123456789012, '5.73440')).toBe(707950610910);
+    expect(ptax.convertCents(123456789012, '5.73440', 0)).toBe(707950610910);
+    expect(() => ptax.convertCents(100, '5.73440', -1)).toThrow();
     expect(() => ptax.convertCents(100, '5.7')).toThrow();
   });
 });

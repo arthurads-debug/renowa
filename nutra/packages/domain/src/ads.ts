@@ -148,9 +148,9 @@ export async function storeAdSync(tx: Tx, org: string, accountId: string, from: 
   return Number(out[0]!.n);
 }
 
-/** Cotação usada em cada dia de uma conta em moeda estrangeira (o gasto já foi gravado em reais). */
-export async function storeAdFx(tx: Tx, org: string, accountId: string, currency: string, rates: { day: string; rate: string; quoteDate: string; bulletin: string }[]): Promise<number> {
-  const payload = rates.slice(0, 1000).map((r) => ({ day: r.day, currency, rate: r.rate, quote_date: r.quoteDate, bulletin: r.bulletin }));
+/** Cotação e IOF usados em cada dia de uma conta em moeda estrangeira (o gasto já foi gravado em reais). */
+export async function storeAdFx(tx: Tx, org: string, accountId: string, currency: string, rates: { day: string; rate: string; quoteDate: string; bulletin: string }[], iofBp = 0): Promise<number> {
+  const payload = rates.slice(0, 1000).map((r) => ({ day: r.day, currency, rate: r.rate, quote_date: r.quoteDate, bulletin: r.bulletin, iof_bp: iofBp }));
   const { rows: out } = await guard(tx.query<{ n: number }>('select public.ad_fx_store($1,$2,$3::jsonb) as n', [org, accountId, JSON.stringify(payload)]));
   return Number(out[0]!.n);
 }

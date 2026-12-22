@@ -100,13 +100,13 @@ export async function syncAccount(run: Runner, org: string, accountId: string, o
       res = await googleAds.googleDaily(c.google, await googleAds.googleAccessToken(c.google, secret), acc.externalId, acc.managerId, from, to);
     }
     const currency = res.currency ?? acc.currency;
-    // Conta em outra moeda (ex.: USD): o gasto de cada dia vira reais pela PTAX de venda daquele dia (Banco Central).
+    // Conta em outra moeda (ex.: USD): o gasto de cada dia vira reais pela PTAX de venda daquele dia (Banco Central) + IOF.
     const foreign = currency && currency !== 'BRL' ? currency : null;
     const rates = foreign ? await ptax.ptaxDailyRates(foreign, from, to, fetch, acc.provider) : [];
     const rateOf = new Map(rates.map((r) => [r.day, r.rate]));
     const rows = foreign ? res.rows.map((r) => ({ ...r, spendCents: ptax.convertCents(r.spendCents, rateOf.get(r.day)!) })) : res.rows;
     const n = await run((tx) => storeAdSync(tx, org, accountId, from, to, rows, currency));
-    if (foreign) await run((tx) => storeAdFx(tx, org, accountId, foreign, rates));
+    if (foreign) await run((tx) => storeAdFx(tx, org, accountId, foreign, rates, ptax.IOF_BP));
     // lista vazia também vale: todas as campanhas foram excluídas ou arquivadas
     if (res.campaigns) await run((tx) => storeAdCampaignStatus(tx, org, accountId, res.campaigns!));
     if (!res.rows.length && res.emptyReason) {

@@ -9,6 +9,9 @@
  */
 import { AdsApiError } from './ads';
 
+/** IOF das compras no exterior, em pontos-base (3,5%): vai junto com a cotação do dia no gasto com anúncios. */
+export const IOF_BP = 350;
+
 const BASE = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata';
 
 export type Bulletin = 'Fechamento' | 'Intermediário' | 'Abertura';
@@ -64,10 +67,10 @@ export async function ptaxDailyRates(currency: string, from: string, to: string,
   return out;
 }
 
-/** Converte centavos da moeda estrangeira em centavos de real (inteiros, arredondamento meio para cima). */
-export function convertCents(cents: number, rate: string): number {
+/** Converte centavos da moeda estrangeira em centavos de real, com o IOF (inteiros, um arredondamento só, meio para cima). */
+export function convertCents(cents: number, rate: string, iofBp = IOF_BP): number {
   const m = /^(\d+)\.(\d{5})$/.exec(rate);
-  if (!m || !Number.isSafeInteger(cents) || cents < 0) throw new Error('conversão inválida');
+  if (!m || !Number.isSafeInteger(cents) || cents < 0 || !Number.isInteger(iofBp) || iofBp < 0) throw new Error('conversão inválida');
   const r = BigInt(m[1]! + m[2]!); // taxa × 100000
-  return Number((BigInt(cents) * r + 50_000n) / 100_000n);
+  return Number((BigInt(cents) * r * BigInt(10_000 + iofBp) + 500_000_000n) / 1_000_000_000n);
 }

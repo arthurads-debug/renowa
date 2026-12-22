@@ -70,7 +70,7 @@ function ChooseAccounts({ loginId, label, provider, accounts }: { loginId: strin
                   <input type="checkbox" name="accountIds" value={a.id} defaultChecked={anyEnabled ? a.enabled : (a.status ?? 'Ativa') === 'Ativa'} className="h-5 w-5 accent-brand-600" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-forest-900">{a.name}</span>
-                    <span className="block text-xs text-forest-400">{a.externalId}{a.currency ? ` · ${a.currency}` : ''}{a.status ? ` · ${a.status}` : ''}{fx ? ' · convertida para reais pela cotação do dia (PTAX)' : ''}</span>
+                    <span className="block text-xs text-forest-400">{a.externalId}{a.currency ? ` · ${a.currency}` : ''}{a.status ? ` · ${a.status}` : ''}{fx ? ' · convertida para reais pela cotação do dia + 3,5% de IOF' : ''}</span>
                   </span>
                 </label>
               </li>);

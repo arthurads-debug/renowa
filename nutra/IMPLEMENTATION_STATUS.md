@@ -498,3 +498,8 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Item | Estado | Evidência |
 |---|---|---|
 | Logística por pedido, lida junto com o frete no relatório da 123log e somada em Custos e lucro, por kit, pedido, dia e vendedora, DRE, lucro por anúncio e CSV | ✅ | `profit-report.test.ts`, `freight-report.test.ts` |
+
+## Valor exato por produto e kit (22/12/2026) — ✅ código e testes · ✅ migration `20261222000100_item_net_value` aplicada em produção (autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Mais vendidos (visão geral e painel da vendedora), relatório completo, vendas por produto e estoque somam a parte exata de cada item no pedido, com desconto e sem centavo de arredondamento | ✅ conferido em produção | `private.item_net`; `sale-value.test.ts` |

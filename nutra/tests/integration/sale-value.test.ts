@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addCommissionVersion, addMember, changeOrderValue, createCommissionPlan, createCustomer, createOrder, createOrganization, dre, financeSummary, getOrder, listOrders, log123Import, log123Save,
+  addCommissionVersion, addMember, changeOrderValue, createCommissionPlan, createCustomer, createOrder, createOrganization, dashboardSummary, dre, financeSummary, getOrder, listOrders, log123Import, log123Save, ownerReport, salesReport,
   profitReport, quickOrder, receiveOrder, saveKit, saveProduct, sellerDashboard, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
@@ -133,6 +133,27 @@ d('Valor da venda × taxa do parcelamento (Postgres real)', () => {
     const x = await asUser(db, owner.id, (tx) => dre(tx, o2, period));
     expect(x).toMatchObject({ netRevenueCents: 48800, commissionsCents: 2440, cashInCents: 48800 });
     expect(JSON.stringify(await asUser(db, seller.id, (tx) => sellerDashboard(tx, o2, period)))).not.toContain('53132');
+  });
+
+  it('mais vendidos e relatórios por produto somam exatamente o que foi vendido, com desconto e sem centavo de arredondamento', async () => {
+    const o3 = await asUser(db, owner.id, (tx) => createOrganization(tx, { name: 'Itens', slug: uniqueSlug('vv3') }));
+    const a1 = await asUser(db, owner.id, (tx) => saveProduct(tx, o3, null, { sku: 'A', name: 'Frasco A', priceCents: '122,00', active: 'on' }));
+    const b1 = await asUser(db, owner.id, (tx) => saveProduct(tx, o3, null, { sku: 'B', name: 'Frasco B', priceCents: '99,99', active: 'on' }));
+    const kit = await asUser(db, owner.id, (tx) => saveKit(tx, o3, null, { sku: 'K6', name: 'Kit 6', priceCents: '688,00', active: 'on', items: [{ productId: a1, quantity: 6 }] }));
+    const put = (over: Record<string, unknown>) => asUser(db, owner.id, (tx) => quickOrder(tx, o3, { name: 'Cliente', phone: `9196000${1000 + n++}`, ...address, discountCents: '0', shippingCents: '0', paymentMethod: 'pix', ...over }));
+    await put({ items: [{ productId: a1, quantity: 6 }], agreedCents: '688,00' });
+    await put({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '650,00' });
+    const mixed = await put({ items: [{ productId: a1, quantity: 3 }, { productId: b1, quantity: 7 }], agreedCents: '333,33' });
+    const period = { from: today(), to: today() }; const total = 68800 + 65000 + 33333;
+    const sum = (xs: { cents: number }[]) => xs.reduce((s, x) => s + x.cents, 0);
+    const dash = await asUser(db, owner.id, (tx) => dashboardSummary(tx, o3, period));
+    expect(dash.topProducts.find((x) => x.name === 'Kit 6')).toMatchObject({ cents: 68800 + 65000 });
+    expect(sum(dash.topProducts)).toBe(total);
+    expect(sum((await asUser(db, owner.id, (tx) => ownerReport(tx, o3, period))).products)).toBe(total);
+    expect(sum((await asUser(db, owner.id, (tx) => sellerDashboard(tx, o3, period))).topProducts)).toBe(total);
+    expect((await asUser(db, owner.id, (tx) => salesReport(tx, o3, { ...period, group: 'product' }))).rows.reduce((s, x) => s + x.totalCents, 0)).toBe(total);
+    const parts = await asService(db, (tx) => tx.query('select sum(private.item_net(id)) as s, count(*) as n from public.order_items where order_id = $1', [mixed]));
+    expect(parts.rows[0]).toEqual({ s: '33333', n: '2' });
   });
 
   it('correção dos pedidos antigos: separa a taxa uma vez, guarda o valor de antes e não toca no resto', async () => {

@@ -1,6 +1,6 @@
 import { ownerReport, profitReport, salesReport, stockReport, type OwnerReport, type ProfitReport, type StockReportRow } from '@nutra/domain';
 import { Donut, Heatmap, TrendChart } from '@/components/reports/charts';
-import { CostsView, DaysView, KitsView, MissingNote, OrdersView, SellersView, Waterfall, costTotal } from '@/components/reports/profit';
+import { CostsView, DaysView, KitsView, MissingNote, OrdersView, SellersView, SaleToProfit, costTotal } from '@/components/reports/profit';
 import { Icon } from '@/components/ui/icons';
 import Link from 'next/link';
 import { formatBRL } from '@nutra/shared';
@@ -283,7 +283,7 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
       {p && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <Card title="Da venda ao lucro" icon="wallet" aside={<Link href={tab('custos')} className="font-semibold text-leaf-700 hover:underline">ver os custos →</Link>}>
-            <div className="space-y-4"><Waterfall t={p.total} /><MissingNote r={p} /></div>
+            <div className="space-y-4"><SaleToProfit t={p.total} /><MissingNote r={p} /></div>
           </Card>
           <Card title="Kits vendidos" icon="box" aside={<Link href={tab('kit')} className="font-semibold text-leaf-700 hover:underline">ver por kit →</Link>}>
             <BarList empty="Sem vendas no período." rows={p.kits.slice(0, 8).map((x) => ({ label: x.label, value: x.orders, right: `${x.orders} pedido${x.orders === 1 ? '' : 's'}`,

@@ -30,29 +30,56 @@ export function MissingNote({ r }: { r: ProfitReport }) {
   return <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">O lucro ainda vai mudar. Falta: {m.join(', ')}.</p>;
 }
 
-/** Da venda ao lucro: cada custo come um pedaço da barra anterior. */
-export function Waterfall({ t }: { t: ProfitRow }) {
-  if (t.sold <= 0 && costTotal(t) <= 0) return <p className="text-sm text-forest-400">Sem vendas nem custos no período.</p>;
-  let run = t.sold;
-  const steps: { label: string; from: number; to: number; v: number; kind: 'in' | 'cost' | 'out' }[] = [{ label: 'Vendido', from: 0, to: t.sold, v: t.sold, kind: 'in' }];
-  const take = (label: string, v: number) => { steps.push({ label, from: run - v, to: run, v: -v, kind: 'cost' }); run -= v; };
-  if (t.sold !== t.net) take('Não pago, devolvido ou estornado', t.sold - t.net);
-  for (const [k, label] of COST_PARTS) take(label, t[k]);
-  if (t.other) take('Outras despesas', t.other);
-  steps.push({ label: 'Lucro previsto', from: Math.min(0, t.profit), to: Math.max(0, t.profit), v: t.profit, kind: 'out' });
-  const lo = Math.min(0, ...steps.map((s) => s.from)); const hi = Math.max(1, ...steps.map((s) => s.to)); const at = (v: number) => ((v - lo) / (hi - lo)) * 100;
+const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs.at(-1)}`);
+
+/**
+ * Da venda ao lucro, numa leitura só: quanto sobra de cada R$ 100, uma barra dividida entre custos e lucro e os custos
+ * do maior para o menor, todos com a barra começando no mesmo ponto. `detail`: de onde vem cada custo e quanto dá por pedido.
+ */
+export function SaleToProfit({ t, detail }: { t: ProfitRow; detail?: Partial<Record<Part | 'other', React.ReactNode>> }) {
+  const lost = t.sold - t.net; const out = t.sold - t.profit; // tudo o que saiu da venda: custos e o que não será pago
+  if (t.sold <= 0 && out <= 0) return <p className="text-sm text-forest-400">Sem vendas nem custos no período.</p>;
+  const all: { key: Part | 'other'; label: string; v: number }[] = [...COST_PARTS.map(([key, label]) => ({ key, label, v: t[key] })), ...(t.other ? [{ key: 'other' as const, label: 'Outras despesas', v: t.other }] : [])];
+  const rows = all.filter((x) => x.v !== 0).sort((a, b) => b.v - a.v);
+  const none = all.filter((x) => x.v === 0).map((x) => x.label.toLowerCase());
+  const top = Math.max(1, t.sold, lost, ...rows.map((x) => x.v)); // barra cheia = tudo o que foi vendido
+  const bad = t.profit < 0;
+  // no prejuízo a barra inteira é o que saiu, e a parte vermelha é o que a venda não cobriu
+  const whole = bad ? out : t.sold; const left = bad ? t.sold : out; const right = Math.abs(t.profit);
+  const outLabel = lost > 0 ? 'Custos e perdas' : 'Custos';
+  const line = (key: string, label: string, v: number, sub: React.ReactNode, tone: string) => (
+    <li key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,230px)_minmax(0,1fr)_auto]">
+      <span className="min-w-0 text-sm font-semibold text-forest-900">{label}{sub && <span className="block text-xs font-normal text-forest-500">{sub}</span>}</span>
+      <span className="order-last col-span-2 h-2 rounded-full bg-forest-50 sm:order-none sm:col-span-1" aria-hidden><span className={`block h-full rounded-full ${tone}`} style={{ width: `${Math.max(1, (v / top) * 100)}%` }} /></span>
+      <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-forest-900 sm:min-w-28">{formatBRL(v)}<span className="block text-xs font-normal text-forest-500">{t.sold > 0 ? `${pct(v, t.sold)} da venda` : ''}</span></span>
+    </li>
+  );
   return (
-    <ol className="space-y-2.5">{steps.map((s) => (
-      <li key={s.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[170px_minmax(0,1fr)_120px_56px]">
-        <span className={`text-sm ${s.kind === 'cost' ? 'text-forest-600' : 'font-bold text-forest-900'}`}>{s.label}</span>
-        <span className="relative order-last col-span-2 h-5 overflow-hidden rounded-md bg-forest-50 sm:order-none sm:col-span-1" aria-hidden>
-          <span className={`absolute inset-y-0 rounded-md ${s.kind === 'in' ? 'bg-forest-900' : s.kind === 'cost' ? 'bg-forest-300' : s.v < 0 ? 'bg-red-500' : 'bg-leaf-500'}`}
-            style={{ left: `${at(s.from)}%`, width: `${s.v === 0 ? 0 : Math.max(0.6, at(s.to) - at(s.from))}%` }} />
-        </span>
-        <span className={`text-right text-sm tabular-nums ${s.kind === 'cost' ? 'text-forest-700' : 'font-bold'} ${s.kind === 'out' && s.v < 0 ? 'text-red-600' : ''}`}>{s.v === 0 ? formatBRL(0) : formatBRL(s.v)}</span>
-        <span className="hidden text-right text-xs tabular-nums text-forest-400 sm:block">{pct(Math.abs(s.v), t.sold)}</span>
-      </li>))}
-    </ol>
+    <div className="space-y-5">
+      <p className="text-xl font-bold leading-snug text-forest-900 sm:text-2xl">
+        {t.sold <= 0 ? <>Ainda sem vendas no período, só custos.</>
+          : bad ? <>As vendas não cobriram os custos: faltam <span className="whitespace-nowrap text-red-600">{formatBRL(right)}</span>.</>
+          : <>De cada R$ 100 vendidos, sobram <span className="whitespace-nowrap text-leaf-600">{formatBRL(Math.round((t.profit / t.sold) * 10_000))}</span>.</>}
+      </p>
+      <div>
+        <div className="flex h-4 gap-1" aria-hidden>
+          {left > 0 && <span className="rounded-full bg-forest-200" style={{ width: `${(left / whole) * 100}%` }} />}
+          {right > 0 && <span className={`rounded-full ${bad ? 'bg-red-500' : 'bg-leaf-500'}`} style={{ width: `${(right / whole) * 100}%` }} />}
+        </div>
+        <dl className="mt-2 flex justify-between gap-4 text-sm">
+          <div><dt className="text-forest-500">{bad ? 'Vendido' : outLabel}</dt><dd className="font-bold tabular-nums text-forest-900">{formatBRL(left)}</dd></div>
+          <div className="text-right"><dt className="text-forest-500">{bad ? 'Prejuízo previsto' : 'Lucro previsto'}</dt><dd className={`font-bold tabular-nums ${bad ? 'text-red-600' : 'text-leaf-600'}`}>{formatBRL(right)}</dd></div>
+        </dl>
+      </div>
+      <div>
+        <h3 className="text-sm font-bold text-forest-900">Para onde vai o dinheiro</h3>
+        <ul className="mt-1 divide-y divide-forest-50">
+          {lost > 0 && line('lost', 'Vendas perdidas', lost, 'não pagas, devolvidas ou estornadas', 'bg-red-400')}
+          {rows.map((x) => line(x.key, x.label, x.v, detail?.[x.key], 'bg-forest-500'))}
+        </ul>
+        {none.length > 0 && <p className="mt-2 text-xs text-forest-500">Sem valor no período: {list(none)}.</p>}
+      </div>
+    </div>
   );
 }
 
@@ -148,12 +175,15 @@ export function CostsView({ r, canManage }: { r: ProfitReport; canManage: boolea
   const bp = (v: number) => `${(v / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
   const from: Record<Part, React.ReactNode> = {
     product: 'custo de cada frasco, no cadastro do produto',
-    freight: t.waiting + t.missing ? `${t.missing} enviado(s) sem valor · ${t.waiting} aguardando envio` : 'informado em todos os pedidos',
+    freight: t.waiting + t.missing ? [t.missing && `${t.missing} já enviado${t.missing > 1 ? 's' : ''} sem valor`, t.waiting && `${t.waiting} aguardando envio`].filter(Boolean).join(' · ') : 'informado em todos os pedidos',
     ads: r.configured.includes('marketing') ? 'das contas de anúncio conectadas' : t.ads ? 'das Despesas lançadas' : 'sem gasto no período',
     salary: monthly('salary'),
     commission: !r.commissionPlans ? 'ainda não definida' : <>{r.commissionBp !== null ? `${bp(r.commissionBp)} sobre pedidos pagos` : 'pelo plano de cada pessoa'}{r.noSeller > 0 && ` · ${r.noSeller} pedido(s) sem vendedora`}</>,
     tools: monthly('tools'), tax: tax ? `${bp(tax.value)} da venda, desde ${brDate(tax.from)}` : t.tax ? 'das Despesas lançadas' : 'ainda não definido',
   };
+  const each = (v: number) => (t.orders > 0 && <span className="block">{formatBRL(Math.round(v / t.orders))} por pedido</span>);
+  const detail: Partial<Record<Part | 'other', React.ReactNode>> = { other: <>aluguel, serviços e outras, das Despesas lançadas{each(t.other)}</> };
+  for (const [k] of COST_PARTS) detail[k] = <>{from[k]}{each(t[k])}</>;
   const field = (kind: CostKind, label: string, hint: string, value: string) => (
     <ActionForm key={kind} action={saveCostAction} submit="Salvar" submitClass="btn-secondary" className="space-y-2 rounded-2xl border border-forest-100 p-4">
       <input type="hidden" name="kind" value={kind} />
@@ -171,17 +201,7 @@ export function CostsView({ r, canManage }: { r: ProfitReport; canManage: boolea
         <Stat label="Já no caixa" value={formatBRL(t.received)} sub={`${pct(t.received, t.net)} recebido destes pedidos`} />
       </div>
       <MissingNote r={r} />
-      <section className="card"><h2 className="mb-4 font-bold text-forest-900">Da venda ao lucro</h2><Waterfall t={t} /></section>
-      <section className="card overflow-x-auto p-0">
-        <table className="table">
-          <thead><tr><th>Custo</th><th>De onde vem</th><th className="text-right">No período</th><th className="text-right">% da venda</th><th className="text-right">Por pedido</th></tr></thead>
-          <tbody>{COST_PARTS.map(([k, l]) => (
-            <tr key={k}><td className="font-semibold text-forest-900">{l}</td><td className="text-xs text-forest-500">{from[k]}</td><td className={CLASS_NUM}>{formatBRL(t[k])}</td>
-              <td className={CLASS_NUM}>{pct(t[k], t.net)}</td><td className={CLASS_NUM}>{t.orders ? formatBRL(Math.round(t[k] / t.orders)) : '—'}</td></tr>))}
-            {t.other > 0 && <tr><td className="font-semibold text-forest-900">Outras despesas</td><td className="text-xs text-forest-500">aluguel, serviços e outras, das Despesas lançadas</td><td className={CLASS_NUM}>{formatBRL(t.other)}</td><td className={CLASS_NUM}>{pct(t.other, t.net)}</td><td className={CLASS_NUM}>{t.orders ? formatBRL(Math.round(t.other / t.orders)) : '—'}</td></tr>}
-          </tbody>
-        </table>
-      </section>
+      <section className="card"><h2 className="mb-4 font-bold text-forest-900">Da venda ao lucro</h2><SaleToProfit t={t} detail={detail} /></section>
       {canManage && (
         <section className="card space-y-4" id="definir">
           <div><h2 className="font-bold text-forest-900">Definir os valores</h2>

@@ -162,6 +162,7 @@ const STATUS: Record<string, [string, string]> = {
   in_transit: ['Em trânsito', 'bg-sky-500/10 text-sky-700'], out_for_delivery: ['Saiu para entrega', 'bg-sky-500/10 text-sky-700'],
   delivered: ['Entregue', 'bg-leaf-500/10 text-leaf-700'], awaiting_pickup: ['Aguardando retirada', 'bg-amber-500/10 text-amber-700'],
   returning: ['Voltando', 'bg-red-500/10 text-red-600'], returned: ['Devolvido', 'bg-red-500/10 text-red-600'], incident: ['Ocorrência', 'bg-red-500/10 text-red-600'],
+  stolen: ['Roubado', 'bg-red-500/10 text-red-600'],
 };
 function OrderBadge({ o }: { o: SellerDashboard['recent'][number] }) {
   if (o.commercial === 'draft') return <span className="rounded-full bg-forest-50 px-2 py-0.5 text-[11px] text-forest-500">Rascunho</span>;

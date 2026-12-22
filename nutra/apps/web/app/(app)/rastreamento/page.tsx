@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/bars';
 
 export const metadata = { title: 'Rastreamento' };
 const LIMIT = 50;
-const FLOW = ['awaiting_shipment', 'posted', 'in_transit', 'out_for_delivery', 'awaiting_pickup', 'incident', 'returning', 'delivered', 'returned'] as const;
+const FLOW = ['awaiting_shipment', 'posted', 'in_transit', 'out_for_delivery', 'awaiting_pickup', 'incident', 'returning', 'delivered', 'returned', 'stolen'] as const;
 type SP = { q?: string; status?: string; p?: string };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             <thead><tr><th>Pedido</th><th>Cliente</th><th>Situação</th><th>Transportadora</th><th>Último movimento</th><th className="text-right">Total</th></tr></thead>
             <tbody>{rows.map((r) => {
               const last = r.lastTrackingAt ?? r.postedAt ?? r.confirmedAt;
-              const stalled = !['delivered', 'returned'].includes(r.logistics) && last && now - new Date(last).getTime() > stalledMs;
+              const stalled = !['delivered', 'returned', 'stolen'].includes(r.logistics) && last && now - new Date(last).getTime() > stalledMs;
               return (
                 <tr key={r.id}>
                   <td><Link href={`/pedidos/${r.id}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{r.number}</Link></td>

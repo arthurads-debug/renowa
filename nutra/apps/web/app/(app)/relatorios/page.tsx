@@ -1,6 +1,7 @@
 import { ownerReport, profitReport, salesReport, stockReport, type OwnerReport, type ProfitReport, type StockReportRow } from '@nutra/domain';
 import { Donut, Heatmap, TrendChart } from '@/components/reports/charts';
-import { CostsView, DaysView, KitsView, MissingNote, OrdersView, SellersView, SaleToProfit, costTotal } from '@/components/reports/profit';
+import { CostsView, DaysView, KitsView, MissingNote, OrdersView, SellersView } from '@/components/reports/profit';
+import { ForecastCosts, ForecastNote, ForecastProfit, ForecastProvider, ForecastShare, SaleToProfit } from '@/components/reports/forecast';
 import { Icon } from '@/components/ui/icons';
 import Link from 'next/link';
 import { formatBRL } from '@nutra/shared';
@@ -179,6 +180,7 @@ const LOG: Record<string, [string, string]> = {
   awaiting_shipment: ['Aguardando envio', '#D6E4DD'], posted: ['Postado', '#A9C8BA'], in_transit: ['Em trânsito', '#6F9A86'],
   out_for_delivery: ['Saiu para entrega', '#3F7A63'], delivered: ['Entregue', '#44904F'], awaiting_pickup: ['Aguardando retirada', '#E8C468'],
   returning: ['Voltando', '#F2B8AE'], returned: ['Devolvido', '#E5735F'], incident: ['Ocorrência', '#C2410C'],
+  stolen: ['Roubado ou extraviado', '#991B1B'],
 };
 
 function Change({ now, before, invert = false, points = false }: { now: number; before: number; invert?: boolean; points?: boolean }) {
@@ -241,8 +243,8 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
     { label: 'Faturamento', value: formatBRL(k.sold), change: <Change now={k.sold} before={k.pSold} />, sub: `${k.orders} pedidos confirmados` },
     { label: 'Recebido', value: formatBRL(k.paid), change: <Change now={k.paid} before={k.pPaid} />, sub: `${k.paidN} pagamentos no período` },
     ...(p ? [
-      { label: 'Custos', value: formatBRL(costTotal(p.total)), change: null, sub: p.total.net > 0 ? `${pct(costTotal(p.total) / p.total.net)} da venda` : 'produto, frete, tráfego, equipe…' },
-      { label: 'Lucro previsto', value: formatBRL(p.total.profit), change: null, sub: 'se tudo a receber for pago' },
+      { label: 'Custos e perdas', value: <ForecastCosts />, change: null, sub: p.total.sold > 0 ? <ForecastShare of="costs" /> : 'produto, frete, tráfego, equipe…' },
+      { label: 'Lucro previsto', value: <ForecastProfit />, change: null, sub: <ForecastNote /> },
     ] : [{ label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' }]),
   ];
   const ads = [
@@ -257,7 +259,7 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
     ...(p ? [{ label: 'A receber', value: formatBRL(k.toReceive), change: null, sub: 'pedidos a caminho' }] : []),
     { label: 'Clientes', value: String(k.customers), change: null, sub: `${k.returning} recorrente${k.returning === 1 ? '' : 's'} · ${pct(div(k.returning, k.customers))}` },
   ];
-  return (
+  const page = (
     <div className="space-y-6">
       {/* Destaque */}
       <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-forest-900 via-forest-900 to-forest-800 p-6 text-white sm:p-7">
@@ -283,7 +285,7 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
       {p && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <Card title="Da venda ao lucro" icon="wallet" aside={<Link href={tab('custos')} className="font-semibold text-leaf-700 hover:underline">ver os custos →</Link>}>
-            <div className="space-y-4"><SaleToProfit t={p.total} /><MissingNote r={p} /></div>
+            <div className="space-y-4"><SaleToProfit losses={p.losses} /><MissingNote r={p} /></div>
           </Card>
           <Card title="Kits vendidos" icon="box" aside={<Link href={tab('kit')} className="font-semibold text-leaf-700 hover:underline">ver por kit →</Link>}>
             <BarList empty="Sem vendas no período." rows={p.kits.slice(0, 8).map((x) => ({ label: x.label, value: x.orders, right: `${x.orders} pedido${x.orders === 1 ? '' : 's'}`,
@@ -341,4 +343,5 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
       </div>
     </div>
   );
+  return p ? <ForecastProvider t={p.total} open={p.open}>{page}</ForecastProvider> : page;
 }

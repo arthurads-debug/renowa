@@ -62,3 +62,9 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 - Se as campanhas ligadas à vendedora (e que contam nos relatórios) têm um único criativo, o pedido que ela lança já vem nele. Ela pode trocar ou marcar "não veio de anúncio", e a escolha dela vale.
 - Pedido de fora (123log, AfterPay) entra no criativo dela quando passa a ter vendedora e não tem outra origem (`attribution = 'seller'`).
 - Com mais de um criativo, nada é automático.
+
+## Perdas na entrega e frustração esperada (definido em 22/12/2026)
+- **Devolvido** (e voltando): a venda não será paga; perde frete e logística; o produto volta. **Roubado ou extraviado** (`stolen`): perde também o produto; sai de "a receber" (financeiro vira frustrado) e volta se for achado. Entregue e não pago (frustrado): perde produto, frete e logística.
+- Marcar: na página do pedido, "Pedido não vai ser entregue" (quem tem `logistics.manage`), ou sozinho quando a 123log informa.
+- Estoque: devolvido repõe uma vez só. Concluir a devolução como "Descartado" tira de novo e o produto vira prejuízo. Produto guardado na 123log não é somado aqui: o saldo é o de lá, que lança o próprio "Retorno de Estoque".
+- **Frustração esperada:** começa em 10% a cada abertura, não é gravada. Vale sobre todas as vendas do período; o que já se perdeu conta primeiro e só a diferença sai dos pedidos em aberto. Supõe que o pedido frustrado é devolvido: produto e comissão não são gastos, o frete sim. Conta em `packages/shared/src/forecast.ts`.

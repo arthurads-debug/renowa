@@ -38,7 +38,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     canCreative ? listOrderCreatives(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin && confirmed && !ctx.org.isDemo ? orderConversion(tx, ctx.org.organizationId, o.id) : Promise.resolve(null),
   ]));
-  const finished = ['delivered', 'returned'].includes(o.logistics);
+  const finished = ['delivered', 'returned', 'stolen'].includes(o.logistics);
+  const canLose = canLogi && ['posted', 'in_transit', 'out_for_delivery', 'awaiting_pickup', 'incident', 'returning'].includes(o.logistics);
   const axes: { axis: OrderAxis; status: string; live: boolean }[] = [
     { axis: 'commercial', status: o.commercial, live: true },
     { axis: 'logistics', status: o.logistics, live: confirmed },
@@ -203,6 +204,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               {o.handlingCostCents !== null && <p className="mt-3 flex justify-between text-sm"><span className="text-forest-500">Logística da 123log</span><span className="tabular-nums">{formatBRL(o.handlingCostCents)}</span></p>}
             </section>
           )}
+          {canLose && (
+            <details className="card">
+              <summary className="cursor-pointer font-semibold text-red-700">Pedido não vai ser entregue</summary>
+              <div className="mt-3 space-y-4">{([
+                ['returned', 'Devolvido', 'Perdemos o frete e a logística. O produto volta ao estoque.'],
+                ['stolen', 'Roubado ou extraviado', 'Perdemos o produto, o frete e a logística.'],
+              ] as const).map(([to, label, text]) => (
+                <div key={to}><p className="mb-2 text-xs text-forest-500">{text}</p>
+                  <ActionForm action={transitionAction} submit={`Marcar como ${label.toLowerCase()}`} submitClass="btn-secondary" confirm={`Marcar o pedido #${o.number} como ${label.toLowerCase()}? ${text} Ele sai do valor a receber.`}>
+                    <input type="hidden" name="orderId" value={o.id} /><input type="hidden" name="axis" value="logistics" /><input type="hidden" name="to" value={to} />
+                  </ActionForm></div>))}
+              </div>
+            </details>
+          )}
           {canCancel && (
             <details className="card">
               <summary className="cursor-pointer font-semibold text-red-700">Cancelar pedido</summary>
@@ -289,7 +304,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                     </ActionForm>
                   </details>
                 )}
-                {!logi.activeReturn && o.logistics !== 'returned' && o.logistics !== 'awaiting_shipment' && (
+                {!logi.activeReturn && !['returned', 'stolen'].includes(o.logistics) && o.logistics !== 'awaiting_shipment' && (
                   <details className="rounded-xl border border-forest-100 p-3">
                     <summary className="cursor-pointer text-sm font-semibold text-amber-700">Abrir devolução</summary>
                     <ActionForm action={openReturnAction} submit="Abrir devolução" className="mt-3 grid gap-2 sm:grid-cols-2">

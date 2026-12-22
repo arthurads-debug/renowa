@@ -9,7 +9,7 @@ export const RETURN_OUTCOMES = ['restocked', 'discarded', 'resent', 'refunded'] 
 
 export const shipmentFilter = z.object({
   q: opt(z.string().trim().max(60)),
-  status: opt(z.enum(['awaiting_shipment', 'posted', 'in_transit', 'out_for_delivery', 'delivered', 'awaiting_pickup', 'returning', 'returned', 'incident', 'active', 'stalled'])),
+  status: opt(z.enum(['awaiting_shipment', 'posted', 'in_transit', 'out_for_delivery', 'delivered', 'awaiting_pickup', 'returning', 'returned', 'incident', 'stolen', 'active', 'stalled'])),
   limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).default(0),
 });
 export const trackingInput = z.object({

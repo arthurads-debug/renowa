@@ -41,6 +41,7 @@ export function shipmentTarget(status: string | null, event: string | null): str
   const t = plain(event ?? '');
   if (/remetente|devolu|devolvid/.test(t)) return 'returning';
   if (/\bnao\b|tentativa|ausente|insucesso/.test(t)) return 'in_transit';
+  if (/roubad|furtad|\broubo\b|\bfurto\b|extravi/.test(t)) return 'stolen';
   if (/saiu para entrega|em rota de entrega|saiu para o destinatario/.test(t)) return 'out_for_delivery';
   if (/aguardando retirada|disponivel para retirada/.test(t)) return 'awaiting_pickup';
   if (/^(objeto |pedido |encomenda |pacote )?(foi )?entregue( (ao|para o) (destinatario|cliente)| com sucesso)?[.!]?$/.test(t)) return 'delivered';

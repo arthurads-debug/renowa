@@ -17,11 +17,14 @@ export interface ProfitOrder {
   id: string; number: number; code: string | null; day: string; seller: string; kit: string; units: number; sold: number; net: number; received: number;
   product: number; freight: number; /** Logística da 123log; null = ainda não cobrada. */ handling: number | null; freightState: 'ok' | 'waiting' | 'missing'; commission: number; tax: number; profit: number; logistics: string; financial: string;
 }
+/** Perdas na entrega: devolvidos (perde o frete), roubados (perde também o produto) e entregues que não pagaram. */
+export interface ProfitLoss { kind: 'returned' | 'stolen' | 'unpaid'; orders: number; sold: number; product: number; freight: number; handling: number; loss: number; /** sem o valor do frete ainda */ noFreight: number }
 export type CostKind = 'salary' | 'tools' | 'tax';
 export interface ProfitReport {
   from: string; to: string; total: ProfitRow; days: ProfitRow[]; kits: ProfitKit[]; sellers: ProfitRow[]; orders: ProfitOrder[];
   /** Categorias de Despesas trocadas por valor definido ou pelos anúncios importados. */ configured: string[];
   settings: { kind: CostKind; from: string; value: number }[]; commissionBp: number | null; commissionPlans: number; noSeller: number; /** Pedidos já enviados sem o valor da logística. */ handlingMissing: number;
+  /** Pedidos em aberto, base da frustração esperada. */ open: { orders: number; net: number; product: number; commission: number; tax: number }; losses: ProfitLoss[];
 }
 
 type J = Record<string, unknown>;
@@ -51,6 +54,8 @@ export async function profitReport(tx: Tx, org: string, raw: unknown): Promise<P
     configured: j.configured as unknown as string[],
     settings: j.settings!.map((x) => ({ kind: x.kind as CostKind, from: String(x.from), value: n(x.value) })),
     commissionBp: j.commission_bp === null ? null : n(j.commission_bp), commissionPlans: n(j.commission_plans), noSeller: n(j.no_seller), handlingMissing: n((j.total as unknown as J).handling_missing),
+    open: (({ orders, net, product, commission, tax }: J) => ({ orders: n(orders), net: n(net), product: n(product), commission: n(commission), tax: n(tax) }))((j.open as unknown as J) ?? {}),
+    losses: (j.losses ?? []).map((x) => ({ kind: x.kind as ProfitLoss['kind'], orders: n(x.orders), sold: n(x.sold), product: n(x.product), freight: n(x.freight), handling: n(x.handling), loss: n(x.loss), noFreight: n(x.no_freight) })),
   };
 }
 

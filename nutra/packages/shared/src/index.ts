@@ -5,6 +5,7 @@ export * from './time';
 export * from './orders';
 export * from './logistics';
 export * from './finance';
+export * from './forecast';
 export * from './conversations';
 export * from './marketing';
 export * from './notifications';

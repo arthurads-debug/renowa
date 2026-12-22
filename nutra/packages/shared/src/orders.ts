@@ -5,6 +5,7 @@ export const COMMERCIAL_STATUS = { draft: 'Rascunho', confirmed: 'Confirmado', c
 export const LOGISTICS_STATUS = {
   awaiting_shipment: 'Aguardando envio', posted: 'Postado', in_transit: 'Em trânsito', out_for_delivery: 'Saiu para entrega',
   delivered: 'Entregue', awaiting_pickup: 'Aguardando retirada', returning: 'Devolvendo', returned: 'Devolvido', incident: 'Ocorrência',
+  stolen: 'Roubado ou extraviado',
 } as const;
 export const FINANCIAL_STATUS = {
   to_receive: 'A receber', partially_received: 'Parcialmente recebido', received: 'Recebido', frustrated: 'Frustrado', refunded: 'Estornado',
@@ -19,12 +20,13 @@ export const ORDER_TRANSITIONS: readonly T[] = [
   ['commercial', 'confirmed', 'canceled', 'orders.manage'],
   ...(([
     ['awaiting_shipment', ['posted', 'awaiting_pickup', 'incident']],
-    ['posted', ['in_transit', 'incident', 'returning']],
-    ['in_transit', ['out_for_delivery', 'delivered', 'awaiting_pickup', 'incident', 'returning']],
-    ['out_for_delivery', ['delivered', 'awaiting_pickup', 'incident', 'returning']],
-    ['awaiting_pickup', ['delivered', 'incident', 'returning']],
-    ['incident', ['in_transit', 'out_for_delivery', 'awaiting_pickup', 'delivered', 'returning']],
-    ['returning', ['returned', 'incident']],
+    ['posted', ['in_transit', 'incident', 'returning', 'returned', 'stolen']],
+    ['in_transit', ['out_for_delivery', 'delivered', 'awaiting_pickup', 'incident', 'returning', 'returned', 'stolen']],
+    ['out_for_delivery', ['delivered', 'awaiting_pickup', 'incident', 'returning', 'returned', 'stolen']],
+    ['awaiting_pickup', ['delivered', 'incident', 'returning', 'returned', 'stolen']],
+    ['incident', ['in_transit', 'out_for_delivery', 'awaiting_pickup', 'delivered', 'returning', 'returned', 'stolen']],
+    ['returning', ['returned', 'incident', 'stolen']],
+    ['stolen', ['in_transit', 'delivered', 'returning']],
   ] as const).flatMap(([from, tos]) => tos.map((to) => ['logistics', from, to, 'logistics.manage'] as const))),
   ['financial', 'to_receive', 'frustrated', 'finance.manage'],
   ['financial', 'partially_received', 'frustrated', 'finance.manage'],
@@ -38,7 +40,7 @@ export function nextStatuses(axis: OrderAxis, from: string): { to: string; permi
 /** Tom visual de cada estado (usado pelos selos na interface). */
 export function statusTone(axis: OrderAxis, s: string): 'ok' | 'warn' | 'bad' | 'muted' | 'info' {
   if (axis === 'commercial') return s === 'confirmed' ? 'ok' : s === 'canceled' ? 'bad' : 'muted';
-  if (axis === 'logistics') return s === 'delivered' ? 'ok' : s === 'incident' || s === 'returned' ? 'bad' : s === 'returning' ? 'warn' : 'info';
+  if (axis === 'logistics') return s === 'delivered' ? 'ok' : s === 'incident' || s === 'returned' || s === 'stolen' ? 'bad' : s === 'returning' ? 'warn' : 'info';
   return s === 'received' ? 'ok' : s === 'frustrated' || s === 'refunded' ? 'bad' : s === 'partially_received' ? 'warn' : 'info';
 }
 

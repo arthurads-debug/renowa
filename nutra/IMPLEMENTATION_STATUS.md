@@ -508,3 +508,11 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Item | Estado | Evidência |
 |---|---|---|
 | Lançar pedido já vem com o criativo quando só existe um nas campanhas ligadas à vendedora; pedido de fora entra ao ganhar vendedora | ✅ | `private.seller_creative`, gatilhos `orders_seller_creative_*`; `order-creative.test.ts` |
+
+## Frustração esperada, devolvido e roubado (22/12/2026) — ✅ código e testes · ✅ migration `20261222000300_losses_and_restock` aplicada em produção (22/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| Da venda ao lucro com frustração esperada (10% ao abrir), que muda custo e lucro na hora, também nos números do topo | ✅ testado no navegador (fora do site) | `forecast.test.ts`, `components/reports/forecast.tsx` |
+| Devolvido perde frete e logística; roubado perde também o produto; quadro "Prejuízo com entregas" e selo na lista por pedido | ✅ | `losses.test.ts` |
+| Produto volta ao estoque na devolução, uma vez só; produto guardado na 123log segue o saldo de lá | ✅ | `private.restock_order`; idem |
+| 123log avisa roubo, furto ou extravio: pedido marcado sozinho | 🟡 textos reais ainda não vistos | `shipmentTarget` |

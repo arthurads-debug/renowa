@@ -49,12 +49,12 @@ export async function listShipments(tx: Tx, org: string, raw: unknown = {}): Pro
       from public.orders o left join public.customers c on c.id = o.customer_id
      where o.organization_id = $1 and o.commercial_status = 'confirmed'
        and ($2::text is null
-            or ($2 = 'active' and o.logistics_status not in ('delivered', 'returned'))
-            or ($2 = 'stalled' and o.logistics_status not in ('delivered', 'returned')
+            or ($2 = 'active' and o.logistics_status not in ('delivered', 'returned', 'stolen'))
+            or ($2 = 'stalled' and o.logistics_status not in ('delivered', 'returned', 'stolen')
                 and coalesce(o.last_tracking_at, o.posted_at, o.confirmed_at) < now() - interval '5 days')
             or o.logistics_status = $2)
        and ($3::text is null or o.number::text = $6 or lower(coalesce(o.tracking_code, '')) like $3 or lower(coalesce(c.name, '')) like $3)
-     order by case when o.logistics_status in ('incident', 'returning') then 0 when o.logistics_status in ('delivered', 'returned') then 2 else 1 end,
+     order by case when o.logistics_status in ('incident', 'returning') then 0 when o.logistics_status in ('delivered', 'returned', 'stolen') then 2 else 1 end,
               coalesce(o.last_tracking_at, o.confirmed_at) desc
      limit $4 offset $5`, [org, f.status ?? null, q, f.limit, f.offset, f.q?.replace(/\D/g, '') || null]);
   return {

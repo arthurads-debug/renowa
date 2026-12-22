@@ -13,7 +13,7 @@ export async function createOrderAction(_: ActionState, f: FormData) {
 }
 export async function transitionAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId'));
-  return act((tx, c) => transitionOrder(tx, c.org.organizationId, fields(f)), 'Status atualizado.', ['/pedidos', `/pedidos/${id}`, '/financeiro', '/financeiro/receber', '/financeiro/frustrados']);
+  return act((tx, c) => transitionOrder(tx, c.org.organizationId, fields(f)), 'Status atualizado.', ['/pedidos', `/pedidos/${id}`, '/financeiro', '/financeiro/receber', '/financeiro/frustrados', '/relatorios', '/devolucoes', '/estoque', '/financeiro/dre']);
 }
 export async function receiveAction(_: ActionState, f: FormData) {
   const id = String(f.get('orderId'));

@@ -79,11 +79,25 @@ export function parseFreightReport(text: string): { number: string; cents: numbe
   const at = lines.findIndex((l) => { const c = split(l).map(plain); return c.includes('id') && c.includes('frete'); });
   const head = split(lines[at]!).map(plain); const id = head.indexOf('id'); const fr = head.indexOf('frete');
   const out = new Map<string, number>();
-  let rows = lines.slice(at + 1);
-  // Na tabela copiada do painel, a célula da transportadora quebra a linha: junta os pedaços de cada pedido
-  if (sep === '\t') rows = rows.reduce<string[]>((acc, l) => { if (acc.length && !/^[^\t]+\t/.test(l)) acc[acc.length - 1] += l; else acc.push(l); return acc; }, []);
-  for (const l of rows) {
-    const c = split(l); const number = (c[id] ?? '').replace(/^#/, ''); const v = c[fr] ?? '';
+  // Na tabela copiada do painel, a célula da transportadora quebra a linha do pedido em pedaços, com ou sem tabulação entre eles.
+  // Pedaço novo só começa um pedido se tiver colunas e não começar por um valor em dinheiro.
+  const money = /^-?(R\$\s*)?[\d.]*\d,\d{2}$/;
+  const rows: string[][] = [];
+  for (const l of lines.slice(at + 1)) {
+    const first = l.split('\t')[0]!.trim();
+    if (sep !== '\t' || !rows.length || (l.includes('\t') && first && !money.test(first))) rows.push([l]); else rows[rows.length - 1]!.push(l);
+  }
+  const titles = head.filter(Boolean);
+  for (const parts of rows) {
+    let c = split(parts[0]!);
+    if (parts.length > 1) {
+      // juntando os pedaços só valem as células preenchidas: sem todas elas, não dá para saber qual é o frete
+      // (texto copiado depois da tabela sobra no fim e é ignorado)
+      const cells = parts.flatMap(split).filter(Boolean).slice(0, titles.length);
+      if (cells.length !== titles.length || !cells.slice(titles.indexOf('frete')).every((x) => money.test(x))) throw new DomainError('invalid', `Não entendi a linha do pedido ${(cells[0] ?? '').slice(0, 40)}. Copie a tabela inteira de novo.`);
+      c = head.map((h) => (h ? cells[titles.indexOf(h)]! : ''));
+    }
+    const number = (c[id] ?? '').replace(/^#/, ''); const v = c[fr] ?? '';
     if (!number || !v) continue;
     let cents: number;
     try { cents = Math.abs(parseBRL(v.replace(/\u00a0/g, ' '))); } catch { throw new DomainError('invalid', `Não entendi o frete do pedido ${number.slice(0, 40)}: "${v.slice(0, 20)}".`); }

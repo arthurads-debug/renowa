@@ -45,3 +45,10 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 
 ## IA (Fase 10)
 - Só ferramentas autorizadas pelo cargo do usuário; sem SQL arbitrário; sem recomendações médicas (respostas sobre saúde direcionam a profissional); toda chamada de ferramenta é auditada.
+
+## Valor da venda × taxa do parcelamento (definido em 21/12/2026)
+- 4 frascos valem R$ 488 e 6 frascos valem R$ 688. O preço vem do kit cadastrado com a mesma composição (Produtos › Kits), não do código.
+- `orders.total_cents` é o que a empresa recebe e a única base de metas, a receber, relatórios, DRE e comissão. `orders.card_fee_cents` é o que o cliente paga a mais pelo parcelamento: só aparece no pedido.
+- O que passar do preço do kit vira taxa, no lançamento (só no cartão) e na importação da 123log/AfterPay. Abaixo do preço é desconto e fica como veio.
+- Alterar valor (página do pedido): a gestão, com motivo; quem vendeu, só no rascunho. Pedido pago, estornado, cancelado ou com nota fiscal não muda. Cada mudança fica em `order_value_changes`.
+- Para a 123log vai o que o cliente paga (venda + taxa). Pedido já enviado não é atualizado lá.

@@ -7,7 +7,7 @@ import type { Creative } from '@nutra/domain';
 import { CreativeOptions } from '@/components/orders/creative-options';
 import type { DraftValues } from './draft';
 
-export interface KitOption { id: string; name: string; units: number; priceCents: number; stock: number | null }
+export interface KitOption { id: string; name: string; units: number; priceCents: number; stock: number | null; items: { productId: string; quantity: number }[] }
 export interface ProductOption { id: string; name: string; stock: number | null }
 const money = (c: number) => (c / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
 const CUSTOM = 'custom';
@@ -28,6 +28,7 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
   const [value, setValue] = useState(edit && edit.totalCents > 0 ? money(edit.totalCents) : '');
   const [method, setMethod] = useState<string | null>(edit?.method ?? null);
   const [creative, setCreative] = useState(edit?.creative?.key ?? '');
+  const [card, setCard] = useState(edit && edit.cardFeeCents > 0 ? money(edit.totalCents + edit.cardFeeCents) : ''); // quanto o cliente paga no cartão
   const [known, setKnown] = useState<string | null>(null);
   const [cepMsg, setCepMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -73,9 +74,18 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
   const kit = kits.find((k) => k.id === choice) ?? null;
   const lines = kit ? [{ key: kit.id, qty: 1, name: kit.name }]
     : choice === CUSTOM ? products.filter((p) => (qty[p.id] ?? 0) > 0).map((p) => ({ key: p.id, qty: qty[p.id]!, name: p.name })) : [];
-  const total = toCents(value);
+  const typed = toCents(value);
+  // 4 e 6 frascos (kit ou avulsos) têm preço fixo: o que passar dele é taxa do parcelamento. O servidor aplica a mesma regra.
+  const same = kit ?? kits.find((k) => k.priceCents > 0 && k.items.length === lines.length && k.items.every((i) => qty[i.productId] === i.quantity)) ?? null;
+  const fixed = same && same.priceCents > 0 && typed > same.priceCents ? same.priceCents : null;
+  const total = fixed ?? typed;
+  const onCard = method === 'card' ? toCents(card) : 0;
+  const charged = Math.max(typed, onCard);
+  const fee = charged - total;
   const items = kit ? [{ kitId: kit.id, quantity: 1 }] : lines.map((l) => ({ productId: l.key, quantity: l.qty }));
-  const noSale = lines.length === 0 ? (choice === CUSTOM ? 'Escolha a quantidade.' : 'Escolha um kit ou o personalizado.') : total <= 0 ? 'Informe o valor da venda.' : null;
+  const noSale = lines.length === 0 ? (choice === CUSTOM ? 'Escolha a quantidade.' : 'Escolha um kit ou o personalizado.') : total <= 0 ? 'Informe o valor da venda.'
+    : fixed && method && method !== 'card' ? `Esse kit vale ${brl(fixed)}. Valor maior só no cartão, como taxa do parcelamento.`
+    : onCard > 0 && onCard < typed ? 'O total no cartão não pode ser menor que o valor da venda.' : null;
   const missing = noSale ?? (!method ? 'Escolha a forma de pagamento.' : null); // o rascunho aceita sem a forma de pagamento
   const pick = (id: string) => { setChoice(id); const k = kits.find((x) => x.id === id); setValue(k && k.priceCents > 0 ? money(k.priceCents) : ''); };
   const setQ = (k: string, v: number) => setQty((q) => ({ ...q, [k]: Math.max(0, Math.min(999, Math.floor(v) || 0)) }));
@@ -83,7 +93,7 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
   const summary = [
     `*Pedido* — ${f.name || 'cliente'}`,
     ...lines.map((l) => `• ${l.qty}× ${l.name}`),
-    `*Total: ${brl(total)}* (pagamento na entrega${method ? `, por ${PAYMENT_METHOD[method]}` : ''})`,
+    `*Total: ${brl(charged)}* (${fee > 0 ? 'já com a taxa do parcelamento, ' : ''}pagamento na entrega${method ? `, por ${PAYMENT_METHOD[method]}` : ''})`,
     f.street ? `Entrega: ${f.street}, ${f.number}${f.complement ? ` (${f.complement})` : ''} — ${f.district}, ${f.city}/${f.state} — CEP ${f.zip}` : '',
   ].filter(Boolean).join('\n');
 
@@ -92,7 +102,7 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
       <div className="card mx-auto max-w-xl text-center">
         <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full text-2xl ${draft ? 'bg-forest-50 text-forest-600' : 'bg-leaf-500/15 text-leaf-600'}`}>{draft ? '✎' : '✓'}</span>
         <h2 className="mt-3 text-xl font-bold text-forest-900">{draft ? 'Salvo como rascunho' : 'Pedido lançado!'}</h2>
-        <p className="mt-1 text-sm text-forest-500">Total {brl(total)}</p>
+        <p className="mt-1 text-sm text-forest-500">Venda {brl(total)}{fee > 0 && ` · cliente paga ${brl(charged)} no cartão`}</p>
         <p role="status" className={`mt-2 text-sm font-semibold ${draft ? 'text-forest-700' : state.message.startsWith('Não foi') ? 'text-red-600' : 'text-leaf-700'}`}>{state.message}</p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <button type="button" className="btn-secondary" onClick={() => navigator.clipboard.writeText(summary).then(() => setCopied(true))}>{copied ? 'Resumo copiado ✓' : 'Copiar resumo para o WhatsApp'}</button>
@@ -119,7 +129,8 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
       <input type="hidden" name="items" value={JSON.stringify(items)} />
       <input type="hidden" name="discountCents" value="0" />
       <input type="hidden" name="shippingCents" value="0" />
-      <input type="hidden" name="agreedCents" value={total > 0 && total !== kit?.priceCents ? value : ''} />
+      <input type="hidden" name="agreedCents" value={typed > 0 && typed !== kit?.priceCents ? value : ''} />
+      <input type="hidden" name="cardTotalCents" value={onCard > 0 ? card : ''} />
       <input type="hidden" name="paymentMethod" value={method ?? ''} />
       <div className="space-y-6">
         <section className="card space-y-4">
@@ -170,7 +181,8 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
             })}</ul>
           )}
           {choice && <label className="label block max-w-xs">Valor da venda (R$)<input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder="0,00" className="input mt-1 text-lg font-bold" />
-            {kit && <span className="mt-1 block text-xs font-normal text-forest-400">Preço do kit. Mude se combinou outro valor.</span>}</label>}
+            {fixed ? <span role="status" className="mt-1 block text-xs font-normal text-amber-700">Esse kit vale {brl(fixed)}. Os {brl(typed - fixed)} a mais entram como taxa do cartão, fora da conta.</span>
+              : kit && <span className="mt-1 block text-xs font-normal text-forest-400">Preço do kit, sem a taxa do cartão. Mude só se deu desconto.</span>}</label>}
         </section>
 
         <section className="card space-y-4">
@@ -180,6 +192,9 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
               <button key={m} type="button" role="radio" aria-checked={method === m} onClick={() => setMethod(m)}
                 className={`rounded-2xl border px-3 py-3 text-sm font-semibold transition ${method === m ? 'border-leaf-500 bg-lime-300/20 text-forest-900' : 'border-forest-100 text-forest-600 hover:border-forest-200'}`}>{PAYMENT_METHOD[m]}</button>))}
           </div>
+          {method === 'card' && <label className="label block max-w-xs">Total que o cliente paga no cartão (R$) <span className="font-normal text-forest-400">(se parcelou com taxa)</span>
+            <input value={card} onChange={(e) => setCard(e.target.value)} inputMode="decimal" placeholder={typed > 0 ? money(charged) : '0,00'} className="input mt-1" />
+            <span className="mt-1 block text-xs font-normal text-forest-400">A taxa do parcelamento fica anotada no pedido e não entra na meta nem na comissão.</span></label>}
           <p className="text-xs text-forest-400">Só para controle. Se o cliente pagar de outro jeito, dá para mudar ao registrar o recebimento.</p>
           {(creatives.length > 0 || edit?.creative) && <label className="label block">Anúncio que trouxe o cliente <span className="font-normal text-forest-400">(opcional)</span>
             <select name="creative" value={creative} onChange={(e) => setCreative(e.target.value)} className="input mt-1"><CreativeOptions list={creatives} current={edit?.creative} /></select></label>}
@@ -193,7 +208,9 @@ export function QuickOrderForm({ creatives, kits, products, ship, edit, closed }
           <ul className="space-y-1 text-sm">{lines.map((l) => <li key={l.key}>{l.qty}× {l.name}</li>)}</ul>
         )}
         {method && <p className="flex justify-between text-sm"><span className="text-forest-500">Pagamento</span><span>{PAYMENT_METHOD[method]}</span></p>}
-        <div className="flex items-baseline justify-between border-t border-forest-100 pt-3"><span className="text-forest-500">Total</span><span className="text-2xl font-extrabold tabular-nums text-forest-900">{brl(total)}</span></div>
+        <div className="flex items-baseline justify-between border-t border-forest-100 pt-3"><span className="text-forest-500">Valor da venda</span><span className="text-2xl font-extrabold tabular-nums text-forest-900">{brl(total)}</span></div>
+        {fee > 0 && <div className="space-y-1 text-sm"><p className="flex justify-between"><span className="text-forest-500">Taxa do cartão</span><span className="tabular-nums">+ {brl(fee)}</span></p>
+          <p className="flex justify-between"><span className="text-forest-500">Cliente paga</span><span className="tabular-nums">{brl(charged)}</span></p></div>}
         {ship === 'ask' && <label className="flex items-center gap-2 text-sm text-forest-600"><input type="checkbox" checked={send123} onChange={(e) => setSend123(e.target.checked)} /> Enviar já para a 123log separar e postar</label>}
         {ship === 'ask' && <input type="hidden" name="send123" value={send123 ? '1' : '0'} />}
         {ship === 'auto' && <p className="text-xs text-forest-500">O pedido entra confirmado e vai sozinho para a 123log.</p>}

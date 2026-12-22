@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     if (!ctx.permissions.has('orders.manage') && o.sellerUserId !== ctx.user.id) notFound();
     closed = o.commercial !== 'draft';
     edit = { id: o.id, number: o.number, name: o.customerName ?? '', phone: o.customerPhone ?? '', cpf: c?.cpf ?? '', zip: a.zip ?? '', street: a.street ?? '', number_: a.number ?? '',
-      complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', notes: o.notes ?? '', totalCents: o.totalCents, method: o.paymentMethod, creative: ad,
+      complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', notes: o.notes ?? '', totalCents: o.totalCents, cardFeeCents: o.cardFeeCents, method: o.paymentMethod, creative: ad,
       ...draftChoice(d.items, kits, products.map((p) => p.id)) };
   }
   const ship = !l123?.hasToken ? 'off' as const : l123.autoSend ? 'auto' as const : canSend ? 'ask' as const : 'off' as const;
@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
     const qs = items.map((i) => { const s = stockOf.get(i.productId); return s === null || s === undefined ? null : Math.floor(s / i.quantity); });
     return qs.some((q) => q === null) ? null : Math.min(...(qs as number[]));
   };
-  const kitOptions = kits.map((k) => ({ id: k.id, name: k.name, units: k.items.reduce((s, i) => s + i.quantity, 0), priceCents: k.priceCents, stock: kitStock(k.items) }))
+  const kitOptions = kits.map((k) => ({ id: k.id, name: k.name, units: k.items.reduce((s, i) => s + i.quantity, 0), priceCents: k.priceCents, stock: kitStock(k.items), items: k.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) }))
     .sort((a, b) => a.units - b.units || a.name.localeCompare(b.name));
   return (
     <div className="mx-auto max-w-5xl space-y-6">

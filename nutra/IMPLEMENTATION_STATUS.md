@@ -478,3 +478,11 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Pedido confirmado › cartão "Facebook": valor editável, um envio por pedido, até 7 dias, resultado na tela (só gestão) | 🟡 nunca enviado de verdade | `public.capi_manual_start`; `meta-capi.test.ts`, `order-creative.test.ts` |
 | O envio automático (WhatsApp oficial) e o manual nunca enviam a mesma venda | ✅ | `order-creative.test.ts` |
 | Política de Privacidade descreve o envio (telefone só como SHA-256) | ✅ código | `/privacidade` |
+
+## Valor da venda separado da taxa do cartão (21/12/2026) — ✅ código e testes · ✅ migration `20261221001700_sale_value_card_fee` aplicada em produção (21/12/2026, autorizado) · ✅ telas publicadas (autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| 4 frascos R$ 488 e 6 frascos R$ 688 (preço do kit cadastrado); o que passa disso é taxa do parcelamento, só anotada no pedido | ✅ | `orders.card_fee_cents`, `public.order_settle_value`, gatilho `orders_split_card_fee`; `sale-value.test.ts` |
+| Pedidos já feitos corrigidos (#937, #942, #943, #944, #947, #948), com o valor de antes guardado | ✅ conferido em produção | `order_value_changes` |
+| Alterar valor na página do pedido, com motivo | ✅ testado no banco · 🟡 envio pela tela a conferir em produção | `public.order_change_value`; `sale-value.test.ts` |
+| Metas, a receber, relatórios, DRE e comissão usam só o valor da venda | ✅ | `sale-value.test.ts` |

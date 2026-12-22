@@ -1,5 +1,5 @@
 'use server';
-import { cancelOrder, createOrder, receiveOrder, setOrderAdCode, setOrderFreightCost, setOrderPaymentMethod, transitionOrder } from '@nutra/domain';
+import { cancelOrder, changeOrderValue, createOrder, receiveOrder, setOrderAdCode, setOrderFreightCost, setOrderPaymentMethod, transitionOrder } from '@nutra/domain';
 import { act, fields, jsonField, type ActionState } from '@/lib/actions';
 
 export async function createOrderAction(_: ActionState, f: FormData) {
@@ -22,6 +22,10 @@ export async function receiveAction(_: ActionState, f: FormData) {
 export async function cancelOrderAction(_: ActionState, f: FormData) {
   return act((tx, c) => cancelOrder(tx, c.org.organizationId, fields(f)), 'Pedido cancelado. Se já estava na 123log, confira o quadro "123log" em alguns minutos.',
     [`/pedidos/${String(f.get('orderId'))}`, '/pedidos', '/vendedor', '/logistica', '/financeiro/receber']);
+}
+export async function changeValueAction(_: ActionState, f: FormData) {
+  return act((tx, c) => changeOrderValue(tx, c.org.organizationId, fields(f)), 'Valor alterado. Metas, comissão e relatórios já usam o novo valor.',
+    [`/pedidos/${String(f.get('orderId'))}`, '/pedidos', '/', '/vendedor', '/financeiro', '/financeiro/receber', '/financeiro/frustrados', '/financeiro/dre', '/relatorios', '/trafego', '/equipe/comissoes', '/equipe/metas']);
 }
 export async function paymentMethodAction(_: ActionState, f: FormData) {
   return act((tx, c) => setOrderPaymentMethod(tx, c.org.organizationId, fields(f)), 'Forma de pagamento salva.', [`/pedidos/${String(f.get('orderId'))}`, '/financeiro/receber', '/financeiro/frustrados']);

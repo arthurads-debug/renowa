@@ -8,7 +8,7 @@ import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ActionForm } from '@/components/ui/action-form';
-import { cancelOrderAction, freightCostAction, paymentMethodAction, receiveAction, transitionAction } from '../actions';
+import { cancelOrderAction, changeValueAction, freightCostAction, paymentMethodAction, receiveAction, transitionAction } from '../actions';
 import { setOrderAdCodeAction, setOrderCampaignAction, setOrderCreativeAction } from '../../trafego/actions';
 import { CreativeOptions } from '@/components/orders/creative-options';
 import { FacebookCard } from './facebook';
@@ -22,7 +22,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const { id } = await params;
   const data = await asCurrentUser((tx) => getOrder(tx, ctx.org.organizationId, id))
     .catch((e) => { if (e instanceof DomainError || (e as { name?: string }).name === 'ZodError') notFound(); throw e; });
-  const { order: o, items, history } = data;
+  const { order: o, items, history, valueChanges } = data;
   const confirmed = o.commercial === 'confirmed';
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
@@ -48,6 +48,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const open = o.totalCents - o.receivedCents;
   const canEditDraft = o.commercial === 'draft' && ['orders.create', 'customers.manage', 'customers.pii'].every((p) => ctx.permissions.has(p))
     && (ctx.permissions.has('orders.manage') || o.sellerUserId === ctx.user.id);
+  const canChangeValue = o.commercial !== 'canceled' && !['received', 'refunded'].includes(o.financial)
+    && (ctx.permissions.has('orders.manage') || (o.commercial === 'draft' && ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id));
   const canCancel = o.commercial !== 'canceled' && o.logistics === 'awaiting_shipment' && o.receivedCents === 0
     && (ctx.permissions.has('orders.manage') || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id));
   return (
@@ -102,10 +104,35 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <div className="flex justify-between"><dt className="text-forest-400">Subtotal</dt><dd className="tabular-nums">{formatBRL(o.subtotalCents)}</dd></div>
             <div className="flex justify-between"><dt className="text-forest-400">Desconto</dt><dd className="tabular-nums">− {formatBRL(o.discountCents)}</dd></div>
             <div className="flex justify-between"><dt className="text-forest-400">Frete cobrado</dt><dd className="tabular-nums">+ {formatBRL(o.shippingCents)}</dd></div>
-            <div className="flex justify-between text-base font-bold text-forest-900"><dt>Total</dt><dd className="tabular-nums">{formatBRL(o.totalCents)}</dd></div>
+            <div className="flex justify-between text-base font-bold text-forest-900"><dt>Valor da venda</dt><dd className="tabular-nums">{formatBRL(o.totalCents)}</dd></div>
+            {o.cardFeeCents > 0 && <>
+              <div className="flex justify-between"><dt className="text-forest-400">Taxa do parcelamento no cartão</dt><dd className="tabular-nums">+ {formatBRL(o.cardFeeCents)}</dd></div>
+              <div className="flex justify-between"><dt className="text-forest-400">Cliente paga</dt><dd className="tabular-nums">{formatBRL(o.totalCents + o.cardFeeCents)}</dd></div>
+              <p className="pb-1 text-xs text-forest-400">A taxa é do cartão: não entra no valor a receber, na meta nem na comissão.</p>
+            </>}
             <div className="flex justify-between"><dt className="text-forest-400">Recebido</dt><dd className="tabular-nums text-leaf-600">{formatBRL(o.receivedCents)}</dd></div>
             {o.paidBy.map((p) => <div key={p.method} className="flex justify-between text-xs"><dt className="text-forest-400">Entrou por {PAYMENT_METHOD[p.method] ?? p.method}</dt><dd className="tabular-nums">{formatBRL(p.cents)}</dd></div>)}
           </dl>
+          {canChangeValue && (
+            <details className="mt-4 rounded-xl border border-forest-100 p-3">
+              <summary className="cursor-pointer text-sm font-semibold text-forest-900">Alterar valor</summary>
+              <ActionForm key={`${o.totalCents}-${o.cardFeeCents}`} action={changeValueAction} submit="Salvar valor" submitClass="btn-secondary" className="mt-3 grid gap-3 sm:grid-cols-2">
+                <input type="hidden" name="orderId" value={o.id} />
+                <label className="label">Valor da venda (R$)<input name="totalCents" required inputMode="decimal" defaultValue={(o.totalCents / 100).toFixed(2).replace('.', ',')} className="input mt-1" />
+                  <span className="mt-1 block text-xs font-normal text-forest-400">O que a empresa vai receber.</span></label>
+                <label className="label">Taxa do cartão (R$)<input name="cardFeeCents" inputMode="decimal" defaultValue={(o.cardFeeCents / 100).toFixed(2).replace('.', ',')} className="input mt-1" />
+                  <span className="mt-1 block text-xs font-normal text-forest-400">Só fica anotada, não entra na conta.</span></label>
+                <label className="label sm:col-span-2">Motivo<input name="reason" required minLength={3} maxLength={255} placeholder="Ex.: desconto combinado, kit personalizado" className="input mt-1" /></label>
+                {l123Ship && l123Ship.status !== 'queued' && <p className="text-xs text-amber-700 sm:col-span-2">Este pedido já foi para a 123log. O valor muda aqui no Nutra, mas lá continua o que foi enviado.</p>}
+              </ActionForm>
+            </details>
+          )}
+          {valueChanges.length > 0 && (
+            <ul className="mt-4 space-y-1 text-xs text-forest-500">{valueChanges.map((v) => (
+              <li key={v.id}><b className="text-forest-800">Valor de {formatBRL(v.oldTotalCents)} para {formatBRL(v.newTotalCents)}</b>
+                {v.oldCardFeeCents !== v.newCardFeeCents && <> · taxa do cartão de {formatBRL(v.oldCardFeeCents)} para {formatBRL(v.newCardFeeCents)}</>} · {v.reason} · {v.actor ?? 'Nutra'}, {formatDateTime(v.at)}</li>))}
+            </ul>
+          )}
           {o.notes && <p className="mt-4 rounded-xl bg-forest-50 p-3 text-sm text-forest-600">{o.notes}</p>}
         </section>
         <div className="space-y-6">
@@ -189,7 +216,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           {canReceive && (
             <section className="card">
               <h2 className="mb-2 text-lg font-bold text-forest-900">Registrar recebimento</h2>
-              <p className="mb-3 text-xs text-forest-400">Em aberto: {formatBRL(open)}</p>
+              <p className="mb-3 text-xs text-forest-400">Em aberto: {formatBRL(open)}{o.cardFeeCents > 0 && '. Registre sem a taxa do cartão.'}</p>
               <ActionForm action={receiveAction} submit="Registrar" className="space-y-2">
                 <input type="hidden" name="orderId" value={o.id} />
                 <input name="amountCents" required inputMode="decimal" defaultValue={(open / 100).toFixed(2).replace('.', ',')} className="input" aria-label="Valor recebido (R$)" />

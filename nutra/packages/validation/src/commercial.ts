@@ -178,6 +178,12 @@ export const reportInput = z.object({ from: day, to: day, group: z.enum(['day', 
 export const orderCancelInput = z.object({ orderId: uuid, reason: z.string().trim().min(3, 'escreva o motivo').max(255) });
 export const orderPaymentMethodInput = z.object({ orderId: uuid, method: opt(z.enum(PAYMENT_METHODS)) });
 
+/** Alterar o valor de um pedido: venda (entra na conta), taxa do cartão (não entra) e motivo. */
+export const orderValueInput = z.object({
+  orderId: uuid, totalCents: brl.refine((v) => v > 0, 'informe o valor da venda'), cardFeeCents: brl,
+  reason: z.string().trim().min(3, 'escreva o motivo').max(255),
+});
+
 /** Lançamento rápido de pedido pela vendedora: cliente, endereço e itens numa tela só. */
 export const quickOrderInput = z.object({
   /** Preenchido = edita este rascunho em vez de criar outro pedido. */
@@ -197,6 +203,8 @@ export const quickOrderInput = z.object({
   discountCents: brl, shippingCents: brl,
   /** Valor fechado com o cliente: o servidor acha o desconto (ou acréscimo) sobre a tabela. */
   agreedCents: opt(brl),
+  /** Quanto o cliente paga no cartão, já com a taxa do parcelamento (vazio = sem taxa). */
+  cardTotalCents: opt(brl),
   /** Forma de pagamento combinada (controle; a recebida é escolhida no recebimento). */
   paymentMethod: opt(z.enum(PAYMENT_METHODS)),
   /** Criativo que trouxe o cliente. Vazio na edição do rascunho tira a escolha. */

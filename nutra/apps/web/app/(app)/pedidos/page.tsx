@@ -51,7 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                 <td><StatusBadge axis="commercial" status={o.commercial} /></td>
                 <td>{o.commercial === 'confirmed' ? <><StatusBadge axis="logistics" status={o.logistics} />{o.trackingCode && <span className="mt-0.5 block whitespace-nowrap font-mono text-[11px] text-forest-400">{o.trackingCode}</span>}</> : <span className="text-forest-300">—</span>}</td>
                 <td>{o.commercial === 'confirmed' ? <StatusBadge axis="financial" status={o.financial} /> : <span className="text-forest-300">—</span>}</td>
-                <td className="text-right tabular-nums">{formatBRL(o.totalCents)}</td>
+                <td className="text-right tabular-nums">{formatBRL(o.totalCents)}{o.cardFeeCents > 0 && <span className="block whitespace-nowrap text-[11px] text-forest-400">+ {formatBRL(o.cardFeeCents)} de taxa</span>}</td>
                 <td className="whitespace-nowrap text-xs text-forest-400">{formatDateTime(o.createdAt)}</td>
               </LinkRow>))}
             </tbody>

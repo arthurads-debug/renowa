@@ -72,9 +72,9 @@ d('Painel da vendedora: gasto por campanha, CPA, comissão e lançamento rápido
     const a = await sell({ items: [{ kitId: kit, quantity: 1 }], paymentMethod: 'boleto' });
     expect(a.order).toMatchObject({ commercial: 'confirmed', totalCents: 48800, discountCents: 0, shippingCents: 0, paymentMethod: 'boleto', paidBy: [] });
     expect(a.items[0]).toMatchObject({ kitLabel: 'Kit 4 unidades', quantity: 1 });
-    // kit mais barato é desconto; mais caro (parcelado) é preço, sem frete inventado
+    // kit mais barato é desconto; o que passa do preço do kit no cartão é taxa do parcelamento, fora da conta
     expect((await sell({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '450,00', paymentMethod: 'pix' })).order).toMatchObject({ totalCents: 45000, subtotalCents: 48800, discountCents: 3800 });
-    expect((await sell({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '531,32', paymentMethod: 'card' })).order).toMatchObject({ totalCents: 53132, subtotalCents: 53132, discountCents: 0, shippingCents: 0 });
+    expect((await sell({ items: [{ kitId: kit, quantity: 1 }], agreedCents: '531,32', paymentMethod: 'card' })).order).toMatchObject({ totalCents: 48800, cardFeeCents: 4332, subtotalCents: 48800, discountCents: 0, shippingCents: 0 });
     // personalizado: quantidade e valor livres, sem desconto fictício sobre a tabela; a sobra do arredondamento é de centavos
     const c = await sell({ items: [{ productId: p, quantity: 5 }], agreedCents: '600,01', paymentMethod: 'pix' });
     expect(c.order).toMatchObject({ totalCents: 60001, subtotalCents: 60005, discountCents: 4, shippingCents: 0 });

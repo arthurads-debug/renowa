@@ -1,6 +1,6 @@
 import type { Tx } from '@nutra/database';
 import {
-  addressInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderCancelInput, orderFreightInput, orderInput, orderPaymentMethodInput,
+  addressInput, orderValueInput, customerFilter, customerInput, customerPrivateInput, dealInput, kitInput, moveDealInput, orderFilter, orderCancelInput, orderFreightInput, orderInput, orderPaymentMethodInput,
   orderReceiveInput, orderTransitionInput, phoneBR, pipelineInput, productInput, quickOrderInput, stageInput, uuid,
 } from '@nutra/validation';
 import { requirePermission } from './access';
@@ -156,7 +156,7 @@ export async function saveKit(tx: Tx, org: string, id: string | null, raw: unkno
 // =====================================================================
 // Pedidos
 // =====================================================================
-export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null;
+export interface OrderRow { id: string; number: number; customerId: string; customerName: string | null; sellerName: string | null; sellerUserId: string | null; commercial: string; logistics: string; financial: string; totalCents: number; cardFeeCents: number; receivedCents: number; createdAt: Date; confirmedAt: Date | null;
   externalSource: string | null; externalCode: string | null; trackingCode: string | null; carrier: string | null; kit: string | null }
 
 export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: OrderRow[]; total: number }> {
@@ -166,7 +166,7 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
   const q = f.q && num === null ? `%${f.q.toLowerCase()}%` : null;
   const { rows } = await tx.query(`
     select o.id, o.number, o.customer_id, c.name as customer_name, coalesce(p.full_name, p.email) as seller_name, o.seller_user_id,
-           o.commercial_status, o.logistics_status, o.financial_status, o.total_cents, o.received_cents, o.created_at, o.confirmed_at,
+           o.commercial_status, o.logistics_status, o.financial_status, o.total_cents, o.card_fee_cents, o.received_cents, o.created_at, o.confirmed_at,
            o.external_source, o.external_code, o.tracking_code, o.carrier, count(*) over() as total,
            (select string_agg(i.kit_label, ' + ' order by i.total_cents desc, i.id) from public.order_items i where i.order_id = o.id) as kit
       from public.orders o left join public.customers c on c.id = o.customer_id left join public.profiles p on p.id = o.seller_user_id
@@ -180,7 +180,7 @@ export async function listOrders(tx: Tx, org: string, raw: unknown = {}): Promis
   return {
     total: n(rows[0]?.total),
     rows: rows.map((r) => ({ id: r.id, number: n(r.number), customerId: r.customer_id, customerName: r.customer_name, sellerName: r.seller_name, sellerUserId: r.seller_user_id,
-      commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at,
+      commercial: r.commercial_status, logistics: r.logistics_status, financial: r.financial_status, totalCents: n(r.total_cents), cardFeeCents: n(r.card_fee_cents), receivedCents: n(r.received_cents), createdAt: r.created_at, confirmedAt: r.confirmed_at,
       externalSource: r.external_source, externalCode: r.external_code, trackingCode: r.tracking_code, carrier: r.carrier, kit: r.kit })),
   };
 }
@@ -198,6 +198,8 @@ export async function getOrder(tx: Tx, org: string, id: string) {
   const items = (await tx.query('select id, description, quantity, unit_price_cents, total_cents, product_id, kit_id, kit_label from public.order_items where order_id = $1 order by description', [id])).rows;
   const history = (await tx.query(`select h.id, h.axis, h.from_status, h.to_status, h.amount_cents, h.note, h.occurred_at, coalesce(p.full_name, p.email) as actor
       from public.order_status_history h left join public.profiles p on p.id = h.actor_user_id where h.order_id = $1 order by h.id desc`, [id])).rows;
+  const changes = (await tx.query(`select v.id, v.old_total_cents, v.new_total_cents, v.old_card_fee_cents, v.new_card_fee_cents, v.reason, v.created_at, coalesce(p.full_name, p.email) as actor
+      from public.order_value_changes v left join public.profiles p on p.id = v.actor_user_id where v.organization_id = $1 and v.order_id = $2 order by v.id desc`, [org, id])).rows;
   const canPii = await has(tx, org, 'customers.pii');
   const canFinance = await has(tx, org, 'finance.read');
   const paidBy = canFinance ? (await tx.query<{ method: string; cents: string }>(`select method, sum(amount_cents) as cents from public.order_payments
@@ -206,7 +208,7 @@ export async function getOrder(tx: Tx, org: string, id: string) {
     order: {
       id: o.id as string, number: n(o.number), customerId: o.customer_id as string, customerName: o.customer_name as string | null, customerPhone: o.customer_phone as string | null,
       sellerName: o.seller_name as string | null, commercial: o.commercial_status as string, logistics: o.logistics_status as string, financial: o.financial_status as string,
-      subtotalCents: n(o.subtotal_cents), discountCents: n(o.discount_cents), shippingCents: n(o.shipping_cents), totalCents: n(o.total_cents), receivedCents: n(o.received_cents),
+      subtotalCents: n(o.subtotal_cents), discountCents: n(o.discount_cents), shippingCents: n(o.shipping_cents), totalCents: n(o.total_cents), cardFeeCents: n(o.card_fee_cents), receivedCents: n(o.received_cents),
       shippingAddress: canPii ? (o.shipping_address as Record<string, string> | null) : null, hasAddress: o.shipping_address !== null,
       notes: o.notes as string | null, createdAt: o.created_at as Date, confirmedAt: o.confirmed_at as Date | null, deliveredAt: o.delivered_at as Date | null, receivedAt: o.received_at as Date | null,
       conversationId: o.conversation_id as string | null, campaignId: o.campaign_id as string | null, campaignName: o.campaign_name as string | null,
@@ -215,11 +217,23 @@ export async function getOrder(tx: Tx, org: string, id: string) {
       freightCostCents: !canFinance || o.freight_cost_cents === null || o.freight_cost_cents === undefined ? null : n(o.freight_cost_cents),
     },
     items: items.map((i) => ({ id: i.id as string, description: i.description as string, quantity: i.quantity as number, unitPriceCents: n(i.unit_price_cents), totalCents: n(i.total_cents), isKit: i.kit_id !== null, productId: i.product_id as string | null, kitId: i.kit_id as string | null, kitLabel: i.kit_label as string | null })),
+    valueChanges: changes.map((v) => ({ id: n(v.id), oldTotalCents: n(v.old_total_cents), newTotalCents: n(v.new_total_cents), oldCardFeeCents: n(v.old_card_fee_cents), newCardFeeCents: n(v.new_card_fee_cents),
+      reason: v.reason as string, at: v.created_at as Date, actor: v.actor as string | null })),
     history: history.map((h) => ({ id: n(h.id), axis: h.axis as string, from: h.from_status as string | null, to: h.to_status as string, amountCents: h.amount_cents === null ? null : n(h.amount_cents), note: h.note as string | null, at: h.occurred_at as Date, actor: h.actor as string | null })),
   };
 }
 
+/** Rascunho → valor da venda no preço do kit; o excedente é taxa do cartão ou, em avulsos somados pela tabela, só some. */
+const settleValue = (tx: Tx, org: string, orderId: string, cardTotalCents: number | null, extraIsFee: boolean) =>
+  guard(tx.query('select public.order_settle_value($1,$2,$3,$4)', [org, orderId, cardTotalCents, extraIsFee]));
+
 export async function createOrder(tx: Tx, org: string, raw: unknown): Promise<string> {
+  const id = await insertOrder(tx, org, raw);
+  await settleValue(tx, org, id, null, false);
+  return id;
+}
+
+async function insertOrder(tx: Tx, org: string, raw: unknown): Promise<string> {
   const o = orderInput.parse(raw);
   await requirePermission(tx, org, 'orders.create');
   const items = o.items.map((i) => ({ product_id: i.productId ?? null, kit_id: i.kitId ?? null, quantity: i.quantity }));
@@ -258,6 +272,13 @@ export async function setOrderPaymentMethod(tx: Tx, org: string, raw: unknown): 
   const r = orderPaymentMethodInput.parse(raw);
   await requirePermission(tx, org, 'orders.read');
   await guard(tx.query('select public.order_payment_method($1,$2,$3)', [org, r.orderId, r.method ?? null]));
+}
+
+/** Muda o valor da venda e a taxa do cartão (desconto, kit personalizado). Confirmado: só a gestão. Fica registrado com o motivo. */
+export async function changeOrderValue(tx: Tx, org: string, raw: unknown): Promise<void> {
+  const r = orderValueInput.parse(raw);
+  await requirePermission(tx, org, 'orders.read');
+  await guard(tx.query('select public.order_change_value($1,$2,$3,$4,$5)', [org, r.orderId, r.totalCents, r.cardFeeCents, r.reason]));
 }
 
 /** Quanto a empresa paga para entregar o pedido (não é o frete cobrado do cliente). */
@@ -389,10 +410,12 @@ export async function quickOrder(tx: Tx, org: string, raw: unknown): Promise<str
   if (orderId) {
     await guard(tx.query('select public.order_draft_update($1,$2,$3,$4::jsonb,$5,$6,$7,$8)', [org, orderId, customerId,
       JSON.stringify(q.items.map((i) => ({ product_id: i.productId ?? null, kit_id: i.kitId ?? null, quantity: i.quantity }))), discountCents, shippingCents, q.notes ?? null, addressId]));
-  } else orderId = await createOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
+  } else orderId = await insertOrder(tx, org, { customerId, addressId, items: q.items, discountCents, shippingCents, notes: q.notes });
   if (reprice) await guard(tx.query('select public.order_set_agreed($1,$2,$3)', [org, orderId, q.agreedCents]));
   if (q.paymentMethod || q.orderId) await setOrderPaymentMethod(tx, org, { orderId, method: q.paymentMethod });
   if (q.creative || q.orderId) await guard(tx.query('select public.order_set_creative($1,$2,$3)', [org, orderId, q.creative ?? null]));
+  // 4 e 6 frascos valem sempre o preço do kit: o que passar disso é taxa do parcelamento, fora da conta
+  await settleValue(tx, org, orderId, q.cardTotalCents || null, q.agreedCents !== undefined);
   if (q.confirm) await transitionOrder(tx, org, { orderId, axis: 'commercial', to: 'confirmed', note: 'Lançado pela vendedora' });
   return orderId;
 }

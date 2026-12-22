@@ -4,7 +4,7 @@ import { syncAfterpay } from './afterpay-core';
 import { syncLog123 } from './log123-core';
 import { processNfe } from './focus-core';
 import { getDb, withService, withUser } from '@nutra/database';
-import { dailyPulseCheck, integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel } from '@nutra/domain';
+import { dailyPulseCheck, integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel, trackingWatch } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, flows, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
@@ -93,7 +93,8 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   }
   // placar do meio-dia e das 18h (antes do resto, para chegar na hora; o aviso vai ao celular no próximo minuto)
   const pulse = await serviceRun((tx) => dailyPulseCheck(tx)).catch((e) => { console.error('[placar]', (e as Error).message); return undefined; });
-  if (pulse) await drainOnce(db, consumers).catch(() => undefined);
+  const untracked = await serviceRun((tx) => trackingWatch(tx)).catch((e) => { console.error('[rastreio]', (e as Error).message); return undefined; });
+  if (pulse || untracked) await drainOnce(db, consumers).catch(() => undefined);
   // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
   const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
   // etapas do pedido (enviado, entregue, cancelado, devolvido): depois das compras, para a compra sair primeiro

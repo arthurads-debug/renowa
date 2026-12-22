@@ -79,7 +79,10 @@ export function parseFreightReport(text: string): { number: string; cents: numbe
   const at = lines.findIndex((l) => { const c = split(l).map(plain); return c.includes('id') && c.includes('frete'); });
   const head = split(lines[at]!).map(plain); const id = head.indexOf('id'); const fr = head.indexOf('frete');
   const out = new Map<string, number>();
-  for (const l of lines.slice(at + 1)) {
+  let rows = lines.slice(at + 1);
+  // Na tabela copiada do painel, a célula da transportadora quebra a linha: junta os pedaços de cada pedido
+  if (sep === '\t') rows = rows.reduce<string[]>((acc, l) => { if (acc.length && !/^[^\t]+\t/.test(l)) acc[acc.length - 1] += l; else acc.push(l); return acc; }, []);
+  for (const l of rows) {
     const c = split(l); const number = (c[id] ?? '').replace(/^#/, ''); const v = c[fr] ?? '';
     if (!number || !v) continue;
     let cents: number;

@@ -127,6 +127,11 @@ export async function log123ApplyList(tx: Tx, org: string, list: Record<string, 
 export async function log123Import(tx: Tx, org: string, p: Record<string, unknown>, quiet: boolean): Promise<string> {
   return (await tx.query<{ r: string }>('select public.log123_import($1,$2,$3) r', [org, JSON.stringify(p), quiet])).rows[0]!.r;
 }
+/** Avisa a gestão e quem vendeu sobre pedido sem código de rastreio no 2º dia útil depois da venda. Devolve quantos avisos saíram. */
+export async function trackingWatch(tx: Tx, now?: Date): Promise<number> {
+  const { rows } = await (now ? tx.query<{ n: number }>('select public.tracking_watch($1::timestamptz) as n', [now.toISOString()]) : tx.query<{ n: number }>('select public.tracking_watch() as n'));
+  return Number(rows[0]?.n ?? 0);
+}
 export async function log123OrdersDone(tx: Tx, org: string, history: boolean, issue: string | null): Promise<void> {
   await tx.query('select public.log123_orders_done($1,$2,$3)', [org, history, issue]);
 }

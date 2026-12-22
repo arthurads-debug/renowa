@@ -486,3 +486,10 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Pedidos já feitos corrigidos (#937, #942, #943, #944, #947, #948), com o valor de antes guardado | ✅ conferido em produção | `order_value_changes` |
 | Alterar valor na página do pedido, com motivo | ✅ testado no banco · 🟡 envio pela tela a conferir em produção | `public.order_change_value`; `sale-value.test.ts` |
 | Metas, a receber, relatórios, DRE e comissão usam só o valor da venda | ✅ | `sale-value.test.ts` |
+
+## Fretes da 123log e aviso de pedido sem rastreio (22/12/2026) — ✅ código e testes · ✅ migration `20261221001800_missing_tracking_notice` aplicada em produção (22/12/2026, autorizado)
+| Item | Estado | Evidência |
+|---|---|---|
+| "Trazer os fretes do relatório da 123log" lê a tabela como ela sai do painel de verdade | ✅ conferido com o relatório real | `freight-report.test.ts` |
+| Pedido confirmado sem código de rastreio no 2º dia útil: aviso à gestão e a quem vendeu, uma vez, das 9h às 20h | ✅ | `public.tracking_watch`; `tracking-watch.test.ts` |
+| Frete chegar sozinho | ❌ a API da 123log não informa (documentação relida em 22/12/2026) | INTEGRATIONS.md |

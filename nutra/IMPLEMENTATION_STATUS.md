@@ -469,7 +469,7 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | O filtro vale em todos os relatórios (Tráfego, Tracking, Início, painel da vendedora, lucro): `ad_platform_daily` e `ad_platform_ad_daily` são visões só com as campanhas que contam; os números de todas ficam em `*_all` e voltam ao trocar a escolha | ✅ | idem · ensaio desfeito com os dados reais (R$ 22.861,28 → R$ 3.370,69 com uma campanha) |
 | Atalhos entre as duas telas: Conexões (quais contam) ↔ Campanhas (de qual vendedora é) | ✅ código | |
 
-## Criativo no pedido e envio manual da venda ao Facebook (21/12/2026) — ✅ código e testes · ⏳ migration `20261221001600_creative_choice_manual_capi` não aplicada em produção
+## Criativo no pedido e envio manual da venda ao Facebook (21/12/2026) — ✅ código e testes · ✅ migration `20261221001600_creative_choice_manual_capi` aplicada em produção (21/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Criativo escolhido em lista no lançamento da vendedora, no rascunho e na tela do pedido; só anúncios das campanhas que contam e criativos com código | ✅ | `public.order_creatives`, `public.order_set_creative`; `order-creative.test.ts` |

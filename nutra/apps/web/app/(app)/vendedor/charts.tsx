@@ -1,5 +1,5 @@
 'use client';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const short = (c: number) => {
@@ -20,7 +20,9 @@ export function SalesChart({ points, height = 260 }: { points: Point[]; height?:
   const tipRef = useRef<HTMLDivElement>(null);
   const [tipW, setTipW] = useState(176);
   useLayoutEffect(() => { const w = tipRef.current?.offsetWidth; if (w && w !== tipW) setTipW(w); });
-  const W = 760; const H = height; const P = { l: 52, r: 8, t: 14, b: 26 };
+  const [W, setW] = useState(760); // largura real: no celular o texto do gráfico não encolhe
+  useEffect(() => { const el = ref.current; if (!el) return; const o = new ResizeObserver(() => setW(Math.max(260, Math.round(el.clientWidth)))); o.observe(el); return () => o.disconnect(); }, []);
+  const H = height; const P = { l: 52, r: 8, t: 14, b: 26 };
   const max = Math.max(100, ...points.map((p) => Math.max(p.sold, p.paid)));
   const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; })();
   const x = (i: number) => P.l + (points.length <= 1 ? (W - P.l - P.r) / 2 : (i / (points.length - 1)) * (W - P.l - P.r));
@@ -39,7 +41,7 @@ export function SalesChart({ points, height = 260 }: { points: Point[]; height?:
     const i = Math.round(((((e.clientX - r.left) / r.width) * W - P.l) / (W - P.l - P.r)) * (points.length - 1));
     setHover(Math.max(0, Math.min(points.length - 1, i)));
   };
-  const step = Math.max(1, Math.ceil(points.length / 7));
+  const step = Math.max(1, Math.ceil(points.length / (W < 480 ? 5 : 7)));
   const h = hover !== null ? points[hover] : null;
   return (
     <div className="relative">

@@ -213,6 +213,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const noStockCount = products.length - stockRows.length;
 
   const u = p?.urgent ?? null;
+  // meta que combina com o período escolhido (hoje → do dia; mês → do mês; senão, a da semana)
+  const goal = p?.targets.find((x) => x.period === (period === 'hoje' ? 'day' : period === 'mes' ? 'month' : 'week'));
   const followTotal = p ? p.follow.unpaid + p.follow.drafts + p.follow.incidents + p.follow.awaitingShipment : 0;
   const prompts = [
     u && u.count > 0 ? 'Quais leads urgentes devo atender primeiro e o que falar com cada um?' : 'Quais clientes eu deveria chamar hoje?',
@@ -222,7 +224,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className={`flex flex-wrap items-end justify-between gap-3 ${viewing ? '' : 'max-lg:[&>:first-child]:hidden'}`}>
         <div>
           <p className="page-eyebrow">{viewing ? 'Painel da vendedora' : 'Meu painel'}</p>
           <h1 className="mt-1 text-2xl font-bold text-forest-900 sm:text-3xl">{viewing ? d.userName ?? 'Vendedora' : `${greeting()}${first ? `, ${first}` : ''}`}</h1>
@@ -242,7 +244,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
 
       {/* Filtros: período e, para gestores, de quem é o painel */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="inline-flex rounded-full border border-forest-100 bg-white p-1 text-sm" aria-label="Período">
+        <nav className="seller-period inline-flex rounded-full border border-forest-100 bg-white p-1 text-sm" aria-label="Período">
           {(Object.keys(PERIODS) as PeriodKey[]).map((k) => (
             <Link key={k} href={qs({ p: k })} className={`rounded-full px-3 py-1.5 transition ${k === period ? 'bg-forest-900 font-semibold text-white' : 'text-forest-500 hover:text-forest-900'}`}>{PERIODS[k]}</Link>
           ))}
@@ -289,11 +291,26 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         </section>
       )}
 
+      {/* Celular: vendas, comissão e meta logo no topo */}
+      <section className="space-y-3 lg:hidden" aria-label="Resumo do período">
+        <div className="m-hero">
+          <p className="m-sub">Vendas · {PERIODS[period].toLowerCase()}</p>
+          <p className="m-big flex flex-wrap items-center gap-x-3">{formatBRL(t.soldCents)}{t.prevSoldCents > 0 && <span className="m-sub !text-sm font-semibold">{t.soldCents >= t.prevSoldCents ? '▲' : '▼'} {Math.abs(Math.round(((t.soldCents - t.prevSoldCents) / t.prevSoldCents) * 100))}%</span>}</p>
+          <span className="m-pill">{t.soldCount} pedido{t.soldCount === 1 ? '' : 's'}</span><span className="m-sub ml-2">recebido {formatBRL(t.paidCents)}</span>
+          {goal && <><div className="m-bar mt-4"><i style={{ width: `${Math.min(100, pct(goal.actual, goal.target))}%` }} /></div>
+            <p className="m-sub mt-1.5 flex justify-between gap-3 !text-xs"><span>Meta {PERIOD[goal.period].toLowerCase()}: {fmt(goal.metric, goal.actual)} de {fmt(goal.metric, goal.target)}</span><b className="text-white">{pct(goal.actual, goal.target)}%</b></p></>}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <a href="#comissao" className="m-lime on-lime block rounded-[22px] p-4"><p className="text-[13px] text-forest-600">Comissão do mês</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums">{formatBRL(c.month)}</p><p className="mt-1 text-xs text-forest-600">mais {formatBRL(c.forecast)} prevista</p></a>
+          <Link href={viewing ? '#ultimos' : '/pedidos?mine=1&logistics=delivered'} className="card block"><p className="text-[13px] text-forest-500">Entregues</p><p className="text-[21px] font-bold leading-[31px] tabular-nums text-forest-900">{t.delivered} de {t.soldCount}</p><p className="mt-1 text-xs text-forest-500">vendidos no período</p></Link>
+        </div>
+      </section>
+
       {/* Vendas: número grande, comparação e gráfico (estilo Kiwify) + placa acumulada */}
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="card">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
+            <div className="max-lg:hidden">
               <p className="text-sm font-medium text-forest-500">Vendas · {PERIODS[period].toLowerCase()}</p>
               <p className="mt-1 flex items-center gap-3 text-4xl font-extrabold tabular-nums text-forest-900">{formatBRL(t.soldCents)} <Delta now={t.soldCents} before={t.prevSoldCents} /></p>
               <p className="mt-1 text-sm text-forest-400">{t.soldCount} pedido{t.soldCount === 1 ? '' : 's'} · recebido <strong className="text-leaf-600">{formatBRL(t.paidCents)}</strong> <span className="text-forest-300">· período anterior {formatBRL(t.prevSoldCents)}</span></p>
@@ -328,7 +345,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </section>
 
       {/* Comissão */}
-      <section className="card">
+      <section className="card scroll-mt-6" id="comissao">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-bold text-forest-900"><Icon name="wallet" className="h-5 w-5 text-leaf-600" /> Comissão</h2>
           <p className="text-xs text-forest-400">{c.rateBp > 0 ? `${rate}% sobre o valor recebido · liberada quando o pedido é pago` : 'Sem plano de comissão. O proprietário define em Equipe › Comissões.'}</p>
@@ -408,7 +425,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         </section>
 
         {/* Últimos pedidos */}
-        <section className="card">
+        <section className="card scroll-mt-6" id="ultimos">
           <h2 className="mb-3 flex items-center justify-between text-lg font-bold text-forest-900">Últimos pedidos {!viewing && <Link href="/pedidos?mine=1" className="text-xs font-semibold text-leaf-600">ver todos</Link>}</h2>
           {d.recent.length === 0 ? <p className="text-sm text-forest-400">Nenhum pedido ainda.</p> : (
             <ul className="divide-y divide-forest-100 text-sm">{d.recent.map((o) => (

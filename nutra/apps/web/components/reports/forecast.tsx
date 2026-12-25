@@ -40,6 +40,29 @@ function Percent() {
   );
 }
 
+/** Celular: a venda dividida em rosca, com o lucro no meio e a lista das maiores partes. Mesmas contas de "Da venda ao lucro". */
+export function ProfitDonut() {
+  const { t, f } = useForecast();
+  if (t.sold <= 0 || f.profit < 0) return null; // no prejuízo a rosca não fecha; "Da venda ao lucro" explica
+  const parts = [{ k: 'profit', label: 'Lucro previsto', v: f.profit, c: '#B8EC84' }, ...[
+    { k: 'ads', label: 'Anúncios', v: t.ads }, { k: 'team', label: 'Equipe', v: t.salary + t.commission }, { k: 'loss', label: 'Perdas e frustração', v: t.sold - t.net + f.impact },
+    { k: 'tax', label: 'Impostos', v: t.tax }, { k: 'product', label: 'Produto', v: t.product }, { k: 'ship', label: 'Frete e logística', v: t.freight + t.handling }, { k: 'other', label: 'Ferramentas e outras', v: t.tools + t.other },
+  ].filter((x) => x.v > 0).sort((a, b) => b.v - a.v).map((x, i) => ({ ...x, c: `var(--part-${i + 1})` }))];
+  const R = 62, C = 2 * Math.PI * R; let at = 0;
+  return (
+    <section className="card lg:hidden" aria-label="Para onde vai o dinheiro">
+      <svg viewBox="0 0 160 160" className="mx-auto block w-[190px]" role="img" aria-label={`Lucro previsto: ${formatBRL(f.profit)}, ${pct(f.profit, t.sold)} da venda`}>
+        {parts.map((x) => { const len = (x.v / t.sold) * C; const el = <circle key={x.k} cx="80" cy="80" r={R} fill="none" style={{ stroke: x.c }} strokeWidth="20" strokeDasharray={`${Math.max(0.5, len - 2.5)} ${C}`} strokeDashoffset={-at} transform="rotate(-90 80 80)" />; at += len; return el; })}
+        <text x="80" y="78" textAnchor="middle" className="fill-current text-forest-900" style={{ font: '700 17px var(--font-archivo)' }}>{formatBRL(f.profit).replace(/,\d\d$/, '')}</text>
+        <text x="80" y="94" textAnchor="middle" className="fill-current text-forest-500" style={{ font: '500 10.5px var(--font-archivo)' }}>lucro previsto</text>
+      </svg>
+      <ul className="mt-3">{parts.map((x) => (
+        <li key={x.k} className="flex items-center gap-3 py-[7px] text-sm text-forest-900"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: x.c }} /><span className="min-w-0 flex-1 truncate">{x.label}</span><b className="whitespace-nowrap tabular-nums">{formatBRL(x.v)}</b><span className="w-11 text-right text-xs tabular-nums text-forest-500">{pct(x.v, t.sold)}</span></li>))}
+      </ul>
+    </section>
+  );
+}
+
 const LOSS = {
   returned: ['devolvido', 'devolvidos', 'perde frete e logística; o produto volta'],
   stolen: ['roubado ou extraviado', 'roubados ou extraviados', 'perde produto, frete e logística'],

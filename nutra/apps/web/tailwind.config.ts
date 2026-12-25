@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import { cssColors } from './theme-colors';
 
 /**
  * Renowa Nutra — paleta tirada da folha de marca:
@@ -19,6 +20,8 @@ export default {
         ink: '#0B1713',
         paper: '#F5F9F2',
       },
+      // texto, fundo e borda usam variáveis: o tema escuro (globals.css) troca só os valores
+      textColor: cssColors('t'), backgroundColor: cssColors('b'), borderColor: cssColors('l'), divideColor: cssColors('l'),
       fontFamily: {
         sans: ['var(--font-archivo)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         display: ['var(--font-archivo)', 'ui-sans-serif', 'system-ui', 'sans-serif'],

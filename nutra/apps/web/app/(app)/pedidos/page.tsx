@@ -5,6 +5,8 @@ import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { LinkRow } from '@/components/ui/link-row';
+import { OrderCards } from '@/components/orders/order-cards';
+import { FilterForm } from '@/components/ui/filter-form';
 import { Pager } from '@/components/ui/pager';
 
 export const metadata = { title: 'Pedidos' };
@@ -26,10 +28,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Comercial" title="Pedidos" description="Pay After: o pedido é confirmado, entregue e só então recebido. Cada eixo tem seu próprio status.">
-        {ctx.permissions.has('orders.create') && <><Link href="/pedidos/novo" className="btn-secondary">Novo rascunho</Link><Link href="/vendedor/pedido" className="btn">Lançar pedido</Link></>}
+        {ctx.permissions.has('orders.create') && <><Link href="/pedidos/novo" className="btn-secondary">Novo rascunho</Link><Link href="/vendedor/pedido" className="btn max-lg:hidden">Lançar pedido</Link></>}
       </PageHeader>
-      <form className="card grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <label className="label lg:col-span-2">Busca<input name="q" defaultValue={sp.q} placeholder="Nº, cliente, código 123log ou rastreio" className="input mt-1" /></label>
+      <FilterForm q={sp.q} placeholder="Nº, cliente, código ou rastreio" active={[sp.commercial, sp.logistics, sp.financial, sp.mine].filter(Boolean).length} className="card grid items-end gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <label className="label max-lg:hidden lg:col-span-2">Busca<input name="q" defaultValue={sp.q} placeholder="Nº, cliente, código 123log ou rastreio" className="input mt-1" /></label>
         {sel('commercial', 'Comercial', COMMERCIAL_STATUS)}
         {sel('logistics', 'Logística', LOGISTICS_STATUS)}
         {sel('financial', 'Financeiro', FINANCIAL_STATUS)}
@@ -37,9 +39,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <label className="label flex items-center gap-2"><input type="checkbox" name="mine" value="1" defaultChecked={sp.mine === '1'} className="h-4 w-4 accent-leaf-500" />Meus</label>
           <button className="btn-secondary">Filtrar</button>
         </div>
-      </form>
+      </FilterForm>
       {rows.length === 0 ? <EmptyState title="Nenhum pedido encontrado" text={Object.values(filter).some(Boolean) ? 'Ajuste os filtros.' : 'Os pedidos criados aparecem aqui.'} /> : (
-        <div className="card overflow-x-auto p-0">
+        <>
+        <OrderCards rows={rows} />
+        <div className="card overflow-x-auto p-0 max-lg:hidden">
           <table className="table">
             <thead><tr><th>Pedido</th><th>Cliente</th><th>Vendedor</th><th>Comercial</th><th>Logística</th><th>Financeiro</th><th className="text-right">Total</th><th>Criado</th></tr></thead>
             <tbody>{rows.map((o) => (
@@ -57,6 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </tbody>
           </table>
         </div>
+        </>
       )}
       <Pager page={page} total={total} limit={LIMIT} params={{ ...filter, mine: sp.mine }} />
     </div>

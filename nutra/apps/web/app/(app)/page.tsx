@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { adCampaignsPanel, executiveSummary, servicePeriod, trafficDashboard, type ExecutiveSummary } from '@nutra/domain';
+import { adCampaignsPanel, executiveSummary, servicePeriod, profitReport, trafficDashboard, type ExecutiveSummary } from '@nutra/domain';
 import { buildMenu, formatBRL, GOAL_METRICS, ROLES, type GoalMetric } from '@nutra/shared';
 import { Icon } from '@/components/ui/icons';
 import { Progress } from '@/components/ui/bars';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { DailyChart } from '@/components/traffic/dashboard';
+import { MobileHome, todosOf } from '@/components/home/mobile-home';
 import { CampaignTable, HourChart } from '@/components/home/ads-panel';
+import { ITEM_ICON } from '@/components/ui/sidebar-nav-icons';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { integrationHub } from '@/lib/integration-hub';
 import { periodFrom, periodName, type Period } from '@/lib/period';
@@ -46,9 +48,9 @@ function Kpi({ label, value, sub, href, tone = 'neutral', icon }: { label: strin
     <>
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-medium text-forest-500">{label}</p>
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-forest-50 text-forest-600 transition group-hover:bg-leaf-600 group-hover:text-white"><Icon name={icon} /></span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-forest-50 text-forest-600 transition max-lg:hidden group-hover:bg-leaf-600 group-hover:text-white"><Icon name={icon} /></span>
       </div>
-      <p className={`mt-2 text-[26px] font-bold leading-tight tracking-tight tabular-nums ${TONE[tone]}`}>{value}</p>
+      <p className={`mt-2 text-[26px] font-bold leading-tight max-lg:text-[19px] tracking-tight tabular-nums ${TONE[tone]}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-forest-500">{sub}</p>}
     </>
   );
@@ -114,7 +116,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   // tudo na tela é do período escolhido (padrão: hoje)
   const period = periodFrom(await searchParams, 'hoje');
   const canAds = ctx.permissions.has('marketing.read'); const canService = ctx.permissions.has('conversations.read');
-  const [[view, s, dash, campaigns, service], hub] = await Promise.all([
+  const canProfit = ctx.permissions.has('finance.read') && ctx.permissions.has('reports.read');
+  const [[view, s, dash, campaigns, service, profit], hub] = await Promise.all([
     asCurrentUser(async (tx) => {
       // contas de anúncio escolhidas para ver (todas, um perfil ou contas avulsas)
       const view: AdsView | null = canAds ? await adsView(tx, org) : null;
@@ -125,6 +128,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
         canAds ? await trafficDashboard(tx, org, { from: period.from, to: period.to, accounts }) : null,
         canAds ? await adCampaignsPanel(tx, org, { from: period.from, to: period.to, accounts }) : [],
         canService ? await servicePeriod(tx, org, period.from, period.to) : null,
+        canProfit ? await profitReport(tx, org, { from: period.from, to: period.to }) : null,
       ] as const;
     }),
     ctx.permissions.has('integrations.read') ? integrationHub(ctx).then((h) => h.items) : Promise.resolve([]),
@@ -140,7 +144,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="hidden flex-wrap items-end justify-between gap-3 lg:flex">
         <div>
           <p className="page-eyebrow">{greeting()} · <span className="capitalize">{longDate()}</span></p>
           <h1 className="page-title mt-1">{ctx.org.organizationName}</h1>
@@ -153,10 +157,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       </header>
 
       {hasPanel && <PeriodForm {...period} />}
+      {hasPanel && <MobileHome s={s} profit={profit} label={periodName(period)} todos={todosOf(s, profit, ctx.permissions.has('finance.manage'))} />}
       {hasPanel && view && <AdsViewPicker profiles={view.profiles} selected={view.selected} />}
 
       {hasPanel && (
-        <section aria-label={`Resultado · ${periodName(period)}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label={`Resultado · ${periodName(period)}`} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
           {sa && <Kpi icon="logistica" label="Faturamento agendado" href="/pedidos" value={formatBRL(sa.month.cents)}
             sub={<>{sa.month.orders} pedido(s) · ticket {formatBRL(sa.month.ticketCents)}{sa.month.canceled ? ` · ${sa.month.canceled} cancelado(s)` : ''}</>} />}
           {t && <Kpi icon="marketing" label="Investido em anúncios" href="/trafego" value={formatBRL(t.monthCents)}
@@ -206,7 +211,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
               {oneDay ? <><HourChart hours={dash.hours} />{dash.hours.every((h) => h.conversations === 0) && ads && ads.conversations > 0 && <p className="mt-2 text-xs text-forest-400">As {ads.conversations} conversas dos anúncios vêm da Meta sem a hora; por hora contam só as que chegam pelo WhatsApp oficial no Nutra.</p>}</> : <DailyChart days={fillDays(period.from, period.to, chartDays)} />}
             </section>
           )}
-          <section className={`card ${dash ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">
+          <section className={`card max-lg:hidden ${dash ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">
             <h2 id="saude" className="font-semibold text-forest-900">Saúde da operação</h2>
             {alerts.length === 0
               ? <p className="mt-3 flex items-center gap-2 text-sm text-leaf-600"><Icon name="check" /> Tudo em dia. Nada precisa de você agora.</p>
@@ -275,7 +280,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       )}
 
       {shortcuts.length > 0 && (
-        <section aria-labelledby="atalhos" className="space-y-3">
+        <section aria-labelledby="atalhos" className="space-y-3 max-lg:hidden">
           <h2 id="atalhos" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Atalhos</h2>
           <div className="flex flex-wrap gap-2">
             {shortcuts.map((x) => (
@@ -286,6 +291,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
           </div>
         </section>
       )}
+
+      <nav className="grid grid-cols-2 gap-3 lg:hidden" aria-label="Mais do Início">
+        {(['tempo-real', 'mapa', 'visao-geral', 'meu-painel'] as const).filter((k) => byKey.has(k)).map((k) => (
+          <Link key={k} href={byKey.get(k)!.href} className="card flex min-h-[56px] items-center gap-3 text-sm font-bold text-forest-900"><Icon name={ITEM_ICON[k] ?? 'spark'} className="h-5 w-5 shrink-0" />{byKey.get(k)!.label}</Link>
+        ))}
+      </nav>
 
       {todo.length > 0 && (
         <section className="card space-y-3">

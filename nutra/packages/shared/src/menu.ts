@@ -99,3 +99,66 @@ export function routePermission(pathname: string): MenuItem | undefined {
   }
   return best;
 }
+
+// ---------------------------------------------------------------------
+// Celular: as mesmas telas em 5 abas. Cada item do MENU fica em um lugar só.
+// ---------------------------------------------------------------------
+export type MobileTabKey = 'inicio' | 'vendas' | 'entregas' | 'resultados' | 'menu';
+export interface MobileSub { label: string; href: string; items: MenuItem[] }
+export interface MobileTab { key: MobileTabKey; label: string; icon: string; href: string; subs: MobileSub[] }
+export interface MobileNav { home: MenuItem[]; tabs: MobileTab[]; groups: { label: string; items: MenuItem[] }[] }
+
+const HOME_KEYS = ['meu-painel', 'visao-geral', 'tempo-real', 'mapa', 'notificacoes'] as const;
+const TABS: { key: MobileTabKey; label: string; icon: string; subs: { label: string; keys: string[]; href?: string }[] }[] = [
+  { key: 'vendas', label: 'Vendas', icon: 'bag', subs: [
+    { label: 'Pedidos', keys: ['pedidos'] }, { label: 'Conversas', keys: ['atendimentos'] }, { label: 'Clientes', keys: ['clientes'] },
+    { label: 'Funil', keys: ['crm'] }, { label: 'Tarefas', keys: ['tarefas'] }] },
+  { key: 'entregas', label: 'Entregas', icon: 'logistica', subs: [
+    { label: 'Rastreio', keys: ['rastreamento'] }, { label: 'Problemas', keys: ['ocorrencias', 'devolucoes'] }, { label: 'Estoque', keys: ['estoque', 'produtos'] }] },
+  { key: 'resultados', label: 'Resultados', icon: 'chart', subs: [
+    // com acesso ao financeiro, Relatórios abre direto em custos e lucro
+    { label: 'Lucro', keys: ['relatorios', 'dre'] }, { label: 'Anúncios', keys: ['trafego', 'conexoes', 'tracking'] },
+    { label: 'Financeiro', keys: ['fin-visao', 'receber', 'pagar', 'pagamentos', 'frustrados', 'conciliacao', 'notas'] }] },
+];
+const GROUPS: { label: string; keys: string[] }[] = [
+  { label: 'Equipe', keys: ['colaboradores', 'desempenho', 'metas', 'comissoes', 'premiacoes'] },
+  { label: 'Automações e IA', keys: ['automacoes', 'ia'] },
+  { label: 'Configurações', keys: ['integracoes', 'permissoes', 'configuracoes', 'auditoria', 'monitoramento'] },
+];
+/** Onde cada tela fica no celular (chave do item → aba). O teste confere que nenhuma tela ficou de fora nem repetida. */
+export const MOBILE_PLACES: [string, string][] = [
+  ...HOME_KEYS.map((k): [string, string] => [k, 'inicio']), ...TABS.flatMap((t) => t.subs.flatMap((s) => s.keys.map((k): [string, string] => [k, t.key]))),
+  ...GROUPS.flatMap((g) => g.keys.map((k): [string, string] => [k, 'menu'])),
+];
+
+/** Monta as abas a partir do menu que a pessoa já pode ver (buildMenu). Aba que ficaria com uma tela só vai para a aba Menu. */
+export function mobileNav(menu: MenuSection[]): MobileNav {
+  const by = new Map(menu.flatMap((s) => s.items).filter((it) => it.status === 'available').map((it) => [it.key, it]));
+  const pick = (keys: readonly string[]) => keys.map((k) => by.get(k)).filter((x): x is MenuItem => x !== undefined);
+  const tabs: MobileTab[] = [{ key: 'inicio', label: 'Início', icon: 'home', href: '/', subs: [] }];
+  const loose: MenuItem[] = [];
+  for (const t of TABS) {
+    const subs = t.subs.map((s) => ({ label: s.label, items: pick(s.keys) })).filter((s) => s.items.length > 0)
+      .map((s) => ({ ...s, href: s.items[0]!.key === 'relatorios' && by.has('fin-visao') ? '/relatorios?por=custos&p=mes' : s.items[0]!.href }));
+    const all = subs.flatMap((s) => s.items);
+    if (all.length < 2) { loose.push(...all); continue; }
+    tabs.push({ key: t.key, label: t.label, icon: t.icon, href: subs[0]!.href, subs });
+  }
+  tabs.push({ key: 'menu', label: 'Menu', icon: 'list', href: '/menu', subs: [] });
+  const groups = [{ label: 'Mais telas', items: loose }, ...GROUPS.map((g) => ({ label: g.label, items: pick(g.keys) }))].filter((g) => g.items.length > 0);
+  return { home: pick(HOME_KEYS), tabs, groups };
+}
+
+const at = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
+/** Em qual aba (e subaba) está uma rota; `exact` = é a própria tela do menu, não um detalhe dentro dela. */
+export function mobilePlace(nav: MobileNav, path: string): { tab: MobileTabKey; sub?: MobileSub; item?: MenuItem; exact: boolean } {
+  if (path === '/' || path === '/menu') return { tab: path === '/' ? 'inicio' : 'menu', exact: true };
+  let best: { tab: MobileTabKey; sub?: MobileSub; item: MenuItem } | undefined;
+  const see = (tab: MobileTabKey, item: MenuItem, sub?: MobileSub) => { if (at(path, item.href) && (!best || item.href.length > best.item.href.length)) best = { tab, sub, item }; };
+  for (const t of nav.tabs) for (const s of t.subs) for (const it of s.items) see(t.key, it, s);
+  for (const g of nav.groups) for (const it of g.items) see('menu', it);
+  for (const it of nav.home) see('inicio', it);
+  if (best && !(best.item.key === 'meu-painel')) return { ...best, exact: path === best.item.href };
+  if (at(path, '/vendedor/pedido') && nav.tabs.some((t) => t.key === 'vendas')) return { tab: 'vendas', exact: false };
+  return { tab: 'inicio', exact: path === '/vendedor' };
+}

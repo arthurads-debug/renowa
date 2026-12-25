@@ -26,9 +26,9 @@ export function PeriodForm({ from, to, preset = 'custom', children }: { from: st
     `rounded-full px-3.5 py-1.5 text-sm font-medium transition ${active ? 'bg-forest-900 text-white shadow-sm' : 'bg-forest-50 text-forest-600 hover:bg-forest-100'}`;
   const customActive = preset === 'custom' || CUSTOM.includes(preset as PeriodPreset);
   return (
-    <div className="card space-y-3">
+    <div className="card period-form space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Período" className="flex flex-wrap gap-1.5">
+        <nav aria-label="Período" className="period-chips flex flex-wrap gap-1.5">
           {QUICK.map((p) => <Link key={p} href={href(p)} scroll={false} className={chip(preset === p)} aria-current={preset === p ? 'true' : undefined}>{PERIOD_PRESETS[p]}</Link>)}
           <button type="button" onClick={() => setOpen((v) => !v)} className={chip(customActive)} aria-expanded={open}>
             Personalizado <span aria-hidden className={`inline-block transition ${open ? 'rotate-180' : ''}`}>▾</span>

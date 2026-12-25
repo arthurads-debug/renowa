@@ -4,7 +4,7 @@ import { formatBRL } from '@nutra/shared';
 import { brDate } from '@/lib/period';
 import { ActionForm } from '@/components/ui/action-form';
 import { EmptyState, Stat } from '@/components/ui/page-header';
-import { ForecastCosts, ForecastNote, ForecastProfit, ForecastProvider, ForecastShare, SaleToProfit } from './forecast';
+import { ForecastCosts, ForecastNote, ForecastProfit, ForecastProvider, ForecastShare, ProfitDonut, SaleToProfit } from './forecast';
 import { COST_PARTS, type Part } from './parts';
 import { importFreightAction, saveCostAction } from '@/app/(app)/relatorios/actions';
 
@@ -142,13 +142,14 @@ export function CostsView({ r, canManage }: { r: ProfitReport; canManage: boolea
   const reais = (k: CostKind) => { const s = cur(k); return s ? (s.value / 100).toFixed(2).replace('.', ',') : ''; };
   return (
     <ForecastProvider t={t} open={r.open}><div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 max-lg:grid-cols-2 lg:grid-cols-4">
         <Stat label="Vendido" value={formatBRL(t.sold)} sub={`${t.orders} pedido(s) · ${t.units} frascos`} />
         <Stat label="Custos e perdas" value={<ForecastCosts />} sub={<ForecastShare of="costs" />} />
         <Stat label="Lucro previsto" value={<ForecastProfit />} sub={<><ForecastShare of="profit" />, <ForecastNote /></>} />
         <Stat label="Já no caixa" value={formatBRL(t.received)} sub={`${pct(t.received, t.net)} recebido destes pedidos`} />
       </div>
       <MissingNote r={r} />
+      <ProfitDonut />
       <section className="card"><h2 className="mb-4 font-bold text-forest-900">Da venda ao lucro</h2><SaleToProfit losses={r.losses} detail={detail} /></section>
       {canManage && (
         <section className="card space-y-4" id="definir">

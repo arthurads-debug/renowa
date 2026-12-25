@@ -21,6 +21,7 @@ export interface ExecutiveSummary {
     month: { orders: number; cents: number; canceled: number; ticketCents: number };
     drafts: number; tasksOpen: number; tasksOverdue: number;
     series: { day: string; orders: number; cents: number }[];
+    /** dia a dia do período escolhido */ periodSeries: { day: string; orders: number; cents: number }[];
   };
   traffic: null | {
     todayCents: number; monthCents: number;
@@ -36,6 +37,7 @@ export interface ExecutiveSummary {
     inRouteCents: number; overdueCents: number; overdueCount: number;
     payablesTodayCents: number; payablesTodayCount: number; payablesOverdueCents: number; payablesOverdueCount: number;
     frustrationRate: number | null;
+    unreconciledCount: number; unreconciledCents: number;
   };
   logistics: null | { inRoute: number; stalled: number; stalledDays: number; incidentsOpen: number; returnsActive: number; deliveryRate30d: number | null; awaitingShipment: number };
   service: null | { queue: number; waitingReply: number; open: number };
@@ -59,7 +61,7 @@ export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<s
     out.sales = {
       today: s.today, yesterday: { orders: yesterday.orders, cents: yesterday.cents },
       month: { orders: m.month.orders, cents: m.month.cents, canceled: m.month.canceled, ticketCents: m.month.orders ? Math.round(m.month.cents / m.month.orders) : 0 },
-      drafts: s.drafts, tasksOpen: s.tasksOpen, tasksOverdue: s.tasksOverdue, series: s.series.slice(-14),
+      drafts: s.drafts, tasksOpen: s.tasksOpen, tasksOverdue: s.tasksOverdue, series: s.series.slice(-14), periodSeries: m.series,
     };
   }
   if (!out.today) {
@@ -95,7 +97,7 @@ export async function executiveSummary(tx: Tx, org: string, perms: ReadonlySet<s
       inRouteCents: f.toReceiveCents - f.toReceiveDeliveredCents, overdueCents: f.overdueCents, overdueCount: f.overdueCount,
       payablesTodayCents: dueToday.reduce((a, p) => a + p.amountCents, 0), payablesTodayCount: dueToday.length,
       payablesOverdueCents: f.payablesOverdueCents, payablesOverdueCount: f.payablesOverdueCount,
-      frustrationRate: f.frustrationRate,
+      frustrationRate: f.frustrationRate, unreconciledCount: f.unreconciledCount, unreconciledCents: f.unreconciledCents,
     };
   }
 

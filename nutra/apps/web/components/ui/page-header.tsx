@@ -1,8 +1,8 @@
 /** Cabeçalho padrão das telas internas. */
 export function PageHeader({ eyebrow, title, description, children }: { eyebrow: string; title: string; description?: string; children?: React.ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
+    <header className="page-head flex flex-wrap items-end justify-between gap-4">
+      <div className="page-head-text min-w-0">
         <p className="page-eyebrow">{eyebrow}</p>
         <h1 className="page-title mt-1">{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-forest-500">{description}</p>}
@@ -27,9 +27,9 @@ export function EmptyState({ title, text, children }: { title: string; text?: st
 
 export function Stat({ label, value, sub, tone = 'default' }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'default' | 'warn' | 'bad' }) {
   return (
-    <div className="card">
+    <div className="card stat">
       <p className="text-[13px] text-forest-500">{label}</p>
-      <p className={`mt-1.5 text-2xl font-bold tracking-tight ${tone === 'bad' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-forest-900'}`}>{value}</p>
+      <p className={`mt-1.5 text-2xl font-bold tracking-tight max-lg:whitespace-nowrap max-lg:text-[19px] max-lg:leading-7 ${tone === 'bad' ? 'text-red-600' : tone === 'warn' ? 'text-amber-600' : 'text-forest-900'}`}>{value}</p>
       {sub && <p className="mt-1 text-xs text-forest-400">{sub}</p>}
     </div>
   );

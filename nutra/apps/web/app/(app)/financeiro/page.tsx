@@ -40,7 +40,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         </section>
       )}
       <PeriodForm {...period} />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Link href="/financeiro/receber" className="m-hero block lg:hidden">
+        <p className="m-sub">A receber</p><p className="m-big">{formatBRL(s.toReceiveCents)}</p>
+        <span className="m-pill">{formatBRL(s.toReceiveDeliveredCents)}</span><span className="m-sub ml-2">já entregues</span>
+      </Link>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="A receber" value={formatBRL(s.toReceiveCents)} sub={<>
           {formatBRL(s.toReceiveDeliveredCents)} de pedidos já entregues
           {s.returningCount > 0 && <Link href="/financeiro/receber?bucket=returning" className="mt-0.5 block hover:underline">
@@ -51,7 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <Stat label="Despesas vencidas" value={formatBRL(s.payablesOverdueCents)} tone={s.payablesOverdueCount ? 'bad' : 'default'}
           sub={s.payablesOverdueCount ? <Link href="/financeiro/pagar?status=overdue" className="font-semibold text-red-600 hover:underline">{s.payablesOverdueCount} despesa(s) em atraso</Link> : 'nenhuma em atraso'} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Entregue e não pago há +7 dias" value={formatBRL(s.overdueCents)} tone={s.overdueCount ? 'warn' : 'default'}
           sub={<Link href="/financeiro/receber?bucket=overdue" className="hover:underline">{s.overdueCount} pedido(s) para cobrar</Link>} />
         <Stat label={`Frustrado · ${per}`} value={formatBRL(s.frustratedMonthCents)} tone={s.frustratedMonthCents ? 'bad' : 'default'}
@@ -66,7 +70,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <h2 className="text-lg font-bold text-forest-900">Entradas e saídas · {per}</h2>
             <p className="text-xs text-forest-400">Recebimentos de clientes × contas pagas, {SERIES_MODE[chart.mode]}</p>
           </div>
-          <p className="flex gap-4 text-xs">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs [&>span]:whitespace-nowrap">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf-500" />Entradas {formatBRL(in30)}</span>
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />Saídas {formatBRL(out30)}</span>
             <span className={`font-semibold ${in30 - out30 >= 0 ? 'text-leaf-700' : 'text-red-600'}`}>Saldo {formatBRL(in30 - out30)}</span>

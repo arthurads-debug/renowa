@@ -21,7 +21,7 @@ export function FinanceNav({ current, permissions }: { current: string; permissi
   );
   const reports = REPORTS.filter((i) => permissions.has(i.perm));
   return (
-    <nav className="tabs no-scrollbar items-center" aria-label="Financeiro">
+    <nav className={`tabs no-scrollbar items-center ${current === '/financeiro/dre' ? 'max-lg:!hidden' : ''}`} aria-label="Financeiro">
       {DAILY.filter((i) => permissions.has(i.perm)).map(link)}
       {reports.length > 0 && <span aria-hidden className="mx-1 h-5 w-px shrink-0 bg-forest-200" />}
       {reports.map(link)}

@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ r
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader eyebrow="Meu painel" title={edit ? `Editar rascunho #${edit.number}` : 'Lançar pedido'} description={edit ? 'Mude o que precisar. Salve de novo como rascunho ou lance de vez.' : "Preencha os dados do cliente, escolha o kit e a forma de pagamento. O pedido entra confirmado, em seu nome, aguardando envio."}>
-        {edit ? <Link href={`/pedidos/${edit.id}`} className="btn-secondary">← Voltar ao pedido</Link> : <Link href="/vendedor" className="btn-secondary">← Meu painel</Link>}
+        {edit ? <Link href={`/pedidos/${edit.id}`} className="btn-secondary max-lg:hidden">← Voltar ao pedido</Link> : <Link href="/vendedor" className="btn-secondary max-lg:hidden">← Meu painel</Link>}
       </PageHeader>
       {kits.length + products.length === 0
         ? <EmptyState title="Nenhum produto ativo" text="O proprietário precisa cadastrar os produtos e kits antes." />

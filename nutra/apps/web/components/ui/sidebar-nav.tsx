@@ -4,19 +4,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { MenuSection } from '@nutra/shared';
 import { Icon } from './icons';
+import { ITEM_ICON } from './sidebar-nav-icons';
 
-/** Ícone de cada seção e de cada item do menu lateral. */
+/** Ícone de cada seção do menu lateral. */
 const SECTION_ICON: Record<string, string> = {
   painel: 'principal', vendas: 'comercial', entregas: 'logistica', marketing: 'marketing', financeiro: 'financeiro', equipe: 'equipe', administracao: 'administracao',
-};
-const ITEM_ICON: Record<string, string> = {
-  'visao-geral': 'principal', 'tempo-real': 'pulse', mapa: 'globe', relatorios: 'chart', notificacoes: 'bell',
-  atendimentos: 'comercial', pedidos: 'bag', clientes: 'users', crm: 'funnel', automacoes: 'bolt', tarefas: 'check',
-  rastreamento: 'logistica', ocorrencias: 'alert', devolucoes: 'undo', produtos: 'box', estoque: 'layers',
-  trafego: 'marketing', conexoes: 'link', tracking: 'target',
-  'fin-visao': 'financeiro', receber: 'inbox', pagamentos: 'wallet', frustrados: 'x', pagar: 'file', conciliacao: 'scale', notas: 'file', dre: 'chart',
-  colaboradores: 'users', desempenho: 'chart', metas: 'target', comissoes: 'percent', premiacoes: 'trophy',
-  integracoes: 'plug', ia: 'cpu', permissoes: 'key', configuracoes: 'administracao', auditoria: 'eye', monitoramento: 'pulse',
 };
 /** Rotas que têm subpáginas próprias no menu (só acendem na rota exata). */
 const EXACT = new Set(['/equipe', '/financeiro', '/trafego']);

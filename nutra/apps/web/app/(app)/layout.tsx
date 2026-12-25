@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { buildMenu, ROLES, type MenuSection } from '@nutra/shared';
+import { buildMenu, mobileNav, ROLES, type MenuSection } from '@nutra/shared';
 import { NutraLogo } from '@/components/brand/logo';
 import { Icon } from '@/components/ui/icons';
 import { SidebarNav } from '@/components/ui/sidebar-nav';
-import { MobileMenu } from '@/components/ui/mobile-menu';
+import { MobileTabs, MobileTop } from '@/components/ui/mobile-nav';
+import { ThemeToggle } from '@/components/ui/theme-picker';
 import { importantUnread, myOpenTasks, unreadCount } from '@nutra/domain';
 import { appContext, asCurrentUser, screenRole, type AppContext } from '@/lib/session';
 import { signOut } from '../login/actions';
@@ -51,6 +52,7 @@ function Sidebar({ ctx, menu, unread, view }: { ctx: AppContext; menu: MenuSecti
         <div className="flex items-center gap-3 rounded-xl px-1.5 py-1">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-lime-200 text-[11px] font-bold text-forest-900">{initials}</span>
           <p className="min-w-0 flex-1 truncate text-xs text-white/60">{ctx.user.email}</p>
+          <ThemeToggle />
           <form action={signOut}>
             <button title="Sair" aria-label="Sair" className="grid h-8 w-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white"><Icon name="logout" /></button>
           </form>
@@ -64,12 +66,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ctx = await appContext();
   const view = await screenRole(ctx);
   const menu = buildMenu(ctx.permissions, view);
+  const nav = mobileNav(menu);
+  const name = (await asCurrentUser((tx) => tx.query<{ n: string | null }>('select full_name as n from public.profiles where id = auth.uid()')).then((r) => r.rows[0]?.n?.trim().split(/\s+/)[0]).catch(() => undefined)) || ctx.org.organizationName;
   const real = ctx.memberships.find((m) => !m.isDemo);
   const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const alerts = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => importantUnread(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const tasks = ctx.permissions.has('tasks.read') ? await asCurrentUser((tx) => myOpenTasks(tx, ctx.org.organizationId)).catch(() => null) : null;
   return (
-    <div className="relative flex min-h-screen">
+    <div className="app-root relative flex min-h-screen">
+      {/* no app instalado, a barra de status do aparelho fica sobre esta faixa */}
+      <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-[#0F241D] lg:hidden" />
       <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col bg-[#0F241D] text-white lg:flex">
         <Sidebar ctx={ctx} menu={menu} unread={unread} view={view} />
       </aside>
@@ -77,20 +83,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex min-w-0 flex-1 flex-col">
         {ctx.org.isDemo && <DemoBanner organizationId={ctx.org.organizationId} canDelete={ctx.org.role === 'owner'} deleteAction={deleteDemoAction}
           realOrg={real ? { id: real.organizationId, name: real.organizationName } : undefined} switchAction={switchOrg} />}
-        {/* Barra superior (celular e tablet) */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-forest-100 bg-white/90 px-4 py-2.5 backdrop-blur lg:hidden">
-          <Link href="/"><NutraLogo size={28} /></Link>
-          <div className="flex items-center gap-2">
-            {ctx.permissions.has('integrations.read') && (
-              <Link href="/admin/integracoes" aria-label="Integrações" className="grid h-10 w-10 place-items-center rounded-xl border border-forest-100 bg-white text-forest-800"><Icon name="plug" className="h-5 w-5" /></Link>
-            )}
-            <MobileMenu><Sidebar ctx={ctx} menu={menu} unread={unread} view={view} /></MobileMenu>
-          </div>
-        </header>
-        <main className="app-main relative min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:py-8 lg:px-10 lg:py-10">
-          <div className="mx-auto min-w-0 max-w-6xl">{children}</div>
+        <main className="app-main relative min-w-0 flex-1 px-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] sm:px-8 lg:px-10 lg:py-10">
+          <MobileTop nav={nav} name={name} unread={unread} canOrder={ctx.permissions.has('orders.create')} canNotify={ctx.permissions.has('notifications.read')}>
+            <div className="mx-auto min-w-0 max-w-6xl">{children}</div>
+          </MobileTop>
         </main>
       </div>
+      <MobileTabs nav={nav} unread={unread} />
       <TableLabels />
       <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} tasks={tasks} unread={alerts} />
     </div>

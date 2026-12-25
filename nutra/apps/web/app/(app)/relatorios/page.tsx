@@ -158,7 +158,7 @@ function ReportTabs({ group, groups, sp }: { group: G; groups: G[]; sp: { p?: st
     const q = u.toString(); return q ? `/relatorios?${q}` : '/relatorios';
   };
   return (
-    <nav className="flex flex-wrap gap-1 rounded-2xl border border-forest-100 bg-white p-1 text-sm" aria-label="Tipo de relatório">
+    <nav className="report-tabs flex flex-wrap gap-1 rounded-2xl border border-forest-100 bg-white p-1 text-sm" aria-label="Tipo de relatório">
       {groups.map((g) => (
         <Link key={g} href={href(g)} className={`rounded-xl px-3.5 py-2 transition ${g === group ? 'bg-forest-900 font-semibold text-white' : 'text-forest-500 hover:bg-forest-50 hover:text-forest-900'}`}>{GROUPS[g]}</Link>
       ))}

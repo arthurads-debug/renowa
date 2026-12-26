@@ -516,3 +516,15 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Devolvido perde frete e logística; roubado perde também o produto; quadro "Prejuízo com entregas" e selo na lista por pedido | ✅ | `losses.test.ts` |
 | Produto volta ao estoque na devolução, uma vez só; produto guardado na 123log segue o saldo de lá | ✅ | `private.restock_order`; idem |
 | 123log avisa roubo, furto ou extravio: pedido marcado sozinho | 🟡 textos reais ainda não vistos | `shipmentTarget` |
+
+## Versão para celular: 5 abas e tema claro/escuro (25/12/2026)
+
+| Item | Situação | Onde |
+|---|---|---|
+| Barra de abas até 1023 px (Início, Vendas, Entregas, Resultados, Menu), montada do mesmo menu do computador e das mesmas permissões; aba com uma tela só vai para Menu (vendedora: Início, Vendas, Menu) | ✅ `mobile-menu.test.ts`: toda tela tem um lugar, e nenhum cargo ganha ou perde tela | `packages/shared/src/menu.ts` (`mobileNav`, `mobilePlace`), `components/ui/mobile-nav.tsx` |
+| Tela Menu (`/menu`): busca, aparência, organização, trocar de perfil e sair | ✅ | `app/(app)/menu/page.tsx` |
+| Tema claro, escuro ou automático, por aparelho (cookie `nutra_theme`; sem escolha, claro). As cores de texto, fundo e linha são variáveis; login, TV e páginas legais não mudam | ✅ | `theme-colors.ts`, `components/ui/theme-css.tsx`, `lib/theme.ts` |
+| Topos próprios do celular: Início, Pedidos, Rastreamento, Custos e lucro (rosca), Financeiro e painel da vendedora. O restante de cada tela continua abaixo | ✅ | `components/home/mobile-home.tsx`, `components/orders/order-cards.tsx`, `components/reports/forecast.tsx` |
+
+Tela nova no `MENU` precisa entrar também em `TABS`/`GROUPS` de `menu.ts` (o teste acusa). Cor nova: usar a paleta com classe; cor fixa em hexadecimal não acompanha o tema escuro.
+Ainda não conferido em aparelho físico nem no app instalado (barra de status do iPhone).

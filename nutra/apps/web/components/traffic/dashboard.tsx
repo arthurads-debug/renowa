@@ -106,7 +106,7 @@ function HeroStat({ label, value, children }: { label: string; value: React.Reac
   return (
     <div className="min-w-0">
       <p className="text-xs text-lime-100/55">{label}</p>
-      <p className="mt-1.5 truncate text-[26px] font-bold leading-tight tabular-nums text-white">{value}</p>
+      <p className="mt-1.5 truncate text-[26px] font-bold max-lg:text-[20px] leading-tight tabular-nums text-white">{value}</p>
       <div className="mt-1">{children}</div>
     </div>
   );
@@ -393,7 +393,7 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
       <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
         <Panel i={6} title="Investido × faturado" aside={
           <span className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-forest-900" />Investido</span>
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-[rgb(var(--ink-line))]" />Investido</span>
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-leaf-500" />Faturado</span>
           </span>}>
           <DailyChart days={days} />

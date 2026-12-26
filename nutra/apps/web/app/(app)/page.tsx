@@ -203,7 +203,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
                     <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-lime-300" />Conversas</span>
                     <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-leaf-600" />Pedidos</span>
                   </> : <>
-                    <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-forest-900" />Investido</span>
+                    <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-[rgb(var(--ink-line))]" />Investido</span>
                     <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-leaf-500" />Faturado</span>
                   </>}
                 </span>

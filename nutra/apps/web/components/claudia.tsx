@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ClaudiaFace as Face, ClaudiaMascot } from '@/components/claudia-mascot';
 import { Icon } from '@/components/ui/icons';
 import {
@@ -102,7 +103,9 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   useEffect(() => { if (open && unread > 0 && notifAnswered !== unread && notifStep === null) setNotifStep('ask'); }, [open, unread, notifAnswered, notifStep]);
   const showNotifs = () => { setNotifAnswered(unread); start(async () => { setNotifs(await claudiaNotificationsAction()); setNotifStep('list'); }); };
   const skipNotifs = () => { setNotifAnswered(unread); setNotifStep(null); start(async () => setV(await claudiaResetAction())); };
-  const peek = !!bubble && !open && ready;
+  // no Menu, no lançamento de pedido e na conversa o balão cobriria botões; ele espera a próxima tela
+  const quiet = /^\/(menu|vendedor\/pedido|pedidos\/novo|atendimentos\/.+)$/.test(usePathname());
+  const peek = !!bubble && !open && ready && !quiet;
   // saída suave do aviso (desce e some) antes de tirar da tela
   const dismiss = (b: Bubble) => {
     setLeaving(true);

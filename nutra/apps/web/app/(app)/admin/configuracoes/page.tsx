@@ -7,7 +7,7 @@ export default async function Page() {
   const [org, ops] = await asCurrentUser(async (tx) => [await getOrganization(tx, ctx.org.organizationId), await listOperations(tx, ctx.org.organizationId)] as const);
   return (
     <div className="space-y-6">
-      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Configurações</h1></header>
+      <header><p className="max-lg:hidden page-eyebrow">Administração</p><h1 className="max-lg:hidden page-title mt-1">Configurações</h1></header>
       <div className="card"><h2 className="mb-3 text-lg font-bold text-forest-900">Organização</h2><OrgForm name={org.name} timezone={org.timezone} />
         <p className="mt-2 text-xs text-forest-400">Identificador: {org.slug}. Datas são gravadas em UTC e exibidas no fuso da organização.</p></div>
       <div className="card space-y-4">

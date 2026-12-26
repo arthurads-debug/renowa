@@ -11,7 +11,7 @@ export default async function Page() {
   const assignable = ROLE_KEYS.filter((r) => canAssignRole(ctx.org.role, r)).map((k) => ({ key: k, name: ROLES[k].name }));
   return (
     <div className="space-y-6">
-      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Permissões</h1></header>
+      <header><p className="max-lg:hidden page-eyebrow">Administração</p><h1 className="max-lg:hidden page-title mt-1">Permissões</h1></header>
       {canManage && <div className="card"><h2 className="mb-1 text-lg font-bold text-forest-900">Convidar membro</h2>
         <p className="mb-3 text-sm text-forest-400">Se a pessoa já tem conta, entra na hora. Se não tem, o convite fica pendente e vira acesso quando ela criar a conta com este e-mail e entrar (o Nutra não envia e-mail de convite: envie o link de acesso você mesmo).</p>
         <AddMember roles={assignable} /></div>}

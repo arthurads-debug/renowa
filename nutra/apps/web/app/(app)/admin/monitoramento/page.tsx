@@ -10,7 +10,7 @@ export default async function Page() {
   const m = await asCurrentUser((tx) => monitoringSummary(tx, ctx.org.organizationId));
   return (
     <div className="space-y-4">
-      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Monitoramento</h1></header>
+      <header><p className="max-lg:hidden page-eyebrow">Administração</p><h1 className="max-lg:hidden page-title mt-1">Monitoramento</h1></header>
       <div className="grid gap-4 sm:grid-cols-3">
         {[
           { label: 'Eventos aguardando publicação', value: m.outboxPending, icon: 'pulse', warn: m.outboxPending > 0,

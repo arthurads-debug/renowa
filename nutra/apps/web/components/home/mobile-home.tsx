@@ -83,7 +83,7 @@ export function MobileHome({ s, profit, label, todos }: { s: ExecutiveSummary; p
           {l && <Link href="/rastreamento" className="card block"><p className="text-[13px] text-forest-500">A caminho agora</p><p className="text-[25px] font-bold leading-tight tabular-nums text-forest-900">{l.inRoute}</p>
             <p className="mt-2 text-xs text-forest-500">{l.awaitingShipment ? `mais ${l.awaitingShipment} aguardando envio` : 'nenhum aguardando envio'}</p></Link>}
           {f && t && <Link href={`/relatorios?${new URLSearchParams({ por: 'custos', de: profit!.from, ate: profit!.to })}`} className="m-lime on-lime block rounded-[22px] p-4"><p className="text-[13px] text-forest-600">{f.profit < 0 ? 'Prejuízo previsto' : 'Lucro previsto'}</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums min-[390px]:text-[23px]">{formatBRL(Math.abs(f.profit))}</p>
-            {t.sold > 0 ? <><div className="m-bar mt-1"><i style={{ width: `${pct(f.profit, t.sold)}%` }} /></div><p className="mt-1.5 text-xs text-forest-600">{((f.profit / t.sold) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da venda</p></> : <p className="mt-2 text-xs text-forest-600">sem vendas no período</p>}</Link>}
+            {t.sold > 0 ? <>{f.profit > 0 && <div className="m-bar mt-1"><i style={{ width: `${pct(f.profit, t.sold)}%` }} /></div>}<p className="mt-1.5 text-xs text-forest-600">{((f.profit / t.sold) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da venda</p></> : <p className="mt-2 text-xs text-forest-600">sem vendas no período</p>}</Link>}
         </div>
       )}
       <TodoList items={todos} />

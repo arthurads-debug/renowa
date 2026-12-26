@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const next = rows.length === 50 ? rows[rows.length - 1]!.id : null;
   return (
     <div className="space-y-4">
-      <header><p className="page-eyebrow">Administração</p><h1 className="page-title mt-1">Auditoria</h1></header>
+      <header><p className="max-lg:hidden page-eyebrow">Administração</p><h1 className="max-lg:hidden page-title mt-1">Auditoria</h1></header>
       <div className={`card text-sm ${chain.ok ? 'border-brand-200' : 'border-red-300 bg-red-50'}`} data-testid="audit-chain">
         {chain.ok ? `Cadeia de integridade verificada: ${chain.checked} registros sem alteração.` : `ALERTA: cadeia de integridade quebrada no registro #${chain.firstBrokenId}.`}
       </div>

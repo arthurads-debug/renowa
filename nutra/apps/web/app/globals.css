@@ -177,6 +177,8 @@
   /* o título da tela já está no topo, com as subabas */
   [data-covered] .page-head > .page-head-text { display: none; }
   [data-covered] .page-head:not(:has(> :nth-child(2))) { display: none; }
+  .app-root .page-head > div:has(.tabs) { width: 100%; min-width: 0; }
+  .app-root .page-head > div:has(.tabs) > .tabs { width: calc(100% + 32px); flex: none; }
   .app-root .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 12px; }
   /* menus internos (Financeiro, Marketing, Equipe, Automações): uma linha que rola para o lado */
   .app-root .tabs { margin-inline: -16px; padding: 0 16px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; border: 0; border-radius: 0; background: none; max-width: none; }
@@ -208,8 +210,8 @@ html[data-theme='dark'] { --part-1: #5AAA64; --part-2: #80C288; --part-3: #3E6A5
 @media (min-width: 640px) and (max-width: 1023px) { .app-root .tabs { margin-inline: -32px; padding: 0 32px; } }
 
 /* ---------- Tema escuro (só as telas internas; as cores vêm de theme-colors.ts) ---------- */
-:root { --on: 19 43 36; --on-text: 207 245 168; --hero: 19 43 36; }
-html[data-theme='dark']:has(.app-root) { --page: 8 21 16; --card: 17 36 29; --on: 207 245 168; --on-text: 14 33 27; --hero: 30 64 52; color-scheme: dark; }
+:root { --ink-line: 19 43 36; --on: 19 43 36; --on-text: 207 245 168; --hero: 19 43 36; }
+html[data-theme='dark']:has(.app-root) { --ink-line: 238 247 236; --page: 8 21 16; --card: 17 36 29; --on: 207 245 168; --on-text: 14 33 27; --hero: 30 64 52; color-scheme: dark; }
 html[data-theme='dark'] .app-root { color: #EEF7EC; }
 html[data-theme='dark'] .app-root .bg-white { background-color: rgb(var(--card)); }
 html[data-theme='dark'] .app-root .bg-white\/90, html[data-theme='dark'] .app-root .bg-white\/95 { background-color: rgb(var(--card) / .95); }

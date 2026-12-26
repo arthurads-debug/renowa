@@ -283,7 +283,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                     <span className="flex items-center gap-2"><span className="truncate font-semibold">{l.name}</span>{!l.mine && <span className="rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">fila</span>}</span>
                     {l.preview && <span className="block truncate text-xs text-white/50">{l.preview}</span>}
                   </span>
-                  <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{waited(l.since)}</span><span className="text-white/40">esperando</span></span>
+                  <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{waited(l.since)}</span><span className="text-white/60">esperando</span></span>
                 </Link>
               </li>))}
             </ul>
@@ -317,7 +317,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             </div>
             <div className="flex gap-4 text-xs text-forest-500">
               <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-leaf-500" /> Vendido</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-forest-900" /> Recebido</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-[rgb(var(--ink-line))]" /> Recebido</span>
             </div>
           </div>
           <div className="mt-4">{t.soldCount === 0 && t.paidCents === 0

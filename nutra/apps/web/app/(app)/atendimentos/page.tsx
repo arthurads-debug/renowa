@@ -61,7 +61,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(BOXES) as (keyof typeof BOXES)[]).map((k) => (
           <Link key={k} href={`?caixa=${k}`} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${box === k ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>
-            {BOXES[k]}{k === 'queue' && s.queue > 0 && <span className="ml-1.5 rounded-full bg-amber-500 px-1.5 text-[11px] text-white">{s.queue}</span>}
+            {BOXES[k]}{k === 'queue' && s.queue > 0 && <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 text-[11px] text-white">{s.queue}</span>}
           </Link>))}
         </nav>
         <form className="flex flex-wrap gap-2">

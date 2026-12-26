@@ -22,7 +22,7 @@ export function SalesChart({ points, height = 260 }: { points: Point[]; height?:
   useLayoutEffect(() => { const w = tipRef.current?.offsetWidth; if (w && w !== tipW) setTipW(w); });
   const [W, setW] = useState(760); // largura real: no celular o texto do gráfico não encolhe
   useEffect(() => { const el = ref.current; if (!el) return; const o = new ResizeObserver(() => setW(Math.max(260, Math.round(el.clientWidth)))); o.observe(el); return () => o.disconnect(); }, []);
-  const H = height; const P = { l: 52, r: 8, t: 14, b: 26 };
+  const H = height; const P = { l: W < 480 ? 58 : 52, r: 8, t: 14, b: 26 };
   const max = Math.max(100, ...points.map((p) => Math.max(p.sold, p.paid)));
   const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; })();
   const x = (i: number) => P.l + (points.length <= 1 ? (W - P.l - P.r) / 2 : (i / (points.length - 1)) * (W - P.l - P.r));

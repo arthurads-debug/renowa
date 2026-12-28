@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { afterpayStatus, conversationSettings, focusStatus, listAfterpayPeople, log123Catalog, log123Status, listMembers, platformWhatsappStatus, whatsappConnection, whatsappNumbers, type WhatsappNumber } from '@nutra/domain';
+import { afterpayStatus, conversationSettings, focusStatus, listAfterpayPeople, log123Catalog, log123Status, listMembers, platformWhatsappStatus, whatsappConnection, whatsappNumbers, ziveStatus, type WhatsappNumber } from '@nutra/domain';
 import { formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { publicOrigin } from '@/lib/env';
@@ -11,22 +11,23 @@ import { waWebhookSecrets } from '@/lib/wa-config';
 import { WhatsappConnect } from '@/components/whatsapp-connect';
 import { HUB_HREF, integrationHub, type HubKey } from '@/lib/integration-hub';
 import { ActionForm } from '@/components/ui/action-form';
+import { ZivePanel } from '@/components/zive-panel';
 import { SetupGuide } from '@/components/ui/setup-guide';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { connectWhatsappAction, connectWhatsappCoexistenceAction, connectWhatsappEmbeddedAction, connectWhatsappTokenAction, disconnectWhatsappNumberAction, resyncWhatsappNumberAction, setWhatsappNumberAssigneeAction, registerWhatsappAction, saveWhatsappConfigIdAction, disconnectAfterpayAction, disconnectFocusAction, disconnectLog123Action, mapLog123Action, refreshLog123Action, saveLog123Action, saveLog123OptionsAction, saveFocusAction, disconnectWhatsappAction, linkAfterpayPersonAction, saveAfterpayAction } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
-const KEYS = ['whatsapp', 'paylog', 'log123', 'ai', 'invoices', 'routine'] as const;
+const KEYS = ['whatsapp', 'zivechatz', 'paylog', 'log123', 'ai', 'invoices', 'routine'] as const;
 type DetailKey = (typeof KEYS)[number];
 
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const names: Record<string, string> = { whatsapp: 'WhatsApp', paylog: 'AfterPay', log123: '123log', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
+  const names: Record<string, string> = { whatsapp: 'WhatsApp', zivechatz: 'ZiveChatz', paylog: 'AfterPay', log123: '123log', ai: 'IA', invoices: 'Notas fiscais', routine: 'Rotinas automáticas' };
   return { title: `${names[key] ?? 'Integração'} · Integrações` };
 }
 
-export default async function Page({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ waba?: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ waba?: string; erro?: string }> }) {
   const { key: raw } = await params;
   if (raw === 'meta' || raw === 'google') redirect(HUB_HREF[raw as HubKey]);
   if (!(KEYS as readonly string[]).includes(raw)) notFound();
@@ -185,6 +186,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           )}
       </section>
     );
+  }
+  let zive: React.ReactNode = null;
+  if (key === 'zivechatz') {
+    const { st, people } = await asCurrentUser(async (tx) => ({ st: await ziveStatus(tx, org), people: canManage && ctx.permissions.has('conversations.read') ? (await conversationSettings(tx, org)).agents : [] }));
+    zive = <ZivePanel st={st} people={people} canManage={canManage} isDemo={ctx.org.isDemo} error={sp.erro?.slice(0, 200)} since={new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)} />;
   }
   let log123: React.ReactNode = null;
   if (key === 'log123') {
@@ -356,6 +362,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {whatsapp}
       {afterpay}
       {log123}
+      {zive}
       {key === 'ai' && (
         <section className="card flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="font-semibold text-forest-900">Testar e ligar a IA</h2><p className="text-sm text-forest-500">O teste e o liga/desliga ficam na tela da IA.</p></div>

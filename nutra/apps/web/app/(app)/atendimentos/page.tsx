@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { conversationSummary, listActiveMembers, listConversations, listIntegrations } from '@nutra/domain';
+import { conversationSummary, listActiveMembers, listConversations, listIntegrations, ziveConversations } from '@nutra/domain';
 import { CONVERSATION_STATUS, formatDateTime, formatWa } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
@@ -11,26 +11,28 @@ import { claimAction } from './actions';
 
 export const metadata = { title: 'Atendimentos' };
 const LIMIT = 50;
-const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos' } as const;
+const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos', zivechatz: 'ZiveChatz' } as const;
 type SP = { caixa?: string; q?: string; atendente?: string; p?: string };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePermission('conversations.read');
   const sp = await searchParams;
-  const box = (Object.keys(BOXES) as (keyof typeof BOXES)[]).find((k) => k === sp.caixa) ?? 'mine';
   const page = Math.max(1, Number(sp.p) || 1);
   const org = ctx.org.organizationId;
   const seeAll = ctx.permissions.has('conversations.read_all');
   const canReply = ctx.permissions.has('conversations.reply');
   const assignee = seeAll && sp.atendente && /^[0-9a-f-]{36}$/i.test(sp.atendente) ? sp.atendente : undefined;
-  const data = await asCurrentUser(async (tx) => {
+  const { data, box } = await asCurrentUser(async (tx) => {
+    const zive = await ziveConversations(tx, org);
+    // com as conversas vindo da ZiveChatz, a tela abre nelas
+    const box = (Object.keys(BOXES) as (keyof typeof BOXES)[]).find((k) => k === sp.caixa) ?? (zive > 0 ? 'zivechatz' : 'mine');
     const [summary, list, members, integ] = await Promise.all([
       conversationSummary(tx, org),
       listConversations(tx, org, { box, q: sp.q || undefined, assignee, limit: LIMIT, offset: (page - 1) * LIMIT }),
       seeAll ? listActiveMembers(tx, org) : Promise.resolve([]),
       ctx.permissions.has('integrations.read') ? listIntegrations(tx, org) : Promise.resolve([]),
     ]);
-    return { summary, list, members, wa: integ.find((i) => i.provider === 'whatsapp_cloud') };
+    return { box, data: { zive, summary, list, members, wa: integ.find((i) => i.provider === 'whatsapp_cloud') } };
   });
   const s = data.summary;
   const connected = data.wa?.status === 'connected';
@@ -42,7 +44,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         {ctx.permissions.has('conversations.assign') && <Link href="/atendimentos/configuracoes" className="btn-secondary">Distribuição</Link>}
       </PageHeader>
 
-      {!connected && (
+      {box === 'zivechatz' && data.zive > 0 && (
+        <p className="rounded-2xl bg-forest-50 px-4 py-3 text-sm text-forest-700"><b className="text-forest-900">Conversas atendidas na ZiveChatz.</b> Aqui é só para acompanhar: mensagem nova aparece em cerca de um minuto, e a resposta continua sendo por lá.</p>
+      )}
+      {!connected && data.zive === 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <b>WhatsApp ainda não conectado.</b> Para as mensagens entrarem aqui e a equipe responder pelo Nutra, siga o passo a passo em{' '}
           <Link href="/admin/integracoes/whatsapp" className="font-semibold underline">Integrações</Link> (cerca de 15 minutos, uma vez só).
@@ -51,15 +56,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {box !== 'zivechatz' && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Na fila (sem responsável)" value={s.queue} tone={s.queue > 0 ? 'warn' : 'default'} sub="esperando alguém assumir" />
         <Stat label="Meus em andamento" value={s.mine} sub={`${s.mineUnread} com mensagem nova`} />
         <Stat label="Esperando resposta" value={s.waitingReply} tone={s.waitingReply > 0 ? 'warn' : 'default'} sub={`${s.open} abertos · ${s.pending} aguardando cliente`} />
         <Stat label="Encerrados hoje" value={s.closedToday} />
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(BOXES) as (keyof typeof BOXES)[]).map((k) => (
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(BOXES) as (keyof typeof BOXES)[]).filter((k) => k !== 'zivechatz' || data.zive > 0).sort((a, b) => Number(b === 'zivechatz') - Number(a === 'zivechatz')).map((k) => (
           <Link key={k} href={`?caixa=${k}`} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${box === k ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>
             {BOXES[k]}{k === 'queue' && s.queue > 0 && <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 text-[11px] text-white">{s.queue}</span>}
           </Link>))}
@@ -82,24 +87,24 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       ) : (
         <>
           <ul className="divide-y divide-forest-50 overflow-hidden rounded-2xl border border-forest-100 bg-white">{data.list.rows.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-forest-50/40">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-lime-200 to-lime-400 text-sm font-bold text-forest-800">
+            <li key={c.id} className="flex items-center gap-3 px-4 py-3 hover:bg-forest-50/40">
+              <span className="on-lime grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-lime-200 to-lime-400 text-sm font-bold text-forest-800">
                 {(c.customerName ?? c.contactName ?? '?').trim().charAt(0).toUpperCase()}
               </span>
               <Link href={`/atendimentos/${c.id}`} className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 font-semibold text-forest-900">
+                <p className="flex flex-wrap items-center gap-x-2 font-semibold text-forest-900">
                   {c.customerName ?? c.contactName ?? formatWa(c.waId)}
                   {!c.customerId && <span className="text-[11px] font-normal text-forest-400">não cadastrado</span>}
                   {c.unread > 0 && c.status !== 'closed' && <span className="rounded-full bg-leaf-500 px-2 text-[11px] text-white">{c.unread}</span>}
                 </p>
                 <p className="truncate text-sm text-forest-500">{c.preview ?? '—'}</p>
               </Link>
-              <div className="flex flex-col items-end gap-1 text-right">
-                <span className="text-xs text-forest-400">{formatDateTime(c.lastMessageAt)}</span>
-                <span className="flex items-center gap-2">
-                  <Tone tone={c.status === 'closed' ? 'muted' : c.status === 'pending' ? 'info' : c.assigneeId ? 'ok' : 'warn'}>
+              <div className="flex shrink-0 flex-col items-end gap-1 text-right">
+                <span className="text-xs text-forest-400 max-sm:max-w-[74px]">{formatDateTime(c.lastMessageAt)}</span>
+                <span className={`flex flex-wrap items-center justify-end gap-x-2 gap-y-1 ${c.source === 'zivechatz' && c.status === 'closed' ? 'max-sm:hidden' : 'max-sm:max-w-[120px]'}`}>
+                  {c.source === 'zivechatz' && c.status === 'closed' ? <Tone tone="muted">ZiveChatz</Tone> : <Tone tone={c.status === 'closed' ? 'muted' : c.status === 'pending' ? 'info' : c.assigneeId ? 'ok' : 'warn'}>
                     {c.status !== 'closed' && !c.assigneeId ? 'Na fila' : CONVERSATION_STATUS[c.status] ?? c.status}
-                  </Tone>
+                  </Tone>}
                   {c.assigneeName && <span className="text-xs text-forest-500">{c.assigneeName}</span>}
                 </span>
                 {canReply && !c.assigneeId && c.status !== 'closed' && (

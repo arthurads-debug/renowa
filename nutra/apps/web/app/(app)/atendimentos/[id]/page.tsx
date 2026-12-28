@@ -50,7 +50,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const c = data.conversation;
   const mine = c.assigneeId === ctx.user.id;
   const canAssign = p.has('conversations.assign');
-  const canAct = mine || canAssign;
+  const zive = c.source === 'zivechatz' && c.status === 'closed'; // atendida na ZiveChatz: aqui é só leitura
+  const canAct = (mine || canAssign) && !zive;
   const name = c.customerName ?? c.contactName ?? formatWa(c.waId);
   const lastIn = c.lastInboundAt ? new Date(c.lastInboundAt).getTime() : 0;
   const windowOpen = Date.now() - lastIn < 24 * 3600 * 1000;
@@ -60,7 +61,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Atendimento" title={name}
-        description={`${formatWa(c.waId)} · ${CONVERSATION_STATUS[c.status] ?? c.status}${c.assigneeName ? ` · com ${c.assigneeName}` : ' · na fila'}`}>
+        description={`${formatWa(c.waId)} · ${zive ? 'atendida na ZiveChatz' : CONVERSATION_STATUS[c.status] ?? c.status}${c.assigneeName ? ` · com ${c.assigneeName}` : ' · na fila'}`}>
         <AutoRefresh seconds={15} />
         <a href={`https://wa.me/${c.waId}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">Abrir no WhatsApp ↗</a>
         <Link href="/atendimentos" className="btn-secondary">← Atendimentos</Link>
@@ -90,7 +91,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             ))}
           </ol>
           <div className="space-y-3 border-t border-forest-50 p-4">
-            {canReply && canSend ? (
+            {zive ? <p className="rounded-xl bg-forest-50 px-3 py-2 text-xs text-forest-500">Conversa atendida na ZiveChatz. Aqui é só para acompanhar; a resposta continua sendo por lá.</p> : canReply && canSend ? (
               <ActionForm action={replyAction} submit="Enviar pelo WhatsApp" reset className="space-y-2">
                 <input type="hidden" name="conversationId" value={c.id} />
                 <label className="label">Responder ao cliente
@@ -103,7 +104,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                   : !mine && c.assigneeId ? 'Este atendimento está com outra pessoa.' : 'Assuma o atendimento para responder.'}
               </p>
             )}
-            {lastIn > 0 && <p className="text-xs text-forest-400">{windowOpen ? 'Última mensagem do cliente há menos de 24 h: pode responder com texto livre.' : 'A última mensagem do cliente tem mais de 24 h.'}</p>}
+            {!zive && lastIn > 0 && <p className="text-xs text-forest-400">{windowOpen ? 'Última mensagem do cliente há menos de 24 h: pode responder com texto livre.' : 'A última mensagem do cliente tem mais de 24 h.'}</p>}
             {p.has('ai.use') && (
               aiOn ? (
                 <div className="flex flex-wrap gap-2">
@@ -127,10 +128,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <section className="card space-y-3">
             <h2 className="font-semibold text-forest-900">Responsável</h2>
             <p className="text-sm text-forest-600">{c.assigneeName ?? 'Ninguém — está na fila'}</p>
-            {!c.assigneeId && p.has('conversations.reply') && (
+            {!zive && !c.assigneeId && p.has('conversations.reply') && (
               <ActionForm action={claimAction} submit="Assumir atendimento"><input type="hidden" name="conversationId" value={c.id} /></ActionForm>
             )}
-            {canAssign && data.settings && (
+            {canAssign && !zive && data.settings && (
               <ActionForm action={assignAction} submit="Transferir" submitClass="btn-secondary" className="space-y-2">
                 <input type="hidden" name="conversationId" value={c.id} />
                 <select name="userId" defaultValue={c.assigneeId ?? ''} className="input" aria-label="Novo responsável">
@@ -261,8 +262,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             </section>
           )}
           <p className="text-xs text-forest-400">Conversa iniciada em {formatDateTime(c.createdAt)}{c.closedAt && <> · encerrada em {formatDateTime(c.closedAt)}</>}.
-            {c.status === 'closed' && <> Se o cliente escrever de novo, o atendimento reabre {data.settings?.keepPrevious === false ? 'na fila' : 'com o mesmo responsável'}.</>}</p>
-          <Tone tone="muted">Canal: WhatsApp</Tone>
+            {c.status === 'closed' && !zive && <> Se o cliente escrever de novo, o atendimento reabre {data.settings?.keepPrevious === false ? 'na fila' : 'com o mesmo responsável'}.</>}</p>
+          <Tone tone="muted">Canal: WhatsApp{c.source === 'zivechatz' && ' (ZiveChatz)'}</Tone>
         </aside>
       </div>
     </div>

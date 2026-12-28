@@ -40,14 +40,25 @@ export async function servicePeriod(tx: Tx, org: string, from: string, to: strin
 export interface ConversationRow {
   id: string; contactName: string | null; waId: string; customerId: string | null; customerName: string | null; status: string;
   assigneeId: string | null; assigneeName: string | null; unread: number; lastMessageAt: Date; lastInboundAt: Date | null; preview: string | null;
+  /** 'zivechatz': veio de lá, só para leitura (enquanto o atendimento não for aberto no Nutra). */ source: string | null;
 }
 
 const mapRow = (r: Record<string, unknown>): ConversationRow => ({
   id: r.id as string, contactName: r.contact_name as string | null, waId: r.contact_wa_id as string, customerId: r.customer_id as string | null,
   customerName: r.customer_name as string | null, status: r.status as string, assigneeId: r.assignee_user_id as string | null,
   assigneeName: r.assignee_name as string | null, unread: n(r.unread_count), lastMessageAt: r.last_message_at as Date,
-  lastInboundAt: r.last_inbound_at as Date | null, preview: r.last_preview as string | null,
+  lastInboundAt: r.last_inbound_at as Date | null, preview: r.last_preview as string | null, source: r.source as string | null,
 });
+
+/** Quantas conversas da ZiveChatz a pessoa vê (a RLS limita às dela). */
+export async function ziveConversations(tx: Tx, org: string): Promise<number> {
+  return n((await tx.query("select count(*) as n from public.conversations where organization_id = $1 and source = 'zivechatz'", [org])).rows[0]!.n);
+}
+/** Conversa mais recente do cliente que a pessoa pode ver. */
+export async function customerConversation(tx: Tx, org: string, customerId: string): Promise<string | null> {
+  uuid.parse(customerId);
+  return (await tx.query('select id from public.conversations where organization_id = $1 and customer_id = $2 order by last_message_at desc limit 1', [org, customerId])).rows[0]?.id ?? null;
+}
 
 /** A RLS já restringe: sem "ver toda a equipe", só aparecem a fila e os atendimentos da própria pessoa. */
 export async function listConversations(tx: Tx, org: string, raw: unknown = {}): Promise<{ rows: ConversationRow[]; total: number }> {
@@ -57,7 +68,7 @@ export async function listConversations(tx: Tx, org: string, raw: unknown = {}):
   const qd = f.q ? f.q.replace(/\D/g, '') : '';
   const { rows } = await tx.query(`
     select c.id, c.contact_name, c.contact_wa_id, c.customer_id, cu.name as customer_name, c.status, c.assignee_user_id,
-           coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, c.unread_count, c.last_message_at, c.last_inbound_at, c.last_preview,
+           coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, c.unread_count, c.last_message_at, c.last_inbound_at, c.last_preview, c.source,
            count(*) over() as total
       from public.conversations c
       left join public.customers cu on cu.id = c.customer_id
@@ -68,7 +79,8 @@ export async function listConversations(tx: Tx, org: string, raw: unknown = {}):
              when 'queue' then c.status <> 'closed' and c.assignee_user_id is null
              when 'open' then c.status = 'open'
              when 'pending' then c.status = 'pending'
-             when 'closed' then c.status = 'closed'
+             when 'closed' then c.status = 'closed' and c.source is null
+             when 'zivechatz' then c.source = 'zivechatz'
              else true end
        and ($3::uuid is null or c.assignee_user_id = $3)
        and ($4::text is null or lower(coalesce(c.contact_name, '')) like $4 or lower(coalesce(cu.name, '')) like $4

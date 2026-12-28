@@ -529,3 +529,11 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 
 Tela nova no `MENU` precisa entrar também em `TABS`/`GROUPS` de `menu.ts` (o teste acusa). Cor nova: usar a paleta com classe; cor fixa em hexadecimal não acompanha o tema escuro.
 Ainda não conferido em aparelho físico nem no app instalado (barra de status do iPhone).
+
+## ZiveChatz: conversas da vendedora no Nutra, só para leitura (28/12/2026) — ✅ código e testes · 🟡 falta conectar de verdade
+| Item | Estado | Evidência |
+|---|---|---|
+| Login na tela da ZiveChatz (sem copiar chave), escolha do número, da vendedora e da data; acesso no Vault | ✅ | `zivechatz.test.ts`, `/api/oauth/zivechatz` |
+| Leitura a cada minuto com limite por rodada, histórico aos poucos, sem repetir mensagem; renova sozinho e avisa quando precisa entrar de novo | ✅ | idem, `lib/zive-core.ts` |
+| Conversas em Atendimentos (caixa ZiveChatz), ligadas ao cliente e ao pedido por DDD + 8 últimos números; cada vendedora vê só as dela | ✅ | idem |
+| Fotos e áudios | 🟡 só a indicação; o marcador exato de mídia ainda não foi visto com dados reais | `parseMessages` |

@@ -93,4 +93,10 @@ export function adsEnv() {
   };
 }
 
+/** ZiveChatz: outro endereço só nos testes locais (servidor de imitação nesta máquina). */
+export function ziveBase(): string | undefined {
+  const v = process.env.NUTRA_ZIVE_BASE;
+  return v && /^http:\/\/127\.0\.0\.1:\d+$/.test(v) ? v : undefined;
+}
+
 export const isProduction = () => process.env.NODE_ENV === 'production';

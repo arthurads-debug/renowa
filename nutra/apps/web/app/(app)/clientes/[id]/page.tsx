@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { DomainError, getCustomer, listOrders } from '@nutra/domain';
+import { customerConversation, DomainError, getCustomer, listOrders } from '@nutra/domain';
 import { formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
@@ -18,14 +18,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const data = await asCurrentUser(async (tx) => {
     const c = await getCustomer(tx, org, id);
     const orders = ctx.permissions.has('orders.read') ? (await listOrders(tx, org, { customerId: id, limit: 200 })).rows : null;
-    return { ...c, orders };
+    const conversation = ctx.permissions.has('conversations.read') ? await customerConversation(tx, org, id) : null;
+    return { ...c, orders, conversation };
   }).catch((e) => { if (e instanceof DomainError || (e as { name?: string }).name === 'ZodError') notFound(); throw e; });
-  const { customer: c, private: priv, addresses, canPii, orders } = data;
+  const { customer: c, private: priv, addresses, canPii, orders, conversation } = data;
   const canManage = ctx.permissions.has('customers.manage');
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Cliente" title={c.name} description={`Cadastrado em ${formatDateTime(c.created_at)}`}>
         <Link href="/clientes" className="btn-secondary">← Clientes</Link>
+        {conversation && <Link href={`/atendimentos/${conversation}`} className="btn-secondary">Ver conversa</Link>}
         {ctx.permissions.has('orders.create') && <Link href={`/pedidos/novo?cliente=${c.id}`} className="btn">Novo pedido</Link>}
       </PageHeader>
       <div className="grid gap-6 lg:grid-cols-2">

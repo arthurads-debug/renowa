@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { JourneyTimeline } from '@/components/journey/timeline';
 import { OriginChip } from '@/components/journey/live';
 import { notFound } from 'next/navigation';
-import { DomainError, getOrder, listActiveMembers, listCampaigns, listOrderCreatives, orderConversion, log123Shipment, log123Status, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
+import { customerConversation, DomainError, getOrder, listActiveMembers, listCampaigns, listOrderCreatives, orderConversion, log123Shipment, log123Status, orderAdOrigin, orderLogistics, customerJourney } from '@nutra/domain';
 import { ATTRIBUTION, AXIS_LABEL, CARRIERS, PAYMENT_METHOD, PAYMENT_METHODS, businessDate, INCIDENT_KIND, INCIDENT_STATUS, RETURN_REASON, RETURN_STATUS, STATUS_LABELS, formatBRL, formatDateTime, nextStatuses, type OrderAxis } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
@@ -27,7 +27,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const canLogi = confirmed && ctx.permissions.has('logistics.manage');
   const canOrigin = ctx.permissions.has('orders.manage');
   const canCreative = canOrigin || (ctx.permissions.has('orders.create') && o.sellerUserId === ctx.user.id);
-  const [logi, members, campaigns, journey, adOrigin, l123, l123Ship, creatives, conversion] = await asCurrentUser((tx) => Promise.all([
+  const [logi, members, campaigns, journey, adOrigin, l123, l123Ship, creatives, conversion, talk] = await asCurrentUser((tx) => Promise.all([
     orderLogistics(tx, ctx.org.organizationId, o.id),
     canLogi ? listActiveMembers(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin ? listCampaigns(tx, ctx.org.organizationId) : Promise.resolve([]),
@@ -37,6 +37,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     log123Shipment(tx, ctx.org.organizationId, o.id),
     canCreative ? listOrderCreatives(tx, ctx.org.organizationId) : Promise.resolve([]),
     canOrigin && confirmed && !ctx.org.isDemo ? orderConversion(tx, ctx.org.organizationId, o.id) : Promise.resolve(null),
+    !o.conversationId && o.customerId && ctx.permissions.has('conversations.read') ? customerConversation(tx, ctx.org.organizationId, o.customerId) : Promise.resolve(o.conversationId),
   ]));
   const finished = ['delivered', 'returned', 'stolen'].includes(o.logistics);
   const canLose = canLogi && ['posted', 'in_transit', 'out_for_delivery', 'awaiting_pickup', 'incident', 'returning'].includes(o.logistics);
@@ -144,7 +145,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               : <p className="text-sm text-forest-400">Não identificada</p>}
             {adOrigin && <p className="mt-1 text-xs text-forest-500">Criativo <b className="text-forest-800">{adOrigin.ad}</b> · conjunto {adOrigin.adset} <span className="font-mono">#{adOrigin.code}</span></p>}
             {journey?.origin?.adId && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-forest-400">Criativo <OriginChip origin={journey.origin} /></p>}
-            {o.conversationId && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${o.conversationId}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver atendimento</Link>}
+            {talk && ctx.permissions.has('conversations.read') && <Link href={`/atendimentos/${talk}`} className="mt-1 inline-block text-xs font-semibold text-leaf-600 hover:underline">Ver conversa</Link>}
             {canCreative && (creatives.length > 0 || adOrigin) && (
               <ActionForm action={setOrderCreativeAction} submit="Salvar criativo" submitClass="btn-secondary" className="mt-3 space-y-2">
                 <input type="hidden" name="orderId" value={o.id} />

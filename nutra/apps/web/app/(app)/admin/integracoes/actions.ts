@@ -1,12 +1,14 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers } from '@nutra/domain';
-import { whatsapp } from '@nutra/integrations';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers, ziveChoose, ziveDisconnect, ziveStatus, ziveTokens } from '@nutra/domain';
+import { whatsapp, zivechatz } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
 import { prepareNumber, serviceRun, waConfigFor } from '@/lib/whatsapp';
 import { syncLog123 } from '@/lib/log123-core';
+import { ziveBase } from '@/lib/env';
+import { syncZive } from '@/lib/zive-core';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 
 const PATHS = ['/admin/integracoes', '/admin/integracoes/whatsapp', '/atendimentos'];
@@ -280,4 +282,25 @@ export async function mapLog123Action(_: ActionState, f: FormData): Promise<Acti
 }
 export async function disconnectLog123Action(): Promise<ActionState> {
   return act((tx, ctx) => log123Disconnect(tx, ctx.org.organizationId), '123log desconectada. Os pedidos já enviados seguem por lá, mas o rastreio para de atualizar no Nutra.', L123_PATHS);
+}
+
+const ZIVE_PATHS = ['/admin/integracoes', '/admin/integracoes/zivechatz', '/atendimentos'];
+export async function chooseZiveAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const saved = await act((tx, ctx) => ziveChoose(tx, ctx.org.organizationId, fields(f)), 'Salvo.', ZIVE_PATHS);
+  return saved?.ok ? refreshZiveAction() : saved;
+}
+export async function refreshZiveAction(): Promise<ActionState> {
+  const org = (await requirePermission('integrations.manage')).org.organizationId;
+  await syncZive(serviceRun, { org, base: ziveBase(), calls: 25, ms: 20_000 }).catch((e) => console.error('[zivechatz]', (e as Error).name));
+  const st = await asCurrentUser((tx) => ziveStatus(tx, org));
+  if (!st || st.lastError || !st.lastOkAt) return { ok: false, message: st?.lastError ?? 'A primeira leitura ainda está em andamento; as conversas entram sozinhas em alguns minutos.' };
+  return act(async () => undefined, st.pending || !st.historyDone ? `${st.conversations} conversa(s) no Nutra; o restante entra sozinho nos próximos minutos.` : `Tudo em dia: ${st.conversations} conversa(s) no Nutra.`, ZIVE_PATHS);
+}
+export async function disconnectZiveAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const org = (await requirePermission('integrations.manage')).org.organizationId;
+  const erase = f.get('erase') === 'on';
+  const old = await serviceRun((tx) => ziveTokens(tx, org)).catch(() => null);
+  const r = await act((tx) => ziveDisconnect(tx, org, erase), erase ? 'ZiveChatz desconectada e conversas apagadas do Nutra.' : 'ZiveChatz desconectada. As conversas que já vieram continuam no Nutra.', ZIVE_PATHS);
+  if (r?.ok && old) await zivechatz.revoke(old.clientId, JSON.parse(old.tokens) as zivechatz.ZiveTokens, ziveBase()).catch(() => undefined);
+  return r;
 }

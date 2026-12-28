@@ -5,7 +5,7 @@ import { hasEnv, whatsappWebhookEnv } from './env';
  * Guias de configuração de cada integração: passo a passo, variáveis do servidor (só "configurada" ou
  * "falta", nunca o valor) e os endereços que precisam ser colados nos painéis das plataformas.
  */
-export type GuideKey = 'meta' | 'google' | 'whatsapp' | 'ai' | 'paylog' | 'log123' | 'invoices' | 'routine';
+export type GuideKey = 'meta' | 'google' | 'whatsapp' | 'ai' | 'zivechatz' | 'paylog' | 'log123' | 'invoices' | 'routine';
 export interface GuideVar { name: string; label: string; set: boolean; optional?: boolean }
 export interface GuideCopy { label: string; value: string; secret?: boolean }
 export interface GuideStep { text: string; link?: { href: string; label: string } }
@@ -110,6 +110,18 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       ],
       vars: [],
       copy: opts.org ? [{ label: 'URL do webhook (desta organização)', value: afterpayUrl(origin, opts.org) }] : [],
+    },
+    zivechatz: {
+      key: 'zivechatz', title: 'ZiveChatz (conversas)', summary: 'As conversas do número escolhido na ZiveChatz aparecem no Nutra com os dois lados, ligadas ao cliente e aos pedidos pelo telefone. O Nutra só lê: quem atende continua respondendo por lá.',
+      ready: true,
+      steps: [
+        { text: 'Na ZiveChatz, crie um usuário comum que veja só a conexão que vai aparecer aqui. O Nutra enxerga o que esse usuário enxerga.', link: { href: 'https://login.zivechatz.com.br', label: 'Abrir a ZiveChatz' } },
+        { text: 'Um administrador liga, em Integrações › Claude, "Permitir conexões de assistentes". As outras duas chaves (enviar mensagens e fazer alterações) ficam desligadas.' },
+        { text: 'Clique em Conectar ZiveChatz, entre com esse usuário e autorize.' },
+        { text: 'Escolha o número, a vendedora dona das conversas e desde quando trazer.' },
+      ],
+      vars: [], copy: [],
+      after: 'Mensagem nova aparece em cerca de um minuto, sem marcar como lida na ZiveChatz. De cada conversa vêm até as 300 últimas mensagens; fotos e áudios aparecem só como indicação. O anúncio de origem não vem por este caminho.',
     },
     log123: {
       key: 'log123', title: '123log (envios)', summary: 'O pedido confirmado no Nutra vai para a 123log separar e enviar. A transportadora, o código de rastreio e a situação da entrega voltam sozinhos para o pedido.',

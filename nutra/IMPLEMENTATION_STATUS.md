@@ -551,10 +551,18 @@ Ainda não conferido em aparelho físico nem no app instalado (barra de status d
 
 Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking: a Meta já conta as mesmas (`20261228000300_zive_not_ad_conversations`, aplicada em produção em 28/12/2026).
 
-## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · não publicado
+## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Causa: defeito do React embutido no Next 15 (também no 15.5.31). Quando um filho de um elemento HTML chega no meio da leitura da tela, o React refaz o elemento sem voltar o ponteiro do HTML; a tela era redesenhada e as animações repetiam | ✅ confirmado: os 42 erros de 374 aberturas tiveram essa repetição; das 299 aberturas sem ela, nenhuma teve erro | `replaySuspendedUnitOfWork` |
 | Correção: o trecho oficial do React 19.3 (Next 16) entra no build; versão desconhecida do React para o build | ✅ 6 abas por 50 s, dados de teste: antes 46 erros em 442 aberturas, depois 0 em 523; junto com o Aurora, 0 em 371 | `apps/web/react-hydration-fix.cjs`, `next.config.ts`, `tests/e2e/hydration.spec.ts` |
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
+
+## Barra lateral por setores (28/12/2026) — ✅ código e testes · não publicado
+| Item | Estado | Evidência |
+|---|---|---|
+| Computador: um item por setor (Início, Vendas, Entregas, Marketing, Financeiro, Equipe, Configurações, Notificações); as telas abrem dentro da barra, um setor de cada vez. Formato escolhido pelo usuário | ✅ | `SECTORS` e `desktopNav` em `packages/shared/src/menu.ts`; `sidebar-nav.tsx` |
+| Setor com uma tela só vira link direto (vendedor: Início, Vendas, Produtos e kits, Comissões, Notificações) | ✅ | `tests/unit/desktop-menu.test.ts` |
+| Nenhum cargo ganha nem perde tela; permissões e menu do celular sem mudança | ✅ | `desktop-menu.test.ts` (todos os cargos), `mobile-menu.test.ts` |
+| O setor da tela aberta fica destacado mesmo recolhido; páginas de detalhe acendem a tela de origem; Notificações e o contador ficam fora da parte que rola | ✅ | aberto no navegador como proprietário (40 endereços) e vendedor (8), claro e escuro, com dados de teste |

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { conversationSummary, listActiveMembers, listConversations, listIntegrations, ziveConversations } from '@nutra/domain';
 import { CONVERSATION_STATUS, formatDateTime, formatWa } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
+import { StageBadge } from '@/components/journey/attending';
 import { EmptyState, PageHeader, Stat } from '@/components/ui/page-header';
 import { Tone } from '@/components/ui/status-badge';
 import { Pager } from '@/components/ui/pager';
@@ -11,7 +12,8 @@ import { claimAction } from './actions';
 
 export const metadata = { title: 'Atendimentos' };
 const LIMIT = 50;
-const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos', zivechatz: 'ZiveChatz' } as const;
+const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos', attending: 'Em atendimento', zivechatz: 'ZiveChatz' } as const;
+const ZIVE_BOX = new Set<string>(['attending', 'zivechatz']);
 type SP = { caixa?: string; q?: string; atendente?: string; p?: string };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -44,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         {ctx.permissions.has('conversations.assign') && <Link href="/atendimentos/configuracoes" className="btn-secondary">Distribuição</Link>}
       </PageHeader>
 
-      {box === 'zivechatz' && data.zive > 0 && (
+      {ZIVE_BOX.has(box) && data.zive > 0 && (
         <p className="rounded-2xl bg-forest-50 px-4 py-3 text-sm text-forest-700"><b className="text-forest-900">Conversas atendidas na ZiveChatz.</b> Aqui é só para acompanhar: mensagem nova aparece em cerca de um minuto, e a resposta continua sendo por lá.</p>
       )}
       {!connected && data.zive === 0 && (
@@ -56,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </div>
       )}
 
-      {box !== 'zivechatz' && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {!ZIVE_BOX.has(box) && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Na fila (sem responsável)" value={s.queue} tone={s.queue > 0 ? 'warn' : 'default'} sub="esperando alguém assumir" />
         <Stat label="Meus em andamento" value={s.mine} sub={`${s.mineUnread} com mensagem nova`} />
         <Stat label="Esperando resposta" value={s.waitingReply} tone={s.waitingReply > 0 ? 'warn' : 'default'} sub={`${s.open} abertos · ${s.pending} aguardando cliente`} />
@@ -64,7 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </div>}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(BOXES) as (keyof typeof BOXES)[]).filter((k) => k !== 'zivechatz' || data.zive > 0).sort((a, b) => Number(b === 'zivechatz') - Number(a === 'zivechatz')).map((k) => (
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">{(Object.keys(BOXES) as (keyof typeof BOXES)[]).filter((k) => !ZIVE_BOX.has(k) || data.zive > 0).sort((a, b) => Number(ZIVE_BOX.has(b)) - Number(ZIVE_BOX.has(a))).map((k) => (
           <Link key={k} href={`?caixa=${k}`} className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${box === k ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>
             {BOXES[k]}{k === 'queue' && s.queue > 0 && <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 text-[11px] text-white">{s.queue}</span>}
           </Link>))}
@@ -82,8 +84,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </div>
 
       {data.list.rows.length === 0 ? (
-        <EmptyState title={box === 'queue' ? 'Fila vazia' : box === 'mine' ? 'Nenhum atendimento com você' : 'Nenhum atendimento aqui'}
-          text={connected ? 'Novas conversas aparecem aqui assim que o cliente escrever.' : 'As conversas aparecem aqui quando o WhatsApp for conectado.'} />
+        <EmptyState title={box === 'queue' ? 'Fila vazia' : box === 'mine' ? 'Nenhum atendimento com você' : box === 'attending' ? 'Ninguém em atendimento agora' : 'Nenhum atendimento aqui'}
+          text={box === 'attending' ? 'Aparece aqui quem terminou o funil da ZiveChatz e a atendente respondeu, nas últimas 24 horas.' : connected ? 'Novas conversas aparecem aqui assim que o cliente escrever.' : 'As conversas aparecem aqui quando o WhatsApp for conectado.'} />
       ) : (
         <>
           <ul className="divide-y divide-forest-50 overflow-hidden rounded-2xl border border-forest-100 bg-white">{data.list.rows.map((c) => (
@@ -94,6 +96,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               <Link href={`/atendimentos/${c.id}`} className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 font-semibold text-forest-900">
                   {c.customerName ?? c.contactName ?? formatWa(c.waId)}
+                  <StageBadge stage={c.stage} />
                   {!c.customerId && <span className="text-[11px] font-normal text-forest-400">não cadastrado</span>}
                   {c.unread > 0 && c.status !== 'closed' && <span className="rounded-full bg-leaf-500 px-2 text-[11px] text-white">{c.unread}</span>}
                 </p>

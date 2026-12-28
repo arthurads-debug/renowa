@@ -581,3 +581,14 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Setor com uma tela só vira link direto (vendedor: Início, Vendas, Produtos e kits, Comissões, Notificações) | ✅ | `tests/unit/desktop-menu.test.ts` |
 | Nenhum cargo ganha nem perde tela; permissões e menu do celular sem mudança | ✅ | `desktop-menu.test.ts` (todos os cargos), `mobile-menu.test.ts` |
 | O setor da tela aberta fica destacado mesmo recolhido; páginas de detalhe acendem a tela de origem; Notificações e o contador ficam fora da parte que rola | ✅ | aberto no navegador como proprietário (40 endereços) e vendedor (8), claro e escuro, com dados de teste |
+
+## Em atendimento, em tempo real (28/12/2026) — ✅ publicado em 28/12/2026
+
+| Item | Situação | Onde |
+|---|---|---|
+| Marca “Em atendimento”: saiu a última mensagem do funil da ZiveChatz e, depois dela, a atendente escreveu ou mandou áudio | ✅ | `20261228000400_zive_attending`; `zivechatz.test.ts` |
+| Sai quando o pedido é confirmado ou após 24 h sem mensagem | ✅ | `packages/domain/src/conversations.ts` (`STAGE`, `attendingNow`) |
+| Painel no Tempo real, filtro e selo em Atendimentos | ✅ | `components/journey/attending.tsx` |
+| Texto da última mensagem do funil é editável em Integrações › ZiveChatz | ✅ | `components/zive-panel.tsx` |
+| A ZiveChatz não diz se quem escreveu foi robô ou pessoa: a regra usa o texto do funil; se ele mudar lá, precisa mudar aqui | 🟡 limite conhecido | `INTEGRATIONS.md` |
+| Atraso de até cerca de 1 min (leitura por minuto) | 🟡 limite conhecido | — |

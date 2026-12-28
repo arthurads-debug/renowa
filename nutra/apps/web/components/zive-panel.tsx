@@ -1,7 +1,7 @@
 import type { ZiveStatus } from '@nutra/domain';
 import { formatDateTime, formatWa } from '@nutra/shared';
 import { ActionForm } from '@/components/ui/action-form';
-import { chooseZiveAction, disconnectZiveAction, refreshZiveAction, saveZiveKeyAction } from '@/app/(app)/admin/integracoes/actions';
+import { chooseZiveAction, disconnectZiveAction, funnelEndZiveAction, refreshZiveAction, saveZiveKeyAction } from '@/app/(app)/admin/integracoes/actions';
 
 const phone = (n: string | null) => (n ? formatWa(n.replace(/\D/g, '')) : '');
 
@@ -47,6 +47,17 @@ export function ZivePanel({ st, people, canManage, isDemo, error, since }: { st:
               <label className="label">Desde<input type="date" name="since" required defaultValue={st.since ?? since} className="input mt-1" /></label>
             </div>
             <p className="text-xs text-forest-500">Veem as conversas a pessoa escolhida e quem pode ver o atendimento de toda a equipe.</p>
+          </ActionForm>
+        </section>
+      )}
+      {choose && st.connectionId && (
+        <section className="card">
+          <h2 className="font-semibold text-forest-900">Quando começa o atendimento</h2>
+          <p className="mt-0.5 text-sm text-forest-500">O cliente fica “Em atendimento” quando recebe a última mensagem do funil e, depois dela, a atendente escreve ou manda áudio. Se mudar o funil na ZiveChatz, troque o texto aqui.</p>
+          <ActionForm key={st.funnelEnd ?? ''} action={funnelEndZiveAction} submit="Salvar" className="mt-3 space-y-2">
+            <label className="label">Última mensagem do funil (o começo basta)
+              <input name="text" required minLength={8} maxLength={300} defaultValue={st.funnelEnd ?? ''} placeholder="Copie da ZiveChatz" className="input mt-1" /></label>
+            <p className="text-xs text-forest-500">{st.funnelLast ? `Último cliente que chegou ao fim: ${formatDateTime(st.funnelLast)}` : st.funnelEnd ? 'Nenhum cliente chegou a essa mensagem ainda.' : 'Sem esse texto, ninguém é marcado.'}</p>
           </ActionForm>
         </section>
       )}

@@ -559,7 +559,7 @@ Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking:
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
 
-## Barra lateral por setores (28/12/2026) — ✅ código e testes · não publicado
+## Barra lateral por setores (28/12/2026) — ✅ código e testes · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Computador: um item por setor (Início, Vendas, Entregas, Marketing, Financeiro, Equipe, Configurações, Notificações); as telas abrem dentro da barra, um setor de cada vez. Formato escolhido pelo usuário | ✅ | `SECTORS` e `desktopNav` em `packages/shared/src/menu.ts`; `sidebar-nav.tsx` |

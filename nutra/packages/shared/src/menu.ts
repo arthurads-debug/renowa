@@ -101,6 +101,56 @@ export function routePermission(pathname: string): MenuItem | undefined {
 }
 
 // ---------------------------------------------------------------------
+// Computador: a barra lateral mostra um item por setor; as telas abrem dentro dele.
+// ---------------------------------------------------------------------
+/** Setores da barra lateral. O teste confere que nenhuma tela ficou de fora nem repetida. */
+export const SECTORS: readonly { key: string; label: string; keys: readonly string[] }[] = [
+  { key: 'inicio', label: 'Início', keys: ['visao-geral', 'meu-painel', 'tempo-real', 'mapa', 'relatorios'] },
+  { key: 'vendas', label: 'Vendas', keys: ['pedidos', 'atendimentos', 'clientes', 'crm', 'tarefas', 'automacoes'] },
+  { key: 'entregas', label: 'Entregas', keys: ['rastreamento', 'ocorrencias', 'devolucoes', 'estoque', 'produtos'] },
+  { key: 'marketing', label: 'Marketing', keys: ['trafego', 'conexoes', 'tracking'] },
+  { key: 'financeiro', label: 'Financeiro', keys: ['fin-visao', 'receber', 'pagar', 'pagamentos', 'frustrados', 'conciliacao', 'notas', 'dre'] },
+  { key: 'equipe', label: 'Equipe', keys: ['colaboradores', 'desempenho', 'metas', 'comissoes', 'premiacoes'] },
+  { key: 'administracao', label: 'Configurações', keys: ['configuracoes', 'integracoes', 'ia', 'permissoes', 'auditoria', 'monitoramento'] },
+  { key: 'notificacoes', label: 'Notificações', keys: ['notificacoes'] },
+];
+
+/** Linha da barra: link direto (`href`), setor com telas (`items`) ou os dois (Início). */
+export interface NavEntry { key: string; label: string; href?: string; items: MenuItem[] }
+
+/** Monta a barra a partir do menu que a pessoa já pode ver (buildMenu). Setor com uma tela só vira link direto. */
+export function desktopNav(menu: MenuSection[]): NavEntry[] {
+  const by = new Map(menu.flatMap((s) => s.items).map((it) => [it.key, it]));
+  return SECTORS.flatMap((s): NavEntry[] => {
+    const items = s.keys.map((k) => by.get(k)).filter((x): x is MenuItem => x !== undefined);
+    const only = items.length === 1 && items[0]!.status === 'available' ? items[0]! : undefined;
+    const direct: NavEntry[] = only ? [{ key: only.key, label: only.label, href: only.href, items: [] }] : [];
+    if (s.key === 'inicio') {
+      // para o vendedor, Início já é o painel dele
+      if (only?.key === 'meu-painel') return [{ key: s.key, label: s.label, href: only.href, items: [] }];
+      return [{ key: s.key, label: s.label, href: '/', items: only ? [] : items }, ...direct];
+    }
+    if (only) return direct;
+    return items.length > 0 ? [{ key: s.key, label: s.label, items }] : [];
+  });
+}
+
+/** Linha da barra (e tela dentro dela) de uma rota: vale o endereço mais específico, então detalhes acendem a tela de origem. */
+export function desktopPlace(nav: NavEntry[], path: string): { entry?: string; item?: string } {
+  // o pedido novo do vendedor pertence a Pedidos
+  const p = at(path, '/vendedor/pedido') ? '/pedidos' : path;
+  let best: { entry: string; item?: string } | undefined; let size = 0;
+  const see = (href: string, entry: string, item?: string) => {
+    if ((href === '/' ? p === '/' : at(p, href)) && href.length > size) { best = item ? { entry, item } : { entry }; size = href.length; }
+  };
+  for (const e of nav) {
+    if (e.href) see(e.href, e.key);
+    for (const it of e.items) see(it.href, e.key, it.key);
+  }
+  return best ?? {};
+}
+
+// ---------------------------------------------------------------------
 // Celular: as mesmas telas em 5 abas. Cada item do MENU fica em um lugar só.
 // ---------------------------------------------------------------------
 export type MobileTabKey = 'inicio' | 'vendas' | 'entregas' | 'resultados' | 'menu';

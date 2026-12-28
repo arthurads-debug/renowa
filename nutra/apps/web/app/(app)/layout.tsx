@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { buildMenu, mobileNav, ROLES, type MenuSection } from '@nutra/shared';
+import { buildMenu, desktopNav, mobileNav, ROLES, type NavEntry } from '@nutra/shared';
 import { NutraLogo } from '@/components/brand/logo';
 import { Icon } from '@/components/ui/icons';
 import { SidebarNav } from '@/components/ui/sidebar-nav';
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 // a Nina pode consultar o site algumas vezes antes de responder
 export const maxDuration = 60;
 
-function Sidebar({ ctx, menu, unread, view }: { ctx: AppContext; menu: MenuSection[]; unread: number; view: string }) {
+function Sidebar({ ctx, nav, unread, view }: { ctx: AppContext; nav: NavEntry[]; unread: number; view: string }) {
   const initials = (ctx.user.email ?? '?').slice(0, 2).toUpperCase();
   return (
     <>
@@ -46,7 +46,7 @@ function Sidebar({ ctx, menu, unread, view }: { ctx: AppContext; menu: MenuSecti
         </div>
       </div>
 
-      <SidebarNav menu={menu} unread={unread} />
+      <SidebarNav nav={nav} unread={unread} />
 
       <div className="border-t border-white/10 p-3">
         <div className="flex items-center gap-3 rounded-xl px-1.5 py-1">
@@ -77,7 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* no app instalado, a barra de status do aparelho fica sobre esta faixa */}
       <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-[#0F241D] lg:hidden" />
       <aside className="glow glow-soft sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col overflow-hidden text-white lg:flex">
-        <Sidebar ctx={ctx} menu={menu} unread={unread} view={view} />
+        <Sidebar ctx={ctx} nav={desktopNav(menu)} unread={unread} view={view} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

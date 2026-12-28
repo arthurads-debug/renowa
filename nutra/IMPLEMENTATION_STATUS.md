@@ -567,7 +567,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Nenhum cargo ganha nem perde tela; permissões e menu do celular sem mudança | ✅ | `desktop-menu.test.ts` (todos os cargos), `mobile-menu.test.ts` |
 | O setor da tela aberta fica destacado mesmo recolhido; páginas de detalhe acendem a tela de origem; Notificações e o contador ficam fora da parte que rola | ✅ | aberto no navegador como proprietário (40 endereços) e vendedor (8), claro e escuro, com dados de teste |
 
-## Em atendimento, em tempo real (28/12/2026) — ✅ código e testes · 🟡 falta publicar
+## Em atendimento, em tempo real (28/12/2026) — ✅ publicado em 28/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|

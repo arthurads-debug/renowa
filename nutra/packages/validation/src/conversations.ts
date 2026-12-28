@@ -4,7 +4,7 @@ import { empty, opt } from './common';
 import { uuid } from './organizations';
 
 export const conversationFilter = z.object({
-  box: z.preprocess(empty, z.enum(['mine', 'queue', 'open', 'pending', 'closed', 'all', 'zivechatz']).default('mine')),
+  box: z.preprocess(empty, z.enum(['mine', 'queue', 'open', 'pending', 'closed', 'all', 'zivechatz', 'attending']).default('mine')),
   assignee: opt(uuid),
   q: opt(z.string().trim().max(120)),
   limit: z.coerce.number().int().min(1).max(200).default(50),

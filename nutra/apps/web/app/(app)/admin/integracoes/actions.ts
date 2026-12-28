@@ -1,7 +1,7 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTokens } from '@nutra/domain';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers, ziveChoose, ziveDisconnect, ziveFunnelEnd, ziveStatus, ziveStore, ziveTokens } from '@nutra/domain';
 import { whatsapp, zivechatz } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
@@ -305,6 +305,9 @@ export async function saveZiveKeyAction(_: ActionState, f: FormData): Promise<Ac
 export async function chooseZiveAction(_: ActionState, f: FormData): Promise<ActionState> {
   const saved = await act((tx, ctx) => ziveChoose(tx, ctx.org.organizationId, fields(f)), 'Salvo.', ZIVE_PATHS);
   return saved?.ok ? refreshZiveAction() : saved;
+}
+export async function funnelEndZiveAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return act((tx, ctx) => ziveFunnelEnd(tx, ctx.org.organizationId, String(f.get('text') ?? '')), 'Salvo. As marcas foram refeitas em todas as conversas.', [...ZIVE_PATHS, '/tempo-real']);
 }
 export async function refreshZiveAction(): Promise<ActionState> {
   const org = (await requirePermission('integrations.manage')).org.organizationId;

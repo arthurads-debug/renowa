@@ -115,9 +115,9 @@ export function guides(origin: string, opts: { showSecrets?: boolean; org?: stri
       key: 'zivechatz', title: 'ZiveChatz (conversas)', summary: 'As conversas do número escolhido na ZiveChatz aparecem no Nutra com os dois lados, ligadas ao cliente e aos pedidos pelo telefone. O Nutra só lê: quem atende continua respondendo por lá.',
       ready: true,
       steps: [
-        { text: 'Na ZiveChatz, crie um usuário comum que veja só a conexão que vai aparecer aqui. O Nutra enxerga o que esse usuário enxerga.', link: { href: 'https://login.zivechatz.com.br', label: 'Abrir a ZiveChatz' } },
+        { text: 'Entre na ZiveChatz com um usuário que veja a conexão que vai aparecer aqui. De preferência um usuário comum, que veja só ela: a chave enxerga o que esse usuário enxerga.', link: { href: 'https://login.zivechatz.com.br', label: 'Abrir a ZiveChatz' } },
         { text: 'Um administrador liga, em Integrações › Claude, "Permitir conexões de assistentes". As outras duas chaves (enviar mensagens e fazer alterações) ficam desligadas.' },
-        { text: 'Clique em Conectar ZiveChatz, entre com esse usuário e autorize.' },
+        { text: 'Na mesma tela, em "Chave manual", clique em "Conectar o Claude" e copie a chave. Ela aparece uma vez só. Cole no campo acima.' },
         { text: 'Escolha o número, a vendedora dona das conversas e desde quando trazer.' },
       ],
       vars: [], copy: [],

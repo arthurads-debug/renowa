@@ -87,6 +87,19 @@ d('ZiveChatz: conversas só para leitura (Postgres real, servidor de imitação)
     await login(); expect(await status()).toMatchObject({ needsLogin: false, connectionId: 3616, conversations: 50 }); expect((await sync()).errors).toBe(0); // entrar de novo mantém a escolha
   });
 
+  it('chave manual: aceita a chave ou o comando inteiro, não renova e pede outra quando é removida lá', async () => {
+    const k = z.st.access;
+    expect(zivechatz.readKey(` ${k} `)).toBe(k);
+    expect(zivechatz.readKey(`claude mcp add --transport http zivechatz https://x/mcp --header "Authorization: Bearer ${k}"`)).toBe(k);
+    expect(zivechatz.readKey('https://backend2.zivechatz.com.br/mcp')).toBeNull(); expect(zivechatz.readKey('curta')).toBeNull(); expect(zivechatz.readKey('duas palavras soltas aqui')).toBeNull();
+    const connections = await (await new zivechatz.ZiveClient(k, z.base).start()).connections();
+    await asUser(db, owner.id, (tx) => ziveStore(tx, org, { clientId: zivechatz.MANUAL, redirect: zivechatz.MANUAL, tokens: zivechatz.manualTokens(k), connections }));
+    const n = z.st.n; expect((await sync()).errors).toBe(0); expect(z.st.n).toBe(n); expect(await status()).toMatchObject({ connectionId: 3616, needsLogin: false });
+    z.st.access = 'removida-xxxxxxxxxxxxxxxx'; await sync(); expect(await status()).toMatchObject({ needsLogin: true }); expect((await status())!.lastError).toMatch(/chave nova/);
+    await zivechatz.revoke(zivechatz.MANUAL, zivechatz.manualTokens(k), z.base); expect(z.st.revoked).toEqual([]);
+    z.st.access = k; await asUser(db, owner.id, (tx) => ziveStore(tx, org, { clientId: zivechatz.MANUAL, redirect: zivechatz.MANUAL, tokens: zivechatz.manualTokens(k), connections })); expect((await sync()).errors).toBe(0);
+  });
+
   it('parada longa: volta a ler o que ficou no meio', async () => {
     await db.pool.query("update private.zive_links set cursor_at = now() - interval '3 days' where organization_id = $1", [org]);
     for (let i = 0; i < 130; i++) z.st.tickets.push(T(1000 + i, 1 + i));

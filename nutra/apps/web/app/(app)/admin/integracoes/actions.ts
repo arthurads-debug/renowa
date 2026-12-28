@@ -1,7 +1,7 @@
 'use server';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers, ziveChoose, ziveDisconnect, ziveStatus, ziveTokens } from '@nutra/domain';
+import { adAppCredentials, afterpayDisconnect, afterpaySave, focusDisconnect, focusSave, log123Disconnect, log123Map, log123Options, log123Save, log123Status, connectWhatsapp, connectWhatsappNumber, disconnectWhatsapp, disconnectWhatsappNumber, linkAfterpayPerson, markWhatsappSync, savePlatformWhatsappConfig, setWhatsappNumberAssignee, whatsappConnection, whatsappNumbers, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTokens } from '@nutra/domain';
 import { whatsapp, zivechatz } from '@nutra/integrations';
 import { waConnectInput } from '@nutra/validation';
 import { act, fields, type ActionState } from '@/lib/actions';
@@ -285,6 +285,23 @@ export async function disconnectLog123Action(): Promise<ActionState> {
 }
 
 const ZIVE_PATHS = ['/admin/integracoes', '/admin/integracoes/zivechatz', '/atendimentos'];
+/** Chave manual da ZiveChatz: testada na hora com uma leitura real e guardada no Vault. Nunca volta para a tela. */
+export async function saveZiveKeyAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const ctx = await requirePermission('integrations.manage');
+  if (ctx.org.isDemo) return { ok: false, message: 'A organização de demonstração não se conecta a contas reais.' };
+  const key = zivechatz.readKey(String(f.get('key') ?? ''));
+  if (!key) return { ok: false, message: 'Isso não parece a chave. Na ZiveChatz, clique em Copiar ao lado da chave e cole aqui.' };
+  const tokens = zivechatz.manualTokens(key);
+  try {
+    const connections = await (await new zivechatz.ZiveClient(key, ziveBase()).start()).connections();
+    if (!connections.length) return { ok: false, message: 'Essa conta não vê nenhum WhatsApp na ZiveChatz.' };
+    return act((tx, c) => ziveStore(tx, c.org.organizationId, { clientId: zivechatz.MANUAL, redirect: zivechatz.MANUAL, tokens, connections }), 'Chave aceita. Confira abaixo de quem são as conversas.', ZIVE_PATHS);
+  } catch (e) {
+    const z = e instanceof zivechatz.ZiveError ? e : null;
+    console.error('[zivechatz chave]', z ? z.detail || z.message : (e as Error).name);
+    return { ok: false, message: z?.login ? 'A ZiveChatz não reconheceu essa chave. Gere outra lá e cole de novo.' : z?.message ?? 'Não foi possível testar a chave. Tente de novo.' };
+  }
+}
 export async function chooseZiveAction(_: ActionState, f: FormData): Promise<ActionState> {
   const saved = await act((tx, ctx) => ziveChoose(tx, ctx.org.organizationId, fields(f)), 'Salvo.', ZIVE_PATHS);
   return saved?.ok ? refreshZiveAction() : saved;
@@ -300,7 +317,7 @@ export async function disconnectZiveAction(_: ActionState, f: FormData): Promise
   const org = (await requirePermission('integrations.manage')).org.organizationId;
   const erase = f.get('erase') === 'on';
   const old = await serviceRun((tx) => ziveTokens(tx, org)).catch(() => null);
-  const r = await act((tx) => ziveDisconnect(tx, org, erase), erase ? 'ZiveChatz desconectada e conversas apagadas do Nutra.' : 'ZiveChatz desconectada. As conversas que já vieram continuam no Nutra.', ZIVE_PATHS);
+  const r = await act((tx) => ziveDisconnect(tx, org, erase), erase ? 'ZiveChatz desconectada e conversas apagadas do Nutra. Remova também a chave na ZiveChatz.' : 'ZiveChatz desconectada. As conversas que já vieram continuam no Nutra. Remova também a chave na ZiveChatz.', ZIVE_PATHS);
   if (r?.ok && old) await zivechatz.revoke(old.clientId, JSON.parse(old.tokens) as zivechatz.ZiveTokens, ziveBase()).catch(() => undefined);
   return r;
 }

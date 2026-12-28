@@ -15,7 +15,7 @@ export interface ZiveMessage { key: string; dir: 'in' | 'out'; kind: string; bod
 /** `login`: o acesso acabou ou foi cancelado; só entrando de novo. */
 export class ZiveError extends Error { constructor(message: string, public readonly login = false, public readonly detail = '') { super(message); } }
 const DOWN = 'A ZiveChatz não respondeu. O Nutra tenta de novo sozinho.';
-const LOGIN = 'O acesso à ZiveChatz terminou. Entre de novo para continuar trazendo as conversas.';
+const LOGIN = 'O acesso à ZiveChatz terminou. Gere uma chave nova lá e cole aqui para continuar trazendo as conversas.';
 const READ_TOOLS = ['list_connections', 'list_tickets', 'get_conversation'] as const;
 
 const b64 = (n: number) => randomBytes(n).toString('base64url');
@@ -54,8 +54,17 @@ export function refreshTokens(clientId: string, t: ZiveTokens, base = ZIVE_BASE,
   if (!t.refresh) return Promise.reject(new ZiveError(LOGIN, true, 'sem renovação'));
   return token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: t.refresh }, base, f, t.refresh);
 }
+/** Conexão pela chave manual (Integrações › Claude): vale até ser removida ou vencer lá; não há renovação automática. */
+export const MANUAL = 'chave-manual';
+export const manualTokens = (key: string): ZiveTokens => ({ access: key, refresh: null, expiresAt: Date.UTC(2100, 0, 1) });
+/** Aceita só a chave ou o comando inteiro que a ZiveChatz mostra. */
+export function readKey(raw: string): string | null {
+  const v = raw.trim(); const k = /Bearer\s+([^\s"'\\]+)/i.exec(v)?.[1] ?? /"authorization_token"\s*:\s*"([^"]+)"/.exec(v)?.[1] ?? v;
+  return /^[!-~]{16,2000}$/.test(k) && !/^https?:/i.test(k) ? k : null;
+}
 /** Cancela o acesso lá também; se falhar, o acesso já foi apagado do Nutra. */
 export async function revoke(clientId: string, t: ZiveTokens, base = ZIVE_BASE, f: ZiveFetch = fetch): Promise<void> {
+  if (clientId === MANUAL) return; // a chave manual se remove no painel deles
   for (const v of [t.refresh, t.access]) if (v) await http(f, `${base}/mcp-oauth/revoke`, form({ token: v, client_id: clientId })).catch(() => undefined);
 }
 

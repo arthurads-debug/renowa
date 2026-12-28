@@ -86,8 +86,8 @@ export async function integrationHub(ctx: AppContext): Promise<{ items: HubItem[
   };
 
   const ziveState = (): Pick<HubItem, 'state' | 'detail' | 'cta'> => {
-    if (!zive) return { state: 'ready', detail: 'Pronto: é só entrar com o usuário da ZiveChatz', cta: 'Conectar' };
-    if (zive.needsLogin || zive.lastError) return { state: 'error', detail: zive.lastError ?? 'Entre de novo na ZiveChatz', cta: 'Resolver' };
+    if (!zive) return { state: 'ready', detail: 'Pronto: é só colar a chave da ZiveChatz', cta: 'Conectar' };
+    if (zive.needsLogin || zive.lastError) return { state: 'error', detail: zive.lastError ?? 'Cole uma chave nova da ZiveChatz', cta: 'Resolver' };
     if (!zive.connectionId) return { state: 'pending', detail: 'Falta escolher de quem são as conversas', cta: 'Escolher' };
     if (!zive.lastOkAt) return { state: 'ready', detail: 'Buscando as primeiras conversas', cta: 'Ver detalhes' };
     return { state: 'connected', detail: `${zive.connectionName}: ${zive.conversations} conversa(s)`, cta: 'Ver detalhes' };

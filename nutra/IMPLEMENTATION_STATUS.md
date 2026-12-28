@@ -559,7 +559,7 @@ Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking:
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
 
-## Ajustes de visualização no celular (28/12/2026) — ✅ código · ⏳ não publicado
+## Ajustes de visualização no celular (28/12/2026) — ✅ código · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Editor de fluxo: desenho em cima e painel do bloco embaixo (antes sobravam 18 px para o desenho); Testar e Publicar cabem na tela; biblioteca de blocos começa fechada | ✅ | `components/flows/editor.tsx` |

@@ -537,3 +537,11 @@ Ainda não conferido em aparelho físico nem no app instalado (barra de status d
 | Leitura a cada minuto com limite por rodada, histórico aos poucos, sem repetir mensagem; renova sozinho e avisa quando precisa entrar de novo | ✅ | idem, `lib/zive-core.ts` |
 | Conversas em Atendimentos (caixa ZiveChatz), ligadas ao cliente e ao pedido por DDD + 8 últimos números; cada vendedora vê só as dela | ✅ | idem |
 | Fotos e áudios | 🟡 só a indicação, sem o arquivo | `parseMessages` |
+
+## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · não publicado
+| Item | Estado | Evidência |
+|---|---|---|
+| Causa: defeito do React embutido no Next 15 (também no 15.5.31). Quando um filho de um elemento HTML chega no meio da leitura da tela, o React refaz o elemento sem voltar o ponteiro do HTML; a tela era redesenhada e as animações repetiam | ✅ confirmado: os 42 erros de 374 aberturas tiveram essa repetição; das 299 aberturas sem ela, nenhuma teve erro | `replaySuspendedUnitOfWork` |
+| Correção: o trecho oficial do React 19.3 (Next 16) entra no build; versão desconhecida do React para o build | ✅ 6 abas por 50 s, dados de teste: antes 46 erros em 442 aberturas, depois 0 em 523 | `apps/web/react-hydration-fix.cjs`, `next.config.ts`, `tests/e2e/hydration.spec.ts` |
+
+Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.

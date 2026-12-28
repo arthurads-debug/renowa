@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 
 const securityHeaders = [
@@ -22,6 +23,14 @@ const config: NextConfig = {
   // difere do host interno do projeto, e o Next recusaria as Server Actions sem esta lista.
   experimental: { serverActions: { allowedOrigins: ['renowa-theta.vercel.app'] } },
   eslint: { ignoreDuringBuilds: true }, // lint roda na raiz (npm run lint)
+  // Correção do React para o erro #418 ao abrir as telas; sai quando o Nutra for para o Next 16
+  webpack(cfg) {
+    cfg.module.rules.push({
+      test: /next[\\/]dist[\\/]compiled[\\/]react-dom[\\/]cjs[\\/]react-dom-client\.(production|development)\.js$/,
+      loader: fileURLToPath(new URL('./react-hydration-fix.cjs', import.meta.url)),
+    });
+    return cfg;
+  },
   async headers() { return [{ source: '/:path*', headers: securityHeaders }]; },
 };
 export default config;

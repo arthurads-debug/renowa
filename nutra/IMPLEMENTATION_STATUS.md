@@ -508,6 +508,7 @@ Todas as 63 telas foram abertas num celular (375 px) e num computador (1280 px),
 | Item | Estado | Evidência |
 |---|---|---|
 | Lançar pedido já vem com o criativo quando só existe um nas campanhas ligadas à vendedora; pedido de fora entra ao ganhar vendedora | ✅ | `private.seller_creative`, gatilhos `orders_seller_creative_*`; `order-creative.test.ts` |
+| Troca de campanha (28/12/2026): com campanha ativa ligada a ela, só valem os anúncios das ativas; todas pausadas, a regra de antes | ✅ código e testes | `20261228000100_seller_creative_active`; `order-creative.test.ts` |
 
 ## Frustração esperada, devolvido e roubado (22/12/2026) — ✅ código e testes · ✅ migration `20261222000300_losses_and_restock` aplicada em produção (22/12/2026, autorizado)
 | Item | Estado | Evidência |

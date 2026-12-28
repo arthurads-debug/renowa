@@ -175,5 +175,17 @@ d('Criativo no pedido e envio manual da venda ao Facebook (Postgres real)', () =
     expect(await asUser(db, seller.id, (tx) => myDefaultCreative(tx, o2))).toBeNull();
     expect((await lancar()).ad).toBeNull();
     expect(await ext(null)).toMatchObject({ ad: false, attribution: null });
+
+    // troca de campanha: a antiga pausada e a nova no ar, as duas dela → vale o anúncio da que está ativa
+    await asService(db, (tx) => storeAdSync(tx, o2, acc, today(), today(), [row('501'), { ...row('601'), campaignId: 'k2', campaignName: 'Campanha nova' }], 'BRL'));
+    const nova = (await asUser(db, owner.id, (tx) => listPlatformCampaigns(tx, o2))).find((c) => c.externalId === 'k2')!.id;
+    await asUser(db, owner.id, (tx) => setCampaignSeller(tx, o2, { campaignId: nova, userId: seller.id }));
+    const status = (k1: string, k2: string) => db.pool.query("update public.ad_platform_campaigns set status = case external_id when 'k1' then $2 else $3 end where organization_id = $1", [o2, k1, k2]);
+    const def = () => asUser(db, seller.id, (tx) => myDefaultCreative(tx, o2));
+    await status('PAUSED', 'ACTIVE');
+    expect(await def()).toBe('ad:601'); expect((await lancar()).ad).toBe('ad:601');
+    expect(await ext(null)).toMatchObject({ ad: true, attribution: 'seller' });
+    await status('ACTIVE', 'ACTIVE'); expect(await def()).toBeNull(); // as duas no ar: ela escolhe
+    await status('PAUSED', 'PAUSED'); expect(await def()).toBeNull(); // nenhuma no ar e mais de um anúncio: ela escolhe
   });
 });

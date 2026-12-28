@@ -61,7 +61,8 @@ Pedido criado dentro da conversa (Fase 3) guarda `conversation_id`.
 ## Criativo automático da vendedora (definido em 22/12/2026)
 - Se as campanhas ligadas à vendedora (e que contam nos relatórios) têm um único criativo, o pedido que ela lança já vem nele. Ela pode trocar ou marcar "não veio de anúncio", e a escolha dela vale.
 - Pedido de fora (123log, AfterPay) entra no criativo dela quando passa a ter vendedora e não tem outra origem (`attribution = 'seller'`).
-- Com mais de um criativo, nada é automático.
+- Troca de campanha (28/12/2026): se alguma campanha ligada a ela está ativa, só contam os anúncios das ativas; a pausada fica nos relatórios, mas não recebe venda nova sozinha.
+- Com mais de um criativo entre os que contam, nada é automático.
 
 ## Perdas na entrega e frustração esperada (definido em 22/12/2026)
 - **Devolvido** (e voltando): a venda não será paga; perde frete e logística; o produto volta. **Roubado ou extraviado** (`stolen`): perde também o produto; sai de "a receber" (financeiro vira frustrado) e volta se for achado. Entregue e não pago (frustrado): perde produto, frete e logística.

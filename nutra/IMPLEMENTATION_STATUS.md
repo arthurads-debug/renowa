@@ -551,7 +551,7 @@ Ainda não conferido em aparelho físico nem no app instalado (barra de status d
 
 Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking: a Meta já conta as mesmas (`20261228000300_zive_not_ad_conversations`, aplicada em produção em 28/12/2026).
 
-## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · não publicado
+## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|
 | Causa: defeito do React embutido no Next 15 (também no 15.5.31). Quando um filho de um elemento HTML chega no meio da leitura da tela, o React refaz o elemento sem voltar o ponteiro do HTML; a tela era redesenhada e as animações repetiam | ✅ confirmado: os 42 erros de 374 aberturas tiveram essa repetição; das 299 aberturas sem ela, nenhuma teve erro | `replaySuspendedUnitOfWork` |

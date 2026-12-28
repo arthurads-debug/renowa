@@ -264,8 +264,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
 
       {/* Leads urgentes: passaram pela automação e esperam uma pessoa */}
       {u && u.count > 0 && (
-        <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white sm:p-7">
-          <span aria-hidden className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-lime-300/25 blur-3xl" />
+        <section className="glow relative overflow-hidden rounded-3xl p-6 text-white sm:p-7">
           <div className="relative grid gap-6 lg:grid-cols-[minmax(0,260px)_1fr]">
             <div>
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-lime-200/80">
@@ -325,8 +324,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             : <SalesChart points={points} />}</div>
         </div>
 
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-forest-900 via-forest-900 to-forest-800 p-6">
-          <span aria-hidden className="absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-lime-300/15 blur-3xl" />
+        <div className="glow relative overflow-hidden rounded-3xl p-6">
           <h2 className="relative mb-5 flex items-center gap-2 text-base font-bold text-white"><Icon name="trophy" className="h-5 w-5 text-lime-300" /> Placas · pedidos pagos</h2>
           <div className="relative space-y-8">
             {allTiers.length > 0 ? <TierTrack tiers={allTiers} title="Acumulado recebido" />
@@ -458,8 +456,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
               </div>
             )}
           </section>
-          <section className="relative overflow-hidden rounded-3xl bg-forest-900 p-6 text-white">
-            <span aria-hidden className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-lime-300/20 blur-3xl" />
+          <section className="glow relative overflow-hidden rounded-3xl p-6 text-white">
             <div className="relative">
               <p className="flex items-center gap-2 text-lg font-bold"><Icon name="spark" className="h-5 w-5 text-lime-300" /> Nina</p>
               <p className="mb-4 mt-1 text-sm text-white/60">Sua assistente de vendas. Pergunte sobre seus clientes, pedidos e metas, ou peça para criar um pedido ou uma tarefa.</p>

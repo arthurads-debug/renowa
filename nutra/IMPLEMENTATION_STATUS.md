@@ -538,6 +538,19 @@ Ainda não conferido em aparelho físico nem no app instalado (barra de status d
 | Conversas em Atendimentos (caixa ZiveChatz), ligadas ao cliente e ao pedido por DDD + 8 últimos números; cada vendedora vê só as dela | ✅ | idem |
 | Fotos e áudios | 🟡 só a indicação, sem o arquivo | `parseMessages` |
 
+## Visual Aurora em todo o Nutra (28/12/2026) — ✅ código e testes
+
+| Item | Situação | Onde |
+|---|---|---|
+| Luzes verdes em degradê que se movem devagar nas faixas escuras, no menu lateral, no fundo das telas e na TV; cartões, botões e abas com degradê discreto | ✅ | `globals.css` (bloco AURORA: `.glow`, `.m-hero`, `.card-dark`) |
+| Início no computador ganhou o destaque que só existia no celular (vendido, a caminho, lucro previsto) | ✅ | `components/home/mobile-home.tsx` |
+| Linha de vendas que se desenha, números que contam até o valor real | ✅ o valor final é sempre o do servidor | `mobile-home.tsx`, `ui/count-up.tsx` |
+| "Venda nova!" quando entra pedido com o Início aberto (atualização de 60 s) | ✅ conferido com pedido em ambiente de teste | `components/home/new-sale.tsx` |
+| "Reduzir movimento" do aparelho desliga tudo | ✅ | `globals.css` |
+| React #418 intermitente (já existia) | ✅ corrigido em seguida (ver a seção "Erro React #418") | `react-hydration-fix.cjs` |
+
+Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking: a Meta já conta as mesmas (`20261228000300_zive_not_ad_conversations`, aplicada em produção em 28/12/2026).
+
 ## Erro React #418 ao abrir telas (28/12/2026) — ✅ código e testes · não publicado
 | Item | Estado | Evidência |
 |---|---|---|

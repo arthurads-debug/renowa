@@ -46,12 +46,12 @@ export default async function Tv() {
   const avgTicket = s.orders ? Math.round(s.cents / s.orders) : 0;
 
   return (
-    <main className="relative flex min-h-screen flex-col overflow-x-hidden bg-[#050d0a] p-4 text-white sm:p-6 lg:h-screen lg:overflow-hidden xl:p-8">
-      {/* fundo: grade fina + brilho de canto (estático) */}
+    <main className="relative flex min-h-screen flex-col overflow-x-clip bg-[#050d0a] p-4 text-white sm:p-6 lg:h-screen lg:overflow-hidden xl:p-8">
+      {/* fundo: grade fina + luzes da Aurora, que se movem devagar */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35]"
         style={{ backgroundImage: 'linear-gradient(rgba(158,220,94,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(158,220,94,.06) 1px, transparent 1px)', backgroundSize: '48px 48px', maskImage: 'radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%)' }} />
-      <div aria-hidden className="pointer-events-none absolute -left-40 -top-40 h-[36rem] w-[36rem] rounded-full bg-leaf-500/20 blur-[120px]" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-48 right-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/10 blur-[120px]" />
+      <div aria-hidden className="tv-glow pointer-events-none absolute -left-40 -top-40 h-[48rem] w-[48rem]" />
+      <div aria-hidden className="tv-glow is-lime pointer-events-none absolute -bottom-48 right-0 h-[42rem] w-[42rem]" />
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-5">
         <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">

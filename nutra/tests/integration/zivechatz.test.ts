@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@nutra/database';
-import { addMember, conversationOrders, conversationSummary, createCustomer, createOrder, createOrganization, customerConversation, getConversation, listConversations, saveProduct, ziveBegin, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTake } from '@nutra/domain';
+import { addMember, conversationOrders, conversationSummary, createCustomer, createOrder, createOrganization, customerConversation, getConversation, listConversations, marketingReport, trackingSummary, saveProduct, ziveBegin, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTake } from '@nutra/domain';
 import { zivechatz } from '@nutra/integrations';
 import { syncZive } from '../../apps/web/lib/zive-core';
 import { allowOrgCreation, asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
@@ -59,6 +59,12 @@ d('ZiveChatz: conversas só para leitura (Postgres real, servidor de imitação)
     expect(await asUser(db, owner.id, (tx) => conversationSummary(tx, org))).toMatchObject({ queue: 0, open: 0, pending: 0, waitingReply: 0, closedToday: 0 });
     const c = await asUser(db, seller.id, (tx) => getConversation(tx, org, l.rows[0]!.id)); expect(c.messages.map((m) => m.direction)).toEqual(['in', 'out']);
     await expect(asUser(db, other.id, (tx) => getConversation(tx, org, l.rows[0]!.id))).rejects.toThrow(/não encontrado/);
+  });
+
+  it('não somam nas conversas dos anúncios, que a Meta já conta', async () => {
+    const p = { from: day(20), to: day(0) };
+    expect((await asUser(db, owner.id, (tx) => marketingReport(tx, org, { ...p, group: 'day' }))).totals.conversations).toBe(0);
+    expect((await asUser(db, owner.id, (tx) => trackingSummary(tx, org, p))).conversations).toBe(0);
   });
 
   it('mensagem nova entra sem repetir as antigas; mídia vira indicação', async () => {

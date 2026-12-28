@@ -46,7 +46,7 @@ export function Board({ stages, me, canManage }: { stages: Stage[]; me: string; 
                     )}
                   </li>
                 ))}
-                {s.deals.length === 0 && <li className="grid flex-1 place-items-center rounded-xl border border-dashed border-forest-100 p-4 text-xs text-forest-300">Solte aqui</li>}
+                {s.deals.length === 0 && <li className="grid flex-1 place-items-center rounded-xl border border-dashed border-forest-100 p-4 text-xs text-forest-500">Solte aqui</li>}
               </ul>
             </section>
           );

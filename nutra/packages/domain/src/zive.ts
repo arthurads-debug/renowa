@@ -9,6 +9,7 @@ export interface ZiveConn { id: number; name: string; number: string | null; sta
 export interface ZiveStatus {
   connections: ZiveConn[]; connectionId: number | null; connectionName: string | null; connectionNumber: string | null; sellerId: string | null; sellerName: string | null;
   since: string | null; lastOkAt: Date | null; lastError: string | null; needsLogin: boolean; historyDone: boolean; pending: number; conversations: number;
+  /** última mensagem automática do funil: depois dela, quem escreve é a atendente */ funnelEnd: string | null; funnelLast: Date | null;
 }
 export async function ziveStatus(tx: Tx, org: string): Promise<ZiveStatus | null> {
   const s = (await guard(tx.query<{ s: Record<string, unknown> | null }>('select public.zive_status($1) as s', [org]))).rows[0]!.s;
@@ -16,7 +17,8 @@ export async function ziveStatus(tx: Tx, org: string): Promise<ZiveStatus | null
   const t = (k: string) => (typeof s[k] === 'string' ? s[k] as string : null);
   return { connections: s.connections as ZiveConn[], connectionId: s.connection_id === null ? null : Number(s.connection_id), connectionName: t('connection_name'), connectionNumber: t('connection_number'),
     sellerId: t('seller_id'), sellerName: t('seller_name'), since: t('since'), lastOkAt: t('last_ok_at') ? new Date(t('last_ok_at')!) : null, lastError: t('last_error'), needsLogin: s.needs_login === true,
-    historyDone: s.history_done === true, pending: Number(s.pending), conversations: Number(s.conversations) };
+    historyDone: s.history_done === true, pending: Number(s.pending), conversations: Number(s.conversations),
+    funnelEnd: t('funnel_end'), funnelLast: t('funnel_last') ? new Date(t('funnel_last')!) : null };
 }
 export async function ziveClientId(tx: Tx, org: string, redirect: string): Promise<string | null> {
   return (await guard(tx.query<{ c: string | null }>('select public.zive_client($1,$2) as c', [org, redirect]))).rows[0]!.c;
@@ -36,6 +38,11 @@ export async function ziveChoose(tx: Tx, org: string, raw: unknown): Promise<voi
   const c = chooseInput.parse(raw);
   await requirePermission(tx, org, 'integrations.manage');
   await guard(tx.query('select public.zive_choose($1,$2,$3,$4)', [org, c.connectionId, c.sellerId, c.since]));
+}
+/** Troca a última mensagem do funil e refaz as marcas; devolve quantas conversas chegaram ao fim. */
+export async function ziveFunnelEnd(tx: Tx, org: string, text: string): Promise<number> {
+  await requirePermission(tx, org, 'integrations.manage');
+  return Number((await guard(tx.query('select public.zive_funnel_end($1,$2) as n', [org, text.slice(0, 400)]))).rows[0].n);
 }
 export async function ziveDisconnect(tx: Tx, org: string, erase: boolean): Promise<void> {
   await requirePermission(tx, org, 'integrations.manage');

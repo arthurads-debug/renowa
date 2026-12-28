@@ -33,7 +33,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Pedidos" title="Novo pedido" description={conversationId ? 'Pedido do atendimento: ao criar, ele fica ligado à conversa. O cliente precisa ser o mesmo do atendimento.' : "O pedido nasce como rascunho. Os valores oficiais são calculados pelo banco a partir do cadastro de produtos."}>
-        <Link href="/pedidos" className="btn-secondary">← Pedidos</Link>
+        <Link href="/pedidos" className="btn-secondary max-lg:hidden">← Pedidos</Link>
       </PageHeader>
       {data.customers.length === 0 ? <EmptyState title="Cadastre um cliente primeiro"><Link href="/clientes" className="btn">Ir para clientes</Link></EmptyState>
         : catalog.length === 0 ? <EmptyState title="Cadastre produtos ativos primeiro"><Link href="/produtos" className="btn">Ir para produtos</Link></EmptyState>

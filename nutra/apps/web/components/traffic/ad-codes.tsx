@@ -104,7 +104,7 @@ export function AdCodes({ rows, canManage, periodLabel }: { rows: AdCodeRow[]; c
                           ))}
                           {canManage && (
                             <div className="col-span-3 flex justify-end">
-                              <ActionForm action={deleteAdCodeAction} submit="Remover" submitClass="text-xs font-semibold text-forest-400 hover:text-red-600" inline
+                              <ActionForm action={deleteAdCodeAction} submit="Remover" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-forest-400 hover:text-red-600" inline
                                 confirm={`Remover o criativo "${r.ad}" do rastreio? Os pedidos já ligados a ele ficam sem criativo.`}>
                                 <input type="hidden" name="adCodeId" value={r.id} />
                               </ActionForm>

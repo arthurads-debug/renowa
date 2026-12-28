@@ -32,9 +32,9 @@ export default async function Page() {
               <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-lime-200 to-leaf-400 font-bold text-forest-900">{m.name.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0"><p className="truncate font-semibold text-forest-900">{m.name}</p><p className="text-xs text-forest-400">{ROLES[m.role as keyof typeof ROLES]?.name ?? m.role}</p></div>
             </div>
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+            <dl className="mt-4 grid grid-cols-[1fr_1.7fr_1fr] gap-2 text-center">
               <div className="rounded-xl bg-forest-50 p-2"><dt className="text-[10px] uppercase text-forest-400">Pedidos</dt><dd className="font-bold text-forest-900">{p?.ordersConfirmed ?? 0}</dd></div>
-              <div className="rounded-xl bg-forest-50 p-2"><dt className="text-[10px] uppercase text-forest-400">Vendido</dt><dd className="text-sm font-bold text-forest-900">{formatBRL(p?.confirmedCents ?? 0)}</dd></div>
+              <div className="rounded-xl bg-forest-50 p-2"><dt className="text-[10px] uppercase text-forest-400">Vendido</dt><dd className="whitespace-nowrap text-sm font-bold text-forest-900 max-sm:text-[13px] max-sm:leading-5">{formatBRL(p?.confirmedCents ?? 0)}</dd></div>
               <div className="rounded-xl bg-forest-50 p-2"><dt className="text-[10px] uppercase text-forest-400">Tarefas</dt><dd className="font-bold text-forest-900">{p?.tasksOpen ?? 0}</dd></div>
             </dl>
             {canManage && (

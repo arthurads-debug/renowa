@@ -64,7 +64,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         description={`${formatWa(c.waId)} · ${zive ? 'atendida na ZiveChatz' : CONVERSATION_STATUS[c.status] ?? c.status}${c.assigneeName ? ` · com ${c.assigneeName}` : ' · na fila'}`}>
         <AutoRefresh seconds={15} />
         <a href={`https://wa.me/${c.waId}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">Abrir no WhatsApp ↗</a>
-        <Link href="/atendimentos" className="btn-secondary">← Atendimentos</Link>
+        <Link href="/atendimentos" className="btn-secondary max-lg:hidden">← Atendimentos</Link>
       </PageHeader>
 
       <div className="grid gap-6 lg:grid-cols-3">

@@ -32,7 +32,7 @@ function Percent() {
       <span className="flex items-center overflow-hidden rounded-full border border-forest-200 bg-white" role="group" aria-labelledby="frustracao-rotulo">
         <button type="button" className={btn} onClick={() => to(percent - 1)} disabled={percent <= 0} aria-label="Diminuir a frustração esperada">−</button>
         <span className="flex items-center text-sm font-bold tabular-nums text-forest-900">
-          <input value={percent} onChange={(e) => to(Number(e.target.value.replace(/\D/g, '').slice(0, 2)))} inputMode="numeric" aria-label="Frustração esperada, em %" className="w-7 bg-transparent text-right outline-none" />%
+          <input value={percent} onChange={(e) => to(Number(e.target.value.replace(/\D/g, '').slice(0, 2)))} inputMode="numeric" aria-label="Frustração esperada, em %" className="w-7 bg-transparent text-right outline-none max-lg:w-8 max-lg:text-base" />%
         </span>
         <button type="button" className={btn} onClick={() => to(percent + 1)} disabled={percent >= LIMIT} aria-label="Aumentar a frustração esperada">+</button>
       </span>

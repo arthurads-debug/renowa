@@ -115,7 +115,7 @@ export function FunnelEditor({ funnel, media: initialMedia, campaigns, ads, runs
     <div className="space-y-5">
       {/* Cabeçalho: nome, ligado/desligado e salvar */}
       <div className="card flex flex-wrap items-center gap-3">
-        <input aria-label="Nome do funil" className="min-w-0 flex-1 rounded-lg border-0 bg-transparent px-1 text-xl font-bold text-forest-900 placeholder:text-forest-300 focus:ring-2 focus:ring-lime-300"
+        <input aria-label="Nome do funil" className="min-w-0 flex-1 rounded-lg border-0 bg-transparent px-1 text-xl font-bold max-sm:basis-full text-forest-900 placeholder:text-forest-300 focus:ring-2 focus:ring-lime-300"
           value={name} onChange={(e) => setName(e.target.value)} readOnly={readOnly} maxLength={120} />
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" disabled={readOnly || pending} onClick={toggle}

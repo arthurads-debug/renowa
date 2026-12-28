@@ -1,5 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
+import { useChartWidth } from '@/components/ui/use-chart-width';
 
 const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const short = (c: number) => {
@@ -18,7 +19,7 @@ export interface Day { day: string; sold: number; orders: number; paid: number; 
 export function TrendChart({ days }: { days: Day[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const ref = useRef<SVGSVGElement>(null);
-  const W = 900; const H = 300; const P = { l: 60, r: 10, t: 14, b: 28 };
+  const W = useChartWidth(ref, 900); const H = W < 480 ? 220 : 300; const P = { l: W < 480 ? 58 : 60, r: 10, t: 14, b: 28 };
   const max = Math.max(100, ...days.map((d) => Math.max(d.sold, d.paid, d.spend)));
   const nice = (() => { const e = Math.pow(10, Math.floor(Math.log10(max))); const m = max / e; return ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((c) => m <= c) ?? 10) * e; })();
   const iw = W - P.l - P.r;
@@ -27,7 +28,7 @@ export function TrendChart({ days }: { days: Day[] }) {
   const bw = Math.max(2, Math.min(18, (iw / Math.max(1, days.length)) * 0.5));
   const line = (k: 'sold' | 'paid') => days.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(' ');
   const area = `${line('sold')} L${x(days.length - 1)},${H - P.b} L${x(0)},${H - P.b} Z`;
-  const step = Math.max(1, Math.ceil(days.length / 8));
+  const step = Math.max(1, Math.ceil(days.length / (W < 480 ? 4 : 8)));
   const onMove = (e: React.PointerEvent) => {
     const r = ref.current?.getBoundingClientRect(); if (!r || !days.length) return;
     const i = Math.round(((((e.clientX - r.left) / r.width) * W - P.l) / iw) * (days.length - 1));
@@ -36,7 +37,7 @@ export function TrendChart({ days }: { days: Day[] }) {
   const h = hover !== null ? days[hover] : null;
   return (
     <div className="relative">
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-[300px] w-full touch-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label="Evolução diária">
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none" style={{ height: H }} onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label="Evolução diária">
         <defs><linearGradient id="rpSold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={K.lime} stopOpacity=".55" /><stop offset="1" stopColor={K.lime} stopOpacity="0" /></linearGradient></defs>
         {[0, 0.25, 0.5, 0.75, 1].map((g) => (
           <g key={g}>
@@ -92,7 +93,7 @@ export function Donut({ items, center, sub }: { items: { label: string; value: n
           <text x="70" y="86" textAnchor="middle" fontSize="10" fill={K.forest300}>{sub}</text>
         </g>
       </svg>
-      <ul className="min-w-0 flex-1 space-y-2 text-sm">{items.map((i) => (
+      <ul className="min-w-0 flex-1 space-y-2 text-sm max-sm:basis-full">{items.map((i) => (
         <li key={i.label} className="flex items-center justify-between gap-3">
           <span className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: i.color }} /><span className="truncate text-forest-700">{i.label}</span></span>
           <span className="shrink-0 tabular-nums text-forest-900">{i.value} <span className="text-xs text-forest-400">· {Math.round((i.value / total) * 100)}%{i.note ? ` · ${i.note}` : ''}</span></span>

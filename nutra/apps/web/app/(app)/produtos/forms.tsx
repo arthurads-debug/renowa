@@ -45,7 +45,7 @@ export function KitForm({ products, k }: {
             <button type="button" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))} disabled={items.length === 1} className="btn-secondary px-3" aria-label="Remover item">✕</button>
           </li>))}
         </ul>
-        <button type="button" onClick={() => setItems((xs) => [...xs, { productId: products[0]?.id ?? '', quantity: 1 }])} className="mt-2 text-sm font-semibold text-leaf-600">＋ Adicionar produto</button>
+        <button type="button" onClick={() => setItems((xs) => [...xs, { productId: products[0]?.id ?? '', quantity: 1 }])} className="mt-1 py-2 text-sm font-semibold text-leaf-600">＋ Adicionar produto</button>
         <p className="mt-1 text-xs text-forest-400">Soma dos produtos avulsos: R$ {money(sum)} (referência para definir o preço do kit).</p>
       </div>
       <label className="label sm:col-span-2">Preço do kit (R$)<input name="priceCents" required inputMode="decimal" defaultValue={k ? money(k.priceCents) : ''} className="input mt-1" /></label>

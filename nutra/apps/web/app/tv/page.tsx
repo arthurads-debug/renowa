@@ -46,7 +46,7 @@ export default async function Tv() {
   const avgTicket = s.orders ? Math.round(s.cents / s.orders) : 0;
 
   return (
-    <main className="relative flex min-h-screen flex-col overflow-x-clip bg-[#050d0a] p-4 text-white sm:p-6 lg:h-screen lg:overflow-hidden xl:p-8">
+    <main className="relative flex min-h-screen flex-col overflow-clip bg-[#050d0a] p-4 text-white sm:p-6 lg:h-screen lg:overflow-hidden xl:p-8">
       {/* fundo: grade fina + luzes da Aurora, que se movem devagar */}
       <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[.35]"
         style={{ backgroundImage: 'linear-gradient(rgba(158,220,94,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(158,220,94,.06) 1px, transparent 1px)', backgroundSize: '48px 48px', maskImage: 'radial-gradient(ellipse at 50% 0%, #000 30%, transparent 75%)' }} />
@@ -59,7 +59,7 @@ export default async function Tv() {
             <NutraLogo onDark size={36} />
             <span className="hidden h-8 w-px bg-white/15 sm:block" />
             <div className="min-w-0">
-              <p className="truncate text-lg font-semibold sm:text-xl">{ctx.org.organizationName}</p>
+              <p className="truncate text-base font-semibold sm:text-xl">{ctx.org.organizationName}</p>
               <LiveRefresh dark />
             </div>
           </div>
@@ -77,18 +77,19 @@ export default async function Tv() {
         <section className="grid min-h-0 flex-1 gap-3 sm:gap-5 lg:grid-cols-12 [&>*]:min-w-0">
           {/* Vendas por hora */}
           <div className="tv-card flex min-h-[260px] flex-col lg:min-h-0 lg:col-span-7 xl:col-span-8">
-            <div className="mb-3 flex shrink-0 items-end justify-between">
+            <div className="mb-3 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2">
               <div>
                 <p className="tv-label">Vendas por hora</p>
                 <p className="mt-1 text-sm text-white/50">{best.hour >= 0 ? <>Melhor hora: <b className="text-lime-200">{String(best.hour).padStart(2, '0')}h</b> · {formatBRL(best.cents)}</> : 'Nenhuma venda confirmada hoje ainda'}</p>
               </div>
-              <div className="flex gap-4 text-xs text-white/50">
+              <div className="flex gap-4 whitespace-nowrap text-xs text-white/50">
                 <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-leaf-400" />por hora</span>
                 <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-lime-200" />acumulado</span>
               </div>
             </div>
             <div className="min-h-[200px] flex-1">
               <HourlyChart hourly={s.hourly.filter((h) => h.hour >= firstH)} nowH={nowH} />
+              <HourlyChart narrow hourly={s.hourly.filter((h) => h.hour >= firstH)} nowH={nowH} />
             </div>
           </div>
 
@@ -111,7 +112,7 @@ function Kpi({ label, hint, accent = false, children }: { label: string; hint?: 
     <div className={`tv-card relative min-w-0 overflow-hidden ${accent ? 'ring-1 ring-lime-300/30' : ''}`}>
       {accent && <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-lime-300 to-transparent" />}
       <p className="tv-label">{label}</p>
-      <p className={`mt-3 whitespace-nowrap font-extrabold leading-none ${accent ? 'text-gradient text-3xl sm:text-4xl xl:text-5xl' : 'text-2xl text-white sm:text-3xl xl:text-4xl'}`} style={{ fontStretch: '110%' }}>{children}</p>
+      <p className={`mt-3 whitespace-nowrap font-extrabold leading-none ${accent ? 'text-gradient text-3xl sm:text-4xl 2xl:text-5xl' : 'text-2xl text-white sm:text-3xl xl:text-4xl'}`} style={{ fontStretch: '110%' }}>{children}</p>
       {hint && <p className="mt-2 text-xs text-white/45">{hint}</p>}
     </div>
   );
@@ -162,11 +163,11 @@ function GoalCard({ goal, others }: { goal: Goal | null; others: Goal[] }) {
   const daysLeft = Math.max(1, Math.ceil((end - Date.now()) / 86_400_000));
   return (
     <div className="tv-card flex flex-col gap-4">
-      <div className="flex items-center gap-5">
+      <div className="flex items-center gap-5 max-[359px]:flex-col max-[359px]:items-start">
         <Ring pct={pct} pace={elapsed} />
         <div className="min-w-0">
           <p className="tv-label">{goal.recurrence === 'none' ? `Meta · ${goal.name}` : goalLabel(goal)}</p>
-          <p className="mt-1 text-2xl font-bold">{fmtMetric(goal.metric, goal.actual)} <span className="text-base font-medium text-white/40">de {fmtMetric(goal.metric, goal.target)}</span></p>
+          <p className="mt-1 text-2xl font-bold max-[359px]:text-lg">{fmtMetric(goal.metric, goal.actual)} <span className="text-base font-medium text-white/40">de {fmtMetric(goal.metric, goal.target)}</span></p>
           <p className={`mt-1 text-sm font-semibold ${pct >= 1 ? 'text-lime-200' : onPace ? 'text-leaf-300' : 'text-amber-300'}`}>
             {pct >= 1 ? 'Meta batida!' : onPace ? 'No ritmo da meta' : 'Abaixo do ritmo'}
           </p>
@@ -205,10 +206,11 @@ function Ring({ pct, pace }: { pct: number; pace?: number }) {
 }
 
 /** Barras por hora (valor) + linha do acumulado do dia. SVG com proporção fixa: sempre aparece. */
-function HourlyChart({ hourly, nowH }: { hourly: { hour: number; orders: number; cents: number }[]; nowH: number }) {
-  const W = 1100, H = 480, PL = 8, PR = 8, PT = 26, PB = 28;
+function HourlyChart({ hourly, nowH, narrow = false }: { narrow?: boolean; hourly: { hour: number; orders: number; cents: number }[]; nowH: number }) {
+  const W = narrow ? 320 : 1100, H = narrow ? 220 : 480, PL = 8, PR = 8, PT = 26, PB = 28;
   const cw = (W - PL - PR) / Math.max(1, hourly.length), bw = cw * 0.62;
   const ni = Math.max(0, hourly.reduce((a, h, i) => (h.hour <= nowH ? i : a), 0));
+  const id = narrow ? 'Cel' : '';
   const max = Math.max(1, ...hourly.map((h) => h.cents));
   let run = 0;
   const cum = hourly.map((h) => (run += h.cents));
@@ -216,11 +218,11 @@ function HourlyChart({ hourly, nowH }: { hourly: { hour: number; orders: number;
   const y = (v: number, m: number) => PT + (H - PT - PB) * (1 - v / m);
   const line = cum.map((c, i) => `${i ? 'L' : 'M'}${PL + cw * i + cw / 2},${y(c, total)}`).filter((_, i) => i <= ni).join(' ');
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="Vendas por hora de hoje">
+    <svg viewBox={`0 0 ${W} ${H}`} className={narrow ? 'h-[220px] w-full sm:hidden' : 'h-full w-full max-sm:hidden'} preserveAspectRatio="none" role="img" aria-label="Vendas por hora de hoje">
       <defs>
-        <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91CD89" /><stop offset="1" stopColor="#44904F" stopOpacity=".35" /></linearGradient>
-        <linearGradient id="barNow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E3FAC8" /><stop offset="1" stopColor="#9EDC5E" stopOpacity=".5" /></linearGradient>
-        <linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#CFF5A8" stopOpacity=".18" /><stop offset="1" stopColor="#CFF5A8" stopOpacity="0" /></linearGradient>
+        <linearGradient id={`bar${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#91CD89" /><stop offset="1" stopColor="#44904F" stopOpacity=".35" /></linearGradient>
+        <linearGradient id={`barNow${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E3FAC8" /><stop offset="1" stopColor="#9EDC5E" stopOpacity=".5" /></linearGradient>
+        <linearGradient id={`area${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#CFF5A8" stopOpacity=".18" /><stop offset="1" stopColor="#CFF5A8" stopOpacity="0" /></linearGradient>
       </defs>
       {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={PL} x2={W - PR} y1={y(max * f, max)} y2={y(max * f, max)} stroke="rgba(255,255,255,.06)" strokeDasharray="4 6" />)}
       {hourly.map((h, i) => {
@@ -229,15 +231,15 @@ function HourlyChart({ hourly, nowH }: { hourly: { hour: number; orders: number;
         return (
           <g key={h.hour}>
             {now && <rect x={PL + cw * i} y={PT - 18} width={cw} height={H - PT - PB + 18} fill="rgba(158,220,94,.07)" rx="6" />}
-            {h.cents > 0 && <rect x={x} y={top} width={bw} height={hh} rx="4" fill={now ? 'url(#barNow)' : 'url(#bar)'} className="tv-bar" style={{ animationDelay: `${i * 35}ms` }} />}
+            {h.cents > 0 && <rect x={x} y={top} width={bw} height={hh} rx="4" fill={now ? `url(#barNow${id})` : `url(#bar${id})`} className="tv-bar" style={{ animationDelay: `${i * 35}ms` }} />}
             {h.cents > 0 && h.cents === max && <text x={x + bw / 2} y={top - 6} textAnchor="middle" className="fill-lime-200 text-[13px] font-bold">{compact(h.cents)}</text>}
-            <text x={PL + cw * i + cw / 2} y={H - 8} textAnchor="middle" className={now ? 'fill-lime-200 text-[13px] font-bold' : 'fill-white/35 text-[12px]'}>{String(h.hour).padStart(2, '0')}</text>
+            {(!narrow || now || (h.hour % 4 === 0 && Math.abs(h.hour - nowH) > 1)) && <text x={PL + cw * i + cw / 2} y={H - 8} textAnchor="middle" className={now ? 'fill-lime-200 text-[13px] font-bold' : 'fill-white/35 text-[12px]'}>{String(h.hour).padStart(2, '0')}</text>}
           </g>
         );
       })}
       {run > 0 && (
         <>
-          <path d={`${line} L${PL + cw * ni + cw / 2},${H - PB} L${PL + cw / 2},${H - PB} Z`} fill="url(#area)" />
+          <path d={`${line} L${PL + cw * ni + cw / 2},${H - PB} L${PL + cw / 2},${H - PB} Z`} fill={`url(#area${id})`} />
           <path d={line} fill="none" stroke="#E3FAC8" strokeWidth="2.5" strokeLinejoin="round" className="tv-line" pathLength={1} />
           <circle cx={PL + cw * ni + cw / 2} cy={y(cum[ni]!, total)} r="5" fill="#E3FAC8" className="tv-dot" />
         </>

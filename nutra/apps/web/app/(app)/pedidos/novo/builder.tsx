@@ -44,15 +44,15 @@ export function OrderBuilder({ customers, catalog, sellers, customerId, addresse
             const c = catalog.find((x) => x.key === l.key);
             return (
               <li key={i} className="flex flex-wrap items-center gap-2">
-                <select value={l.key} onChange={(e) => set(i, { key: e.target.value })} className="input min-w-0 flex-1">
+                <select value={l.key} onChange={(e) => set(i, { key: e.target.value })} className="input min-w-0 flex-1 max-sm:flex-none">
                   {catalog.map((x) => <option key={x.key} value={x.key}>{x.label} — {brl(x.priceCents)}</option>)}
                 </select>
                 <input type="number" min={1} max={1000} value={l.quantity} onChange={(e) => set(i, { quantity: Math.max(1, Number(e.target.value) || 1) })} className="input w-24" aria-label="Quantidade" />
-                <span className="w-28 text-right text-sm tabular-nums text-forest-600">{brl((c?.priceCents ?? 0) * l.quantity)}</span>
+                <span className="ml-auto w-28 text-right text-sm tabular-nums text-forest-600">{brl((c?.priceCents ?? 0) * l.quantity)}</span>
                 <button type="button" onClick={() => setLines((xs) => xs.filter((_, j) => j !== i))} disabled={lines.length === 1} className="btn-secondary px-3" aria-label="Remover item">✕</button>
               </li>);
           })}</ul>
-          <button type="button" onClick={() => setLines((xs) => [...xs, { key: catalog[0]!.key, quantity: 1 }])} className="mt-2 text-sm font-semibold text-leaf-600">＋ Adicionar item</button>
+          <button type="button" onClick={() => setLines((xs) => [...xs, { key: catalog[0]!.key, quantity: 1 }])} className="mt-1 py-2 text-sm font-semibold text-leaf-600">＋ Adicionar item</button>
         </div>
         <label className="label">Origem do anúncio (opcional)
           <input name="origin" maxLength={4000} placeholder="Cole a primeira mensagem do cliente ou o código #K7P2Q" className="input mt-1" />

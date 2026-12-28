@@ -46,7 +46,7 @@
       transition focus:border-leaf-500 focus:outline-none focus:ring-4 focus:ring-leaf-500/10;
   }
   .input-dark {
-    @apply w-full rounded-xl border border-white/10 bg-white/[.06] px-3.5 py-3 text-sm text-white placeholder:text-white/30
+    @apply w-full rounded-xl border border-white/10 bg-white/[.06] px-3.5 py-3 text-base text-white placeholder:text-white/30 lg:text-sm
       transition focus:border-lime-300/70 focus:bg-white/[.09] focus:outline-none focus:ring-4 focus:ring-lime-300/15;
   }
   .label { @apply mb-1.5 block text-[13px] font-medium text-forest-700; }
@@ -186,6 +186,15 @@
   .app-root .tabs .tab { flex: none; border-radius: 999px; padding: 9px 13px; font-size: 13px; background: rgb(var(--card)); color: rgb(var(--t-forest-900, 14 33 27)); font-weight: 600; }
   .app-root .tabs .tab[aria-current='page'] { background: rgb(var(--on)); color: rgb(var(--on-text)); }
   .app-root .tabs > span[aria-hidden] { display: none; }
+  /* dentro de um cartão a fileira respeita a margem do cartão */
+  .app-root .card .tabs { margin-inline: 0; padding: 0; max-width: 100%; }
+  .app-root .card .tabs .tab { padding-block: 9px !important; }
+  /* área de toque dos links de abrir e fechar */
+  .app-root summary:not(.card, .btn-secondary, .flex, [class*='py-']) { padding-block: 9px; }
+  .app-root .card > summary:not([class*='py-']) { margin-block: -10px; padding-block: 10px; }
+  .app-root select.input { min-height: 40px; }
+  /* cabeçalho que só tinha o botão de voltar do computador não deixa um vão */
+  .app-root .page-head > div:not(.page-head-text):not(:has(> :not([class*='max-lg:hidden']))) { display: none; }
   .app-root .tabs { scrollbar-width: none; }
   /* números lado a lado nas telas que mostravam um embaixo do outro */
   .app-root .grid:has(> .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -208,6 +217,8 @@
 }
 :root { --part-1: #132B24; --part-2: #377A41; --part-3: #80C288; --part-4: #A9C4B7; --part-5: #6F9A86; --part-6: #D6E4DD; --part-7: #3E6A57; }
 html[data-theme='dark'] { --part-1: #5AAA64; --part-2: #80C288; --part-3: #3E6A57; --part-4: #A9C4B7; --part-5: #6F9A86; --part-6: #2F5445; --part-7: #D6E4DD; }
+/* celulares bem estreitos: valores como R$ 24.168,00 cabem no cartão */
+@media (max-width: 359px) { .app-root .max-lg\:whitespace-nowrap { font-size: 16px; } .app-root .m-lime p.whitespace-nowrap { font-size: 17px; } }
 @media (min-width: 640px) and (max-width: 1023px) { .app-root .tabs { margin-inline: -32px; padding: 0 32px; } }
 
 /* ---------- Tema escuro (só as telas internas; as cores vêm de theme-colors.ts) ---------- */
@@ -216,6 +227,7 @@ html[data-theme='dark']:has(.app-root) { --ink-line: 238 247 236; --page: 8 21 1
 html[data-theme='dark'] .app-root { color: #EEF7EC; }
 html[data-theme='dark'] .app-root .bg-white { background-color: rgb(var(--card)); }
 html[data-theme='dark'] .app-root .bg-white\/90, html[data-theme='dark'] .app-root .bg-white\/95 { background-color: rgb(var(--card) / .95); }
+html[data-theme='dark'] .app-root :is(.bg-\[\#FBFDF8\], .bg-\[\#F4F8F1\]) { background-color: rgb(13 29 23); }
 html[data-theme='dark'] .app-root .text-ink { color: #EEF7EC; }
 html[data-theme='dark'] .app-root .card { background-color: rgb(var(--card)); border-color: rgb(34 61 50); box-shadow: none; }
 html[data-theme='dark'] .app-root :is(.btn-secondary, .input, .tabs) { background-color: rgb(var(--card)); border-color: rgb(49 85 70); }

@@ -45,5 +45,5 @@ function Diff({ before, after }: { before: unknown; after: unknown }) {
   const b = (before ?? {}) as Record<string, unknown>; const a = (after ?? {}) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]) && !['created_at'].includes(k));
   if (!keys.length) return <span>—</span>;
-  return <ul>{keys.map((k) => <li key={k}><b>{k}</b>: {before ? <s className="text-red-600">{JSON.stringify(b[k])}</s> : null} {after ? <span className="text-brand-700">{JSON.stringify(a[k])}</span> : null}</li>)}</ul>;
+  return <ul className="[overflow-wrap:anywhere] max-sm:clear-both max-sm:pt-1 max-sm:text-left">{keys.map((k) => <li key={k}><b>{k}</b>: {before ? <s className="text-red-600">{JSON.stringify(b[k])}</s> : null} {after ? <span className="text-brand-700">{JSON.stringify(a[k])}</span> : null}</li>)}</ul>;
 }

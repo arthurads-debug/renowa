@@ -40,7 +40,7 @@ export function Board({ stages, me, canManage }: { stages: Stage[]; me: string; 
                     <p className="text-sm font-bold text-leaf-600">{brl(d.valueCents)}</p>
                     <p className="mt-1 text-xs text-forest-400">{d.customerName ?? 'Sem cliente'} · {d.ownerName ?? '—'}</p>
                     {canMove(d) && (
-                      <select aria-label={`Mover ${d.title}`} value={s.id} onChange={(e) => move(d.id, e.target.value)} disabled={pending} className="mt-2 w-full rounded-lg border border-forest-100 bg-forest-50 px-2 py-1 text-xs">
+                      <select aria-label={`Mover ${d.title}`} value={s.id} onChange={(e) => move(d.id, e.target.value)} disabled={pending} className="mt-2 w-full rounded-lg border border-forest-100 bg-forest-50 px-2 py-1 text-xs max-lg:py-2 max-lg:text-base">
                         {stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                       </select>
                     )}

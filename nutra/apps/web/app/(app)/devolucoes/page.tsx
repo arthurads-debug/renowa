@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
               <tr key={r.id}>
                 <td><Link href={`/pedidos/${r.orderId}`} className="font-semibold text-forest-900 hover:text-leaf-600">#{r.orderNumber}</Link>
                   <span className="block text-xs text-forest-400">{r.customerName ?? 'Cliente oculto'}</span></td>
-                <td className="text-sm">{RETURN_REASON[r.reason] ?? r.reason}{r.notes && <span className="block max-w-[260px] truncate text-xs text-forest-400" title={r.notes}>{r.notes}</span>}</td>
+                <td className="text-sm">{RETURN_REASON[r.reason] ?? r.reason}{r.notes && <span className="ml-auto block max-w-[260px] truncate sm:ml-0 text-xs text-forest-400" title={r.notes}>{r.notes}</span>}</td>
                 <td><Tone tone={returnTone(r.status)}>{RETURN_STATUS[r.status] ?? r.status}</Tone>
                   {r.outcome && <span className="mt-1 block text-xs text-forest-400">{RETURN_OUTCOME[r.outcome]}</span>}</td>
                 <td className="whitespace-nowrap text-xs text-forest-400">{formatDateTime(r.createdAt)}</td>

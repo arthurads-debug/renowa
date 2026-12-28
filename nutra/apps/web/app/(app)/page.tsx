@@ -65,7 +65,7 @@ function Metric({ label, value, sub, title }: { label: string; value: React.Reac
     <div className="min-w-0 px-4 py-3.5" title={title}>
       <p className="text-xs text-forest-500">{label}</p>
       <p className="mt-1 truncate text-xl font-bold tabular-nums text-forest-900">{value}</p>
-      {sub && <p className="truncate text-[11px] text-forest-400">{sub}</p>}
+      {sub && <p className="text-[11px] leading-tight text-forest-400 sm:truncate">{sub}</p>}
     </div>
   );
 }

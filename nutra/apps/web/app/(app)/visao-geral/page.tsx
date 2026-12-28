@@ -34,8 +34,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <Spotlight className="card"><p className="text-[13px] text-forest-400">A receber</p><p className="mt-2 text-2xl font-bold max-lg:whitespace-nowrap max-lg:text-[19px] max-lg:leading-7 text-amber-600">{formatBRL(s.toReceiveCents)}</p><p className="mt-1 text-xs text-forest-400">{s.returningCount > 0 ? `fora ${formatBRL(s.returningCents)} voltando ao remetente` : `${s.month.canceled} cancelados no período`}</p></Spotlight>
       </div>
       <section className="card">
-        <div className="mb-3 flex items-baseline justify-between"><h2 className="text-lg font-bold text-forest-900">Vendas confirmadas · {per} <span className="text-sm font-normal text-forest-400">({SERIES_MODE[chart.mode]})</span></h2>
-          <span className="text-xs text-forest-400">{formatBRL(s.series.reduce((a, d) => a + d.cents, 0))}</span></div>
+        <div className="mb-3 flex items-baseline justify-between gap-3"><h2 className="text-lg font-bold text-forest-900">Vendas confirmadas · {per} <span className="text-sm font-normal text-forest-400">({SERIES_MODE[chart.mode]})</span></h2>
+          <span className="shrink-0 whitespace-nowrap text-xs text-forest-400">{formatBRL(s.series.reduce((a, d) => a + d.cents, 0))}</span></div>
         <Bars data={chart.rows.map((d) => d.cents)} format={(v) => formatBRL(v)} label={(i) => chart.rows[i]?.label ?? ''} />
       </section>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -55,13 +55,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           <h2 className="mb-3 text-lg font-bold text-forest-900">Mais vendidos · {per}</h2>
           {s.topProducts.length === 0 ? <p className="text-sm text-forest-400">Sem vendas no período.</p> :
             <ol className="space-y-2">{s.topProducts.map((p) => (
-              <li key={p.name}><div className="flex justify-between text-sm"><span>{p.name} <span className="text-forest-400">· {p.qty} un.</span></span><span className="tabular-nums">{formatBRL(p.cents)}</span></div><Progress value={p.cents} max={topProd} /></li>))}</ol>}
+              <li key={p.name}><div className="flex justify-between gap-3 text-sm"><span>{p.name} <span className="text-forest-400">· {p.qty} un.</span></span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatBRL(p.cents)}</span></div><Progress value={p.cents} max={topProd} /></li>))}</ol>}
         </section>
         <section className="card">
           <h2 className="mb-3 text-lg font-bold text-forest-900">Vendedores · {per}</h2>
           {s.sellers.length === 0 ? <p className="text-sm text-forest-400">Sem vendas no período.</p> :
             <ol className="space-y-2">{s.sellers.map((p, i) => (
-              <li key={p.name + i}><div className="flex justify-between text-sm"><span>{i + 1}. {p.name} <span className="text-forest-400">· {p.orders} pedidos</span></span><span className="tabular-nums">{formatBRL(p.cents)}</span></div><Progress value={p.cents} max={topSeller} /></li>))}</ol>}
+              <li key={p.name + i}><div className="flex justify-between gap-3 text-sm"><span>{i + 1}. {p.name} <span className="text-forest-400">· {p.orders} pedidos</span></span><span className="shrink-0 whitespace-nowrap tabular-nums">{formatBRL(p.cents)}</span></div><Progress value={p.cents} max={topSeller} /></li>))}</ol>}
         </section>
       </div>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

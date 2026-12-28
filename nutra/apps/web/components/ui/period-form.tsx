@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { PERIOD_PRESETS, brDate, type PeriodKey, type PeriodPreset } from '@/lib/period';
+import { Icon } from './icons';
 
 const QUICK: PeriodPreset[] = ['hoje', 'ontem', 'semana', 'mes'];
 const CUSTOM: PeriodPreset[] = ['3m', '6m', 'ano'];
@@ -31,7 +32,7 @@ export function PeriodForm({ from, to, preset = 'custom', children }: { from: st
         <nav aria-label="Período" className="period-chips flex flex-wrap gap-1.5">
           {QUICK.map((p) => <Link key={p} href={href(p)} scroll={false} className={chip(preset === p)} aria-current={preset === p ? 'true' : undefined}>{PERIOD_PRESETS[p]}</Link>)}
           <button type="button" onClick={() => setOpen((v) => !v)} className={chip(customActive)} aria-expanded={open}>
-            Personalizado <span aria-hidden className={`inline-block transition ${open ? 'rotate-180' : ''}`}>▾</span>
+            Personalizado <Icon name="back" className={`-mt-0.5 inline-block h-3 w-3 transition ${open ? 'rotate-90' : '-rotate-90'}`} />
           </button>
         </nav>
         <span className="text-sm text-forest-400">{from === to ? brDate(from) : `${brDate(from)} a ${brDate(to)}`}</span>

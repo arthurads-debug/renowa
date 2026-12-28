@@ -1,6 +1,7 @@
 import type { Guide } from '@/lib/setup';
 import { CopyField } from './copy-field';
 import { Tone } from './status-badge';
+import { Icon } from './icons';
 
 function Steps({ guide }: { guide: Guide }) {
   return (
@@ -60,7 +61,7 @@ export function SetupGuide({ guide, open = false, connected, page = false }: { g
           <span className="block font-semibold text-forest-900">{guide.title}</span>
           <span className="mt-0.5 block text-sm text-forest-500">{guide.summary}</span>
         </span>
-        <span className="flex items-center gap-2">{badge}<span className="text-forest-300 transition group-open:rotate-180" aria-hidden>▾</span></span>
+        <span className="flex items-center gap-2">{badge}<Icon name="back" className="h-4 w-4 shrink-0 -rotate-90 text-forest-300 transition group-open:rotate-90" /></span>
       </summary>
       <div className="mt-5 space-y-5 border-t border-forest-50 pt-5">
         <Steps guide={guide} />

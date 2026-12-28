@@ -15,6 +15,7 @@ import { PeriodForm } from '@/components/ui/period-form';
 import { ActionForm } from '@/components/ui/action-form';
 import { linkAdAction } from '../trafego/actions';
 import { MarketingNav } from '../trafego/nav';
+import { Icon } from '@/components/ui/icons';
 
 export const metadata = { title: 'Tracking' };
 type SP = { p?: string; de?: string; ate?: string; campanha?: string; fone?: string; url?: string; msg?: string };
@@ -81,7 +82,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <summary className="card flex cursor-pointer list-none items-center justify-between gap-3 text-sm">
             <span><b className="text-forest-900">Plano B: código no anúncio</b>
               <span className="block text-forest-500">Só enquanto o WhatsApp oficial não está conectado: o código vai no nome do anúncio e na mensagem pronta, e quem atende cola a mensagem no pedido.</span></span>
-            <span aria-hidden className="text-forest-400 transition group-open:rotate-180">▾</span>
+            <Icon name="back" className="h-4 w-4 shrink-0 -rotate-90 text-forest-400 transition group-open:rotate-90" />
           </summary>
           <div className="mt-3"><AdCodes rows={codes} canManage={canManage} periodLabel={periodName(period)} /></div>
         </details>

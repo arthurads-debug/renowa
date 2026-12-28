@@ -161,7 +161,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
       {peek && bubble && (
         <div className={`fixed bottom-[calc(154px+env(safe-area-inset-bottom))] left-3 lg:bottom-[76px] right-3 z-40 flex items-end justify-end sm:left-auto ${leaving ? 'claudia-leave' : ''}`} role="status">
           <div className={`claudia-bubble relative min-w-0 rounded-2xl sm:mb-14 sm:mr-[-6px] border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)] ${bubble.href ? 'sm:max-w-[236px]' : 'sm:max-w-[300px]'} max-w-full`}>
-            <button type="button" onClick={() => dismiss(bubble)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
+            <button type="button" onClick={() => dismiss(bubble)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 max-lg:right-0 max-lg:top-0 max-lg:h-9 max-lg:w-9 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
             {bubble.href ? (
               <Link href={bubble.href} onClick={() => dismiss(bubble)} className="block">
                 <p className="flex items-start gap-1.5 text-[13px] font-semibold leading-snug text-forest-900"><span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${DOT[bubble.level]}`} />{bubble.title}</p>

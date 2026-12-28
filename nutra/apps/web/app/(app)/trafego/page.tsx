@@ -12,6 +12,7 @@ import { AdsAutoSync } from '@/components/traffic/ads-auto-sync';
 import { MarketingNav, roasText } from './nav';
 import { AdsViewPicker } from '@/components/traffic/ads-view-picker';
 import { adsView } from '@/lib/ads-view';
+import { Icon } from '@/components/ui/icons';
 
 export const metadata = { title: 'Dashboard de tráfego' };
 const GROUPS = { campaign: 'Por campanha', platform: 'Por plataforma', day: 'Por dia' } as const;
@@ -52,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         connectHref={ctx.permissions.has('marketing.manage') ? '/trafego/conexoes' : null} />
       <details open={!!sp.por} className="group space-y-4 pt-2">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-forest-600 hover:text-forest-900">
-          <span className="transition group-open:rotate-90">›</span> Detalhamento completo (período livre, por campanha, plataforma ou dia, com frustrado)
+          <Icon name="back" className="h-4 w-4 shrink-0 rotate-180 transition group-open:-rotate-90" /> Detalhamento completo (período livre, por campanha, plataforma ou dia, com frustrado)
         </summary>
       <PeriodForm from={from} to={to} preset={preset}>
         <label className="label">Agrupar<select name="por" defaultValue={group} className="input mt-1">

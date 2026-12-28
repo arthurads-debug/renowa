@@ -99,6 +99,8 @@ export function BoardView({ flow, media, readOnly, problems, reach, onFlow, onMe
     if (!b) { setView({ x: 80, y: 80, k: 1 }); return; }
     const pad = 60; const w = el.clientWidth; const h = el.clientHeight;
     const k = clamp(Math.min((w - pad * 2) / (b.x1 - b.x0), (h - pad * 2) / (b.y1 - b.y0), 1.1), K_MIN, K_MAX);
+    // no celular o funil inteiro ficaria ilegível: começa pelo primeiro passo, em tamanho de leitura
+    if (w < 640 && k < 0.7) { setView({ k: 0.7, x: 24 - b.x0 * 0.7, y: 84 - b.y0 * 0.7 }); return; }
     setView({ k, x: (w - (b.x1 - b.x0) * k) / 2 - b.x0 * k, y: Math.max(pad, (h - (b.y1 - b.y0) * k) / 2) - b.y0 * k });
   }, [bounds]);
 

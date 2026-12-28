@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { focusStatus, getFiscalSettings, listInvoices, listNfeEmissions, ordersWithoutInvoice, type NfeEmissionRow } from '@nutra/domain';
 import { businessDate, formatBRL, formatDateTime } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
+import { FinanceNav } from '../nav';
 import { PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
@@ -35,6 +36,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
     <div className="space-y-6">
       <PageHeader eyebrow="Financeiro" title="Notas fiscais"
         description="Registro das notas emitidas, ligadas a cada pedido: número, série, chave de acesso e PDF. Mostra também os pedidos confirmados que ainda estão sem nota." />
+      <FinanceNav current="/financeiro/notas" permissions={ctx.permissions} />
 
       {!focus.hasToken ? (
         <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
@@ -49,9 +51,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       {focus.lastError && <p role="alert" className="card border-red-100 bg-red-50 text-sm text-red-700">{focus.lastError}</p>}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card"><p className="text-sm text-forest-500">Notas ativas</p><p className="text-2xl font-bold text-forest-900">{issued.length}</p></div>
-        <div className="card"><p className="text-sm text-forest-500">Valor em notas ativas</p><p className="text-2xl font-bold text-forest-900">{formatBRL(issued.reduce((s, i) => s + i.amountCents, 0))}</p></div>
-        <div className="card"><p className="text-sm text-forest-500">Pedidos confirmados sem nota</p><p className={`text-2xl font-bold ${pending.length ? 'text-amber-700' : 'text-forest-900'}`}>{pending.length >= 200 ? '200+' : pending.length}</p></div>
+        <div className="card stat"><p className="text-sm text-forest-500">Notas ativas</p><p className="text-2xl font-bold text-forest-900">{issued.length}</p></div>
+        <div className="card stat"><p className="text-sm text-forest-500">Valor em notas ativas</p><p className="text-2xl font-bold text-forest-900">{formatBRL(issued.reduce((s, i) => s + i.amountCents, 0))}</p></div>
+        <div className="card stat"><p className="text-sm text-forest-500">Pedidos confirmados sem nota</p><p className={`text-2xl font-bold ${pending.length ? 'text-amber-700' : 'text-forest-900'}`}>{pending.length >= 200 ? '200+' : pending.length}</p></div>
       </div>
 
       {focus.hasToken && (
@@ -63,7 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           {!fiscal ? <p className="text-sm text-amber-700">Preencha os dados fiscais abaixo antes de emitir.</p>
             : toEmit.length === 0 ? <p className="text-sm text-forest-500">Nenhum pedido confirmado esperando nota.</p> : (
             <ActionForm action={requestNfeAction} submit="Emitir NF-e" className="flex flex-wrap items-end gap-3">
-              <label className="label min-w-[18rem] flex-1">Pedido
+              <label className="label min-w-[min(18rem,100%)] flex-1">Pedido
                 <select name="orderId" required defaultValue={sp.pedido ?? ''} className="input mt-1">
                   <option value="" disabled>Escolha o pedido</option>
                   {toEmit.map((o) => <option key={o.id} value={o.id}>#{o.number} · {o.customerName} · {formatBRL(o.totalCents)}</option>)}

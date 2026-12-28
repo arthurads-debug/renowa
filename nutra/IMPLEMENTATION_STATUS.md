@@ -559,6 +559,21 @@ Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking:
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
 
+## Ajustes de visualização no celular (28/12/2026) — ✅ código · ⏳ não publicado
+| Item | Estado | Evidência |
+|---|---|---|
+| Editor de fluxo: desenho em cima e painel do bloco embaixo (antes sobravam 18 px para o desenho); Testar e Publicar cabem na tela; biblioteca de blocos começa fechada | ✅ | `components/flows/editor.tsx` |
+| Editor de funil: nome inteiro, quadro abre em tamanho de leitura (70%) e acompanha o tema escuro | ✅ | `components/funnels/board-view.tsx`, `editor.tsx` |
+| Gráficos Evolução, Investido × faturado e Vendas por hora (TV) desenhados na largura real da tela | ✅ | `components/ui/use-chart-width.ts`, `app/tv/page.tsx` |
+| Fileiras que rolam para o lado mostram a opção escolhida; dentro de cartão respeitam a margem | ✅ | `components/ui/scroll-active.tsx`, `globals.css` |
+| Mapa: filtros, Globo/Brasil, dica e créditos sem um cobrir o outro | ✅ | `components/map/sales-map-view.tsx` |
+| Novo pedido, Editar produto e Fazer contagem: campos inteiros e com nome | ✅ | `pedidos/novo/builder.tsx`, `produtos/page.tsx`, `estoque` |
+| Financeiro: menu antes da busca em Frustrados e Conciliação, e presente em Notas fiscais (vale também no computador) | ✅ | `app/(app)/financeiro` |
+| Campos sem zoom automático do iPhone, áreas de toque maiores, valores em R$ sem quebrar, um só botão de voltar no detalhe | ✅ | `globals.css` e telas |
+| Valores inteiros na Equipe (320 a 768 px) e no Modo TV (320 e 1280 px, onde "Vendido hoje" era cortado) | ✅ | `equipe/page.tsx`, `app/tv/page.tsx` |
+| Checagens: lint, tipos, build, 400 testes e 10 testes de navegador (estes rodam sem login e não abrem as telas internas) | ✅ | 28/12/2026 |
+| Conferência: 82 telas com dados de teste em 390, 360, 320 e 768 px, claro (todas as larguras) e escuro (390 px); telas mexidas também em 1280 px | ✅ | navegador emulando celular; **não testado em iPhone ou Android de verdade**; mapa sem vendas localizadas nos dados de teste |
+
 ## Barra lateral por setores (28/12/2026) — ✅ código e testes · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|

@@ -26,7 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Cliente" title={c.name} description={`Cadastrado em ${formatDateTime(c.created_at)}`}>
-        <Link href="/clientes" className="btn-secondary">← Clientes</Link>
+        <Link href="/clientes" className="btn-secondary max-lg:hidden">← Clientes</Link>
         {conversation && <Link href={`/atendimentos/${conversation}`} className="btn-secondary">Ver conversa</Link>}
         {ctx.permissions.has('orders.create') && <Link href={`/pedidos/novo?cliente=${c.id}`} className="btn">Novo pedido</Link>}
       </PageHeader>
@@ -61,7 +61,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <li key={a.id} className="flex items-start justify-between gap-3 rounded-xl border border-forest-100 p-3 text-sm">
                     <span><b>{a.label}</b>{a.is_default && <span className="badge ml-2 bg-lime-200 text-forest-800">principal</span>}<br />
                       {a.street}, {a.number}{a.complement ? ` – ${a.complement}` : ''} · {a.district} · {a.city}/{a.state} · CEP {String(a.zip).replace(/(\d{5})(\d{3})/, '$1-$2')}</span>
-                    {canManage && <ActionForm action={removeAddressAction} submit="Remover" submitClass="text-xs font-semibold text-red-600 hover:underline" inline confirm="Remover este endereço?">
+                    {canManage && <ActionForm action={removeAddressAction} submit="Remover" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-red-600 hover:underline" inline confirm="Remover este endereço?">
                       <input type="hidden" name="customerId" value={c.id} /><input type="hidden" name="addressId" value={a.id} /></ActionForm>}
                   </li>))}
                 </ul>

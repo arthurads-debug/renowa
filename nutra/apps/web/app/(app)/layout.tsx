@@ -76,7 +76,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="app-root relative flex min-h-screen">
       {/* no app instalado, a barra de status do aparelho fica sobre esta faixa */}
       <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-[#0F241D] lg:hidden" />
-      <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col bg-[#0F241D] text-white lg:flex">
+      <aside className="glow glow-soft sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col overflow-hidden text-white lg:flex">
         <Sidebar ctx={ctx} menu={menu} unread={unread} view={view} />
       </aside>
 

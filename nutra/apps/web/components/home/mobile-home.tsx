@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import type { ExecutiveSummary, ProfitReport } from '@nutra/domain';
 import { EXPECTED_FRUSTRATION, forecast, formatBRL } from '@nutra/shared';
+import { CountUp } from '@/components/ui/count-up';
 import { Icon } from '@/components/ui/icons';
+import { NewSale } from './new-sale';
 
 const pct = (a: number, b: number) => (b > 0 ? Math.min(100, Math.max(0, (a / b) * 100)) : 0);
 
@@ -12,12 +14,17 @@ export function SalesLine({ days }: { days: { day: string; cents: number }[] }) 
   if (v.length < 2 || sum <= 0) return null;
   const x = (i: number) => 4 + (i / (v.length - 1)) * 293; const y = (n: number) => 58 - (n / sum) * 46;
   const p = v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(' ');
+  const path = `M${p.replaceAll(' ', 'L')}`;
   const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
   return (
     <>
       <svg viewBox="0 0 301 64" className="mt-2 block w-full" role="img" aria-label={`Vendas somadas de ${dm(days[0]!.day)} a ${dm(days.at(-1)!.day)}`}>
-        <polygon points={`4,62 ${p} 297,62`} fill="#CFF5A8" opacity=".14" /><polyline points={p} fill="none" stroke="#CFF5A8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx="296.5" cy={y(sum)} r="4" fill="#CFF5A8" />
+        <defs><linearGradient id="sales-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#CFF5A8" stopOpacity=".42" /><stop offset="1" stopColor="#CFF5A8" stopOpacity="0" /></linearGradient></defs>
+        <polygon points={`4,62 ${p} 297,62`} fill="url(#sales-area)" className="glow-fade" />
+        <path d={path} fill="none" stroke="#CFF5A8" strokeOpacity=".22" strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" className="glow-fade" />
+        <path d={path} pathLength={1} fill="none" stroke="#EEFBDD" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="glow-line" />
+        <circle r="2.6" fill="#fff" className="glow-run" style={{ offsetPath: `path('${path}')` }} />
+        <circle cx="296.5" cy={y(sum)} r="3.4" fill="#fff" className="glow-fade" />
       </svg>
       <p className="m-sub flex justify-between !text-xs"><span>{dm(days[0]!.day)}</span><span>soma até {dm(days.at(-1)!.day)}</span></p>
     </>
@@ -64,29 +71,29 @@ export function todosOf(s: ExecutiveSummary, profit: ProfitReport | null, canSet
   return a;
 }
 
-/** Topo do Início no celular: vendas do período, a caminho, lucro previsto e o que precisa de alguém. */
+/** Topo do Início: vendas do período, a caminho e lucro previsto; no celular, também o que precisa de alguém. */
 export function MobileHome({ s, profit, label, todos }: { s: ExecutiveSummary; profit: ProfitReport | null; label: string; todos: Todo[] }) {
   const sa = s.sales, l = s.logistics; const t = profit?.total;
   const f = t && profit ? forecast({ sold: t.sold, net: t.net, profit: t.profit, open: profit.open }, EXPECTED_FRUSTRATION) : null;
   return (
-    <div className="space-y-3 lg:hidden">
+    <div className={`space-y-3 ${sa && (l || f) ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-3 lg:space-y-0' : ''}`}>
       {sa && (
         <Link href="/pedidos" className="m-hero block">
-          <p className="m-sub">Vendido · {label.toLowerCase()}</p><p className="m-big">{formatBRL(sa.month.cents)}</p>
+          <p className="m-sub">Vendido · {label.toLowerCase()}</p><p className="m-big"><CountUp key={label} value={sa.month.cents} money /></p><NewSale key={`v${label}`} count={sa.month.orders} />
           <span className="m-pill">{n(sa.month.orders, 'pedido', 'pedidos')}</span>
           <span className="m-sub ml-2">{t ? n(t.units, 'frasco', 'frascos') : sa.month.orders ? `ticket ${formatBRL(sa.month.ticketCents)}` : ''}</span>
           <SalesLine days={sa.periodSeries} />
         </Link>
       )}
       {(l || f) && (
-        <div className="grid grid-cols-2 gap-3 [&>:only-child]:col-span-2">
-          {l && <Link href="/rastreamento" className="card block"><p className="text-[13px] text-forest-500">A caminho agora</p><p className="text-[25px] font-bold leading-tight tabular-nums text-forest-900">{l.inRoute}</p>
+        <div className="grid grid-cols-2 gap-3 [&>:only-child]:col-span-2 lg:grid-cols-1 lg:[&>:only-child]:col-span-1">
+          {l && <Link href="/rastreamento" className="card glow-rings block lg:!p-5"><p className="text-[13px] text-forest-500">A caminho agora</p><p className="text-[25px] font-bold leading-tight tabular-nums text-forest-900">{l.inRoute}</p>
             <p className="mt-2 text-xs text-forest-500">{l.awaitingShipment ? `mais ${l.awaitingShipment} aguardando envio` : 'nenhum aguardando envio'}</p></Link>}
-          {f && t && <Link href={`/relatorios?${new URLSearchParams({ por: 'custos', de: profit!.from, ate: profit!.to })}`} className="m-lime on-lime block rounded-[22px] p-4"><p className="text-[13px] text-forest-600">{f.profit < 0 ? 'Prejuízo previsto' : 'Lucro previsto'}</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums min-[390px]:text-[23px]">{formatBRL(Math.abs(f.profit))}</p>
+          {f && t && <Link href={`/relatorios?${new URLSearchParams({ por: 'custos', de: profit!.from, ate: profit!.to })}`} className="m-lime on-lime block rounded-[22px] p-4 lg:p-5"><p className="text-[13px] text-forest-600">{f.profit < 0 ? 'Prejuízo previsto' : 'Lucro previsto'}</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums min-[390px]:text-[23px]">{formatBRL(Math.abs(f.profit))}</p>
             {t.sold > 0 ? <>{f.profit > 0 && <div className="m-bar mt-1"><i style={{ width: `${pct(f.profit, t.sold)}%` }} /></div>}<p className="mt-1.5 text-xs text-forest-600">{((f.profit / t.sold) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da venda</p></> : <p className="mt-2 text-xs text-forest-600">sem vendas no período</p>}</Link>}
         </div>
       )}
-      <TodoList items={todos} />
+      <div className="lg:hidden"><TodoList items={todos} /></div>
     </div>
   );
 }

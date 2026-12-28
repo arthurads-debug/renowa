@@ -14,8 +14,8 @@ export function PageHeader({ eyebrow, title, description, children }: { eyebrow:
 
 export function EmptyState({ title, text, children }: { title: string; text?: string; children?: React.ReactNode }) {
   return (
-    <div className="grid place-items-center rounded-2xl border border-dashed border-forest-200 bg-white px-6 py-12 text-center">
-      <span className="grid h-11 w-11 place-items-center rounded-xl bg-forest-50 text-forest-500">
+    <div className="grid place-items-center empty-state rounded-2xl border border-dashed border-forest-200 bg-white px-6 py-12 text-center">
+      <span className="empty-orb grid h-12 w-12 place-items-center rounded-full">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </span>
       <p className="mt-4 font-semibold text-forest-900">{title}</p>

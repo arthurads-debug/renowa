@@ -7,7 +7,7 @@ export const LEGAL_UPDATED = '06/12/2026';
 
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-white text-forest-900">
+    <div className="min-h-screen bg-gradient-to-b from-lime-50 via-white to-white text-forest-900">
       <header className="border-b border-forest-100">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
           <Link href="/login"><NutraLogo size={28} /></Link>

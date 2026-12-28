@@ -262,9 +262,7 @@ function Complete({ r, p }: { r: OwnerReport; p: ProfitReport | null }) {
   const page = (
     <div className="space-y-6">
       {/* Destaque */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-forest-900 via-forest-900 to-forest-800 p-6 text-white sm:p-7">
-        <span aria-hidden className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime-300/15 blur-3xl" />
-        <span aria-hidden className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-leaf-500/20 blur-3xl" />
+      <section className="glow relative overflow-hidden rounded-3xl p-6 text-white sm:p-7">
         <div className="relative grid gap-6 sm:grid-cols-2 xl:grid-cols-4">{hero.map((h, i) => (
           <div key={h.label} className={i ? 'xl:border-l xl:border-white/10 xl:pl-6' : ''}>
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-lime-200/75">{h.label}</p>

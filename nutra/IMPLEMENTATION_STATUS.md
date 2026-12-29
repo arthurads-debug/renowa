@@ -647,3 +647,12 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Estado que já teve venda (qualquer data) em outra cor, com legenda | ✅ | `20261228000900_sales_states`, `salesStates` |
 | País de fora acende sozinho quando uma venda cai nele | ✅ regra e teste · 🟡 o cadastro e a busca de endereço de hoje só atendem o Brasil | `lib/geo-shape.ts` |
 | Contornos: Natural Earth (domínio público), 1:50 mi no Brasil e vizinhos, 1:110 mi no resto | ✅ | `components/map/brasil.json`, `paises.json` |
+
+## Tela da atendente: cobrança primeiro e atendimentos (29/12/2026) — ✅ código e testes · 🟡 falta publicar
+
+| Item | Situação | Onde |
+|---|---|---|
+| “Cobre primeiro” no topo: pedidos dela entregues e não pagos, na ordem de chegada, com valor, conversa e WhatsApp | ✅ | `toCollect` (`packages/domain/src/seller-panel.ts`), `components/home/collect.tsx` |
+| Situação do contato tirada da conversa (sem mensagem desde a chegada, última mensagem, cliente escreveu) | ✅ · 🟡 mostra que houve mensagem, não que foi cobrança | idem |
+| Sem atendimento e Em atendimento na tela dela, só com as conversas dela | ✅ | `attendingNow(…, of)`, `vendedor/page.tsx` |
+| Gestor vê a tela de cada vendedora em “Ver painel de” | ✅ exige `team.read` | idem |

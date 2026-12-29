@@ -223,3 +223,39 @@ export async function setCampaignSeller(tx: Tx, org: string, raw: { campaignId: 
   await requirePermission(tx, org, 'marketing.manage');
   await guard(tx.query('select public.ad_campaign_set_seller($1,$2,$3)', [org, campaignId, userId]));
 }
+
+/** Pedido que chegou na casa do cliente e ainda não foi pago. */
+export interface CollectRow {
+  id: string; number: number; customerName: string | null; phone: string | null; item: string | null; paymentMethod: string | null;
+  balanceCents: number; receivedCents: number; deliveredAt: Date | null; conversationId: string | null;
+  /** última mensagem enviada e recebida depois da chegada (a conversa diz sozinha quem ainda não foi chamado) */
+  lastOutAt: Date | null; lastInAt: Date | null;
+}
+export interface ToCollect { rows: CollectRow[]; totalCents: number; /** ainda a caminho, o que está mais perto de chegar antes */ next: { id: string; number: number; customerName: string | null; logistics: string }[]; nextTotal: number }
+/** Cobranças de uma vendedora na ordem de chegada: quem recebeu primeiro vem primeiro. Ver as de outra pessoa exige permissão de equipe. */
+export async function toCollect(tx: Tx, org: string, of: string | null = null): Promise<ToCollect> {
+  await requirePermission(tx, org, 'orders.read');
+  const me = (await tx.query<{ id: string }>('select auth.uid() as id')).rows[0]!.id; const who = of ? uuid.parse(of) : me;
+  if (who !== me) await requirePermission(tx, org, 'team.read');
+  const { rows } = await guard(tx.query(`
+    select o.id, o.number, o.logistics_status, o.payment_method, o.total_cents - o.received_cents as balance, o.received_cents, o.delivered_at, c.name as customer_name, c.phone,
+           (select string_agg(i.description, ', ' order by i.id) from public.order_items i where i.order_id = o.id) as item, v.id as conversation_id, m.last_out, m.last_in
+      from public.orders o
+      left join public.customers c on c.id = o.customer_id
+      left join lateral (select x.id from public.conversations x where x.organization_id = o.organization_id and (x.id = o.conversation_id or x.customer_id = o.customer_id) order by x.last_message_at desc limit 1) v
+        on o.logistics_status = 'delivered'
+      left join lateral (select max(y.occurred_at) filter (where y.direction = 'out') as last_out, max(y.occurred_at) filter (where y.direction = 'in') as last_in
+                           from public.conversation_messages y where y.conversation_id = v.id and y.occurred_at >= o.delivered_at) m on v.id is not null
+     where o.organization_id = $1 and o.seller_user_id = $2 and o.commercial_status = 'confirmed' and o.financial_status in ('to_receive', 'partially_received')
+       and o.logistics_status in ('delivered', 'out_for_delivery', 'awaiting_pickup', 'in_transit', 'posted')
+     order by o.delivered_at asc nulls last, o.number asc`, [org, who]));
+  const due = rows.filter((r) => r.logistics_status === 'delivered');
+  const near = ['out_for_delivery', 'awaiting_pickup', 'in_transit', 'posted'];
+  const road = rows.filter((r) => r.logistics_status !== 'delivered').sort((a, b) => near.indexOf(a.logistics_status) - near.indexOf(b.logistics_status) || Number(a.number) - Number(b.number));
+  return {
+    rows: due.map((r) => ({ id: r.id, number: Number(r.number), customerName: r.customer_name, phone: r.phone ?? null, item: r.item ?? null, paymentMethod: r.payment_method ?? null, balanceCents: Number(r.balance),
+      receivedCents: Number(r.received_cents), deliveredAt: r.delivered_at, conversationId: r.conversation_id ?? null, lastOutAt: r.last_out ?? null, lastInAt: r.last_in ?? null })),
+    totalCents: due.reduce((a, r) => a + Number(r.balance), 0),
+    next: road.slice(0, 3).map((r) => ({ id: r.id, number: Number(r.number), customerName: r.customer_name, logistics: r.logistics_status })), nextTotal: road.length,
+  };
+}

@@ -1,8 +1,11 @@
 import { span } from '@/lib/span';
 import Form from 'next/form';
 import Link from 'next/link';
-import { listActiveMembers, listProducts, sellerDashboard, sellerPanel, type SellerDashboard, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
+import { attendingNow, listActiveMembers, listProducts, sellerDashboard, sellerPanel, toCollect, ziveConversations, type Attending, type ToCollect, type SellerDashboard, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
 import { businessDate, formatBRL, GOAL_METRICS, type GoalMetric } from '@nutra/shared';
+import { CollectPanel } from '@/components/home/collect';
+import { AttendingPanel } from '@/components/journey/attending';
+import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { Icon } from '@/components/ui/icons';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { AskClaudia } from './ask-claudia';
@@ -175,13 +178,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const viewing = canTeam && sp.v && /^[0-9a-f-]{36}$/i.test(sp.v) && sp.v !== ctx.user.id ? sp.v : null;
   const today = businessDate();
   const { from, to } = range(period, today);
-  const [p, d, name, members, products] = await asCurrentUser(async (tx) => [
+  const who = viewing ?? ctx.user.id;
+  const [p, d, name, members, products, collect, attending] = await asCurrentUser(async (tx) => [
     viewing ? null : await sellerPanel(tx, org),
     await sellerDashboard(tx, org, { userId: viewing, from, to }),
     (await tx.query<{ n: string | null }>('select full_name as n from public.profiles where id = auth.uid()')).rows[0]?.n ?? null,
     canTeam ? await listActiveMembers(tx, org) : [],
     await listProducts(tx, org, true).catch(() => []),
-  ] as [SellerPanel | null, SellerDashboard, string | null, { userId: string; name: string; role: string }[], Awaited<ReturnType<typeof listProducts>>]);
+    ctx.permissions.has('orders.read') ? await toCollect(tx, org, who) : null,
+    ctx.permissions.has('conversations.read') && await ziveConversations(tx, org) > 0 ? await attendingNow(tx, org, who) : null,
+  ] as [SellerPanel | null, SellerDashboard, string | null, { userId: string; name: string; role: string }[], Awaited<ReturnType<typeof listProducts>>, ToCollect | null, Attending | null]);
   const first = (viewing ? d.userName : name)?.trim().split(/\s+/)[0] ?? '';
   const qs = (o: { p?: string; v?: string | null }) => {
     const u = new URLSearchParams(); const pp = o.p ?? period; const vv = o.v === undefined ? viewing : o.v;
@@ -206,12 +212,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const stockRows = products.filter((x) => x.stock !== null).sort((x, y) => (x.stock ?? 0) - (y.stock ?? 0));
   const noStockCount = products.length - stockRows.length;
 
-  const u = p?.urgent ?? null;
+  const now = new Date().toISOString();
+  // com a ZiveChatz, o quadro de atendimento já traz quem espera; o aviso antigo ficaria repetido
+  const u = attending ? null : p?.urgent ?? null;
   // meta que combina com o período escolhido (hoje → do dia; mês → do mês; senão, a da semana)
   const goal = p?.targets.find((x) => x.period === (period === 'hoje' ? 'day' : period === 'mes' ? 'month' : 'week'));
-  const followTotal = p ? p.follow.unpaid + p.follow.drafts + p.follow.incidents + p.follow.awaitingShipment : 0;
+  const followTotal = p ? (collect ? 0 : p.follow.unpaid) + p.follow.drafts + p.follow.incidents + p.follow.awaitingShipment : 0;
   const prompts = [
-    u && u.count > 0 ? 'Quais leads urgentes devo atender primeiro e o que falar com cada um?' : 'Quais clientes eu deveria chamar hoje?',
+    (u && u.count > 0) || (attending && attending.waiting > 0) ? 'Quais leads urgentes devo atender primeiro e o que falar com cada um?' : 'Quais clientes eu deveria chamar hoje?',
     'Quanto falta para a próxima placa e como chegar lá?',
     'Quais pedidos meus foram entregues e ainda não foram pagos?',
   ];
@@ -225,6 +233,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           <p className="text-sm first-letter:uppercase text-forest-400">{longDate()}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <AutoRefresh seconds={60} />
           {p && p.rank.sellers > 1 && (
             <span className="inline-flex items-center gap-2 rounded-full border border-forest-100 bg-white px-3 py-1.5 text-sm text-forest-700">
               <Icon name="trophy" className="h-4 w-4 text-leaf-600" /> <strong>{p.rank.position}º</strong> de {p.rank.sellers} no mês
@@ -235,6 +244,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           )}
         </div>
       </header>
+
+      {/* Prioridade do dia: chegou na casa do cliente, cobra */}
+      {collect && <CollectPanel data={collect} now={now} seller={viewing ? first : null} phones={ctx.permissions.has('customers.pii')} />}
+      {attending && <AttendingPanel data={attending} now={now} />}
 
       {/* Filtros: período e, para gestores, de quem é o painel */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -444,7 +457,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
             <h2 className="mb-3 text-lg font-bold text-forest-900">O que acompanhar</h2>
             {followTotal === 0 ? <p className="text-sm text-forest-400">Nada pendente nos seus pedidos.</p> : (
               <div className="space-y-2">
-                <FollowItem n={p.follow.unpaid} label={`Entregues sem pagamento · ${formatBRL(p.follow.unpaidCents)}`} href="/pedidos?mine=1" tone="bad" />
+                <FollowItem n={collect ? 0 : p.follow.unpaid} label={`Entregues sem pagamento · ${formatBRL(p.follow.unpaidCents)}`} href="/pedidos?mine=1" tone="bad" />
                 <FollowItem n={p.follow.incidents} label="Com ocorrência na entrega" href="/pedidos?mine=1" tone="bad" />
                 <FollowItem n={p.follow.drafts} label="Rascunhos para confirmar" href="/pedidos?mine=1&commercial=draft" />
                 <FollowItem n={p.follow.awaitingShipment} label="Aguardando envio" href="/pedidos?mine=1" />

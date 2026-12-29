@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
   addMember, createCustomer, createOrder, createOrganization, createRevenueTier, createSuggestedTiers, listNotifications, listRevenueTiers, listTierAchievements,
-  revenueTiersCheck, saveProduct, saveSellerTargets, sellerPanel, sellerTargetsOverview, setRevenueTierActive, transitionOrder,
+  revenueTiersCheck, saveProduct, saveSellerTargets, sellerPanel, sellerTargetsOverview, setRevenueTierActive, toCollect, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -30,6 +30,30 @@ d('Painel do vendedor: metas, faixas de faturamento e leads urgentes (Postgres r
     await sale(seller.id); await sale(seller.id); await sale(other.id); await sale(other.id); await sale(other.id);
   });
   afterAll(() => db.end());
+
+  it('para cobrar: só o que chegou e não foi pago, na ordem de chegada; a conversa mostra quem ainda não foi chamado', async () => {
+    const mine = (await db.pool.query('select id from public.orders where organization_id = $1 and seller_user_id = $2 order by number', [org, seller.id])).rows.map((r) => r.id as string);
+    const get = (u: string, of?: string) => asUser(db, u, (tx) => toCollect(tx, org, of));
+    expect(await get(seller.id)).toMatchObject({ rows: [], totalCents: 0 });
+    const set = (id: string, logistics: string, financial: string, days: number | null, received = 0) => db.pool.query("update public.orders set logistics_status = $2, financial_status = $3, delivered_at = now() - make_interval(days => $4), received_cents = $5 where id = $1", [id, logistics, financial, days, received]);
+    try {
+      await db.pool.query("update public.orders set logistics_status = 'posted' where id = $1", [mine[0]]);
+      expect(await get(seller.id)).toMatchObject({ rows: [], nextTotal: 1, next: [{ logistics: 'posted' }] }); // a caminho ainda não se cobra
+      await set(mine[0]!, 'delivered', 'to_receive', 1); await set(mine[1]!, 'delivered', 'partially_received', 4, 3000);
+      const cust = (await db.pool.query('select customer_id from public.orders where id = $1', [mine[1]])).rows[0].customer_id;
+      const v = (await db.pool.query("insert into public.conversations (organization_id, contact_wa_id, customer_id, status, source, assignee_user_id, last_message_at) values ($1, '559190000001', $2, 'closed', 'zivechatz', $3, now()) returning id", [org, cust, seller.id])).rows[0].id;
+      const say = (dir: string, days: number) => db.pool.query("insert into public.conversation_messages (organization_id, conversation_id, direction, kind, body, status, occurred_at) values ($1, $2, $3, 'text', 'oi', $4, now() - make_interval(days => $5))", [org, v, dir, dir === 'in' ? 'received' : 'sent', days]);
+      await say('out', 6); // antes da chegada não conta como cobrança
+      let c = await get(seller.id); expect(c.rows.map((r) => r.id)).toEqual([mine[1], mine[0]]); expect(c.totalCents).toBe(17000);
+      expect(c.rows[0]).toMatchObject({ balanceCents: 7000, receivedCents: 3000, conversationId: v, lastOutAt: null }); expect(c.rows[1]!.conversationId).toBeNull();
+      await say('out', 2); c = await get(seller.id); expect(c.rows[0]!.lastOutAt).toBeInstanceOf(Date); expect(c.rows[0]!.lastInAt).toBeNull();
+      expect((await get(other.id)).rows).toEqual([]); await expect(get(other.id, seller.id)).rejects.toThrow(); expect((await get(owner.id, seller.id)).rows).toHaveLength(2);
+      await set(mine[0]!, 'delivered', 'received', 1, 10000); expect((await get(seller.id)).rows).toHaveLength(1); // pagou, sai da lista
+    } finally {
+      await db.pool.query("delete from public.conversations where organization_id = $1", [org]);
+      for (const id of mine) await set(id, 'awaiting_shipment', 'to_receive', null);
+    }
+  });
 
   it('proprietário define meta diária, semanal e mensal; vendedor vê o realizado e não altera', async () => {
     await asUser(db, owner.id, (tx) => saveSellerTargets(tx, org, { userId: seller.id, metric: 'orders_confirmed_cents', day: 'R$ 150,00', week: '', month: '1.000,00' }));

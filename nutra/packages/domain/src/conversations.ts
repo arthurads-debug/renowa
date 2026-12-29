@@ -59,13 +59,14 @@ export interface AttendingRow { id: string; name: string | null; waId: string; s
 export interface AttendEvent { at: Date; kind: 'handoff' | 'attendant'; conversationId: string; who: string; attendant: string | null }
 export interface Attending { rows: AttendingRow[]; attending: number; clientWaits: number; waiting: number; events: AttendEvent[] }
 /** Quem terminou o funil da ZiveChatz: ainda sem atendimento, ou com a atendente. A RLS limita ao que a pessoa vê. */
-export async function attendingNow(tx: Tx, org: string): Promise<Attending> {
+export async function attendingNow(tx: Tx, org: string, /** só as conversas desta pessoa */ of: string | null = null): Promise<Attending> {
   await requirePermission(tx, org, 'conversations.read');
   const all = (await tx.query(`
     select c.id, coalesce(nullif(trim(cu.name), ''), nullif(trim(c.contact_name), '')) as name, c.contact_wa_id, c.assignee_user_id, c.funnel_ended_at, c.attended_at, c.last_message_at,
            coalesce(c.last_inbound_at >= c.last_message_at, false) as client_waits, coalesce(c.last_inbound_at > c.funnel_ended_at, false) as replied, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, ${STAGE} as stage
       from public.conversations c left join public.customers cu on cu.id = c.customer_id left join public.profiles p on p.id = c.assignee_user_id
-     where c.organization_id = $1 and c.funnel_ended_at is not null and c.last_message_at > now() - interval '24 hours'`, [org])).rows;
+     where c.organization_id = $1 and c.funnel_ended_at is not null and c.last_message_at > now() - interval '24 hours'
+       and ($2::uuid is null or c.assignee_user_id = $2)`, [org, of])).rows;
   const rows = all.filter((r) => r.stage === 'attending' || r.stage === 'waiting').map((r): AttendingRow => ({ id: r.id, name: r.name, waId: r.contact_wa_id, stage: r.stage, assigneeId: r.assignee_user_id, assigneeName: r.assignee_name,
     since: r.stage === 'waiting' ? r.funnel_ended_at : r.attended_at, lastMessageAt: r.last_message_at, clientWaits: r.client_waits, replied: r.replied }));
   // sem atendimento: primeiro quem escreveu, depois quem acabou de terminar (ainda dá para atender na hora);

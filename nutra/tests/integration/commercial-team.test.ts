@@ -184,8 +184,8 @@ d('Fases 2, 8 e 9 · comercial, equipe e painéis (Postgres real)', () => {
     const flow = await asUser(db, owner.id, (tx) => flowSnapshot(tx, org));
     expect(flow.stages.confirmed.value).toBeGreaterThanOrEqual(1);
     expect(flow.stages.confirmed.cents).toBeGreaterThan(0);
-    expect(flow.stages.customers.value).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(flow.stages)).toHaveLength(12);
+    expect(Object.keys(flow.stages)).toHaveLength(9);
+    expect(flow).toMatchObject({ oldest: null, speed: { finished: 0, attended: 0, onTime: 0, median: null } });
     await expect(asUser(db, tv.id, (tx) => flowSnapshot(tx, org))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(asUser(db, tv.id, (tx) => dashboardSummary(tx, org))).rejects.toMatchObject({ code: 'forbidden' });
     const t = today();

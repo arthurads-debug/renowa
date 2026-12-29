@@ -12,8 +12,8 @@ import { claimAction } from './actions';
 
 export const metadata = { title: 'Atendimentos' };
 const LIMIT = 50;
-const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos', attending: 'Em atendimento', zivechatz: 'ZiveChatz' } as const;
-const ZIVE_BOX = new Set<string>(['attending', 'zivechatz']);
+const BOXES = { mine: 'Meus', queue: 'Fila', open: 'Abertos', pending: 'Aguardando cliente', closed: 'Encerrados', all: 'Todos', waiting: 'Sem atendimento', attending: 'Em atendimento', zivechatz: 'ZiveChatz' } as const;
+const ZIVE_BOX = new Set<string>(['waiting', 'attending', 'zivechatz']);
 type SP = { caixa?: string; q?: string; atendente?: string; p?: string };
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
@@ -84,8 +84,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </div>
 
       {data.list.rows.length === 0 ? (
-        <EmptyState title={box === 'queue' ? 'Fila vazia' : box === 'mine' ? 'Nenhum atendimento com você' : box === 'attending' ? 'Ninguém em atendimento agora' : 'Nenhum atendimento aqui'}
-          text={box === 'attending' ? 'Aparece aqui quem terminou o funil da ZiveChatz e a atendente respondeu, nas últimas 24 horas.' : connected ? 'Novas conversas aparecem aqui assim que o cliente escrever.' : 'As conversas aparecem aqui quando o WhatsApp for conectado.'} />
+        <EmptyState title={box === 'queue' ? 'Fila vazia' : box === 'mine' ? 'Nenhum atendimento com você' : box === 'attending' ? 'Ninguém em atendimento agora' : box === 'waiting' ? 'Todos foram atendidos' : 'Nenhum atendimento aqui'}
+          text={box === 'attending' ? 'Aparece aqui quem terminou o funil da ZiveChatz e a atendente respondeu, nas últimas 24 horas.' : box === 'waiting' ? 'Aparece aqui quem terminou o funil da ZiveChatz nas últimas 24 horas e ninguém atendeu.' : connected ? 'Novas conversas aparecem aqui assim que o cliente escrever.' : 'As conversas aparecem aqui quando o WhatsApp for conectado.'} />
       ) : (
         <>
           <ul className="divide-y divide-forest-50 overflow-hidden rounded-2xl border border-forest-100 bg-white">{data.list.rows.map((c) => (

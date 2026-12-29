@@ -54,16 +54,13 @@ export function JourneyLivePanel({ data, canConversations, canOrders }: { data: 
           <p className="text-sm text-forest-500">Do clique no anúncio até a venda: quem chegou, onde está e de qual criativo veio.</p>
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="No funil agora" value={data.inFunnel} sub="recebendo as mensagens automáticas" />
-        <Stat label="Esperando a atendente" value={data.waitingAttendant} tone={data.waitingAttendant > 0 ? 'warn' : 'default'}
-          sub={data.waitingOldest ? `o mais antigo ${ago(data.waitingOldest, data.generatedAt)}` : 'ninguém esperando'} />
+      <div className="grid gap-4 sm:grid-cols-2">
         <Stat label="Contatos de anúncio hoje" value={`${data.contactsTodayAd} de ${data.contactsToday}`}
           sub={data.contactsToday ? `${pct(data.contactsTodayAd, data.contactsToday)}% com criativo identificado` : 'nenhum contato hoje'} />
         <Stat label="Vendido de anúncio hoje" value={formatBRL(data.salesTodayAdCents)}
           sub={`${data.salesTodayAd} de ${data.salesToday} vendas · ${pct(data.salesTodayAdCents, data.salesTodayCents)}% do faturado`} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.25fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_1.25fr]">
         <section className="card">
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <h3 className="font-bold text-forest-900">Criativos hoje</h3>
@@ -102,7 +99,7 @@ export function JourneyLivePanel({ data, canConversations, canOrders }: { data: 
           {data.feed.length === 0 ? (
             <p className="text-sm text-forest-400">Nada nas últimas 24 horas. Cada contato, resposta do funil, atendimento e venda aparece aqui na hora.</p>
           ) : (
-            <ol className="relative space-y-3 before:absolute before:inset-y-1 before:left-[5px] before:w-px before:bg-forest-100">
+            <div className="max-h-[430px] overflow-y-auto pr-1"><ol className="relative space-y-3 before:absolute before:inset-y-1 before:left-[5px] before:w-px before:bg-forest-100">
               {data.feed.map((e, i) => {
                 const href = e.orderId && canOrders ? `/pedidos/${e.orderId}` : e.conversationId && canConversations ? `/atendimentos/${e.conversationId}` : null;
                 const body = (
@@ -121,7 +118,7 @@ export function JourneyLivePanel({ data, canConversations, canOrders }: { data: 
                   </li>
                 );
               })}
-            </ol>
+            </ol></div>
           )}
         </section>
       </div>

@@ -606,3 +606,18 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Migration `20261228000500` em produção | ✅ aplicada em 28/12/2026 antes das telas; conferida com os dados reais (28 pedidos de dezembro, soma das situações igual ao total; sem acesso anônimo) | — |
 | Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
 | Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |
+
+## Fluxo ao vivo refeito e espera de quem termina o funil (28/12/2026) — ✅ código e testes · 🟡 não publicado (aguarda autorização)
+
+| Item | Situação | Onde |
+|---|---|---|
+| Regra da espera: terminou o funil e ninguém atendeu = esperando, tenha a pessoa escrito ou não; o tempo conta da última mensagem do funil. Antes, quem não escrevia ficava fora da conta | ✅ | `20261228000700_live_flow` (`private.zive_stage`, regra única), `zivechatz.test.ts` |
+| Visual em células vivas, todas em verde (quanto mais gente, mais aceso): cada etapa é uma célula, cada ponto é uma pessoa ou um pedido (até 400 por célula), e quem muda de etapa viaja pela corrente. Para quando sai da tela e fica imóvel para quem pede menos movimento no aparelho | ✅ | `components/journey/flow-cells.ts`, `flow-cells.test.ts` |
+| Fluxo ao vivo no topo do Tempo real, com nove etapas: chamaram, no funil, sem atendimento, em atendimento, compraram, esperando envio, a caminho, entregues, pagos. As conversas da ZiveChatz agora entram na conta | ✅ | `components/journey/live-flow.tsx`, `public.flow_snapshot` |
+| Saíram do fluxo: tarefas, clientes novos, negociação, ganhos e rascunhos (sem uso na operação) | ✅ | idem |
+| Velocidade do dia: atendidos, espera típica (mediana) e atendidos em até 1 minuto | ✅ | `flow_snapshot.speed` |
+| Quem espera aparece também no "Atendimento urgente" do painel da vendedora e na caixa "Sem atendimento" | ✅ | `packages/domain/src/seller-panel.ts`, `/atendimentos?caixa=waiting` |
+| Migration `20261228000700` em produção | 🟡 aplicar junto com a publicação; sem ela Tempo real, Atendimentos e Meu painel dão erro | — |
+| A ZiveChatz é lida de minuto em minuto: a espera pode aparecer com até cerca de 1 min de atraso | 🟡 limite conhecido | — |
+| Depois de 24 h sem mensagem a pessoa sai da lista, mesmo sem atendimento | 🟡 regra atual | `private.zive_stage` |
+

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@nutra/database';
-import { addMember, attendingNow, transitionOrder, ziveFunnelEnd, conversationOrders, conversationSummary, createCustomer, createOrder, createOrganization, customerConversation, getConversation, listConversations, marketingReport, trackingSummary, saveProduct, ziveBegin, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTake } from '@nutra/domain';
+import { addMember, attendingNow, flowSnapshot, sellerPanel, transitionOrder, ziveFunnelEnd, conversationOrders, conversationSummary, createCustomer, createOrder, createOrganization, customerConversation, getConversation, listConversations, marketingReport, trackingSummary, saveProduct, ziveBegin, ziveChoose, ziveDisconnect, ziveStatus, ziveStore, ziveTake } from '@nutra/domain';
 import { zivechatz } from '@nutra/integrations';
 import { syncZive } from '../../apps/web/lib/zive-core';
 import { allowOrgCreation, asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
@@ -116,15 +116,21 @@ d('ZiveChatz: conversas só para leitura (Postgres real, servidor de imitação)
   it('em atendimento: só depois do fim do funil e da primeira mensagem da atendente; sai quando compra', async () => {
     const END = 'Posso agendar a sua entrega? 🔥\n\nQual você vai querer?'; const now = () => asUser(db, owner.id, (tx) => attendingNow(tx, org));
     const say = async (i: number, ...m: [boolean, string, number][]) => { const t = z.st.tickets[i]!; for (const [fromMe, body, min] of m) t.messages.push({ fromMe, body, createdAt: ago(min) }); t.updatedAt = ago(0); await sync(); };
-    await say(10, [true, END, 40]); expect(await now()).toMatchObject({ attending: 0, waiting: 0, ended: 0 }); // sem o texto configurado não marca
+    await say(10, [true, END, 40]); expect(await now()).toMatchObject({ attending: 0, waiting: 0 }); // sem o texto configurado não marca
     await expect(asUser(db, seller.id, (tx) => ziveFunnelEnd(tx, org, 'Posso agendar'))).rejects.toThrow(); await expect(asUser(db, owner.id, (tx) => ziveFunnelEnd(tx, org, 'oi'))).rejects.toThrow(/última mensagem/);
     expect(await asUser(db, owner.id, (tx) => ziveFunnelEnd(tx, org, ' posso agendar  a sua entrega? '))).toBe(1); // vale para as que já vieram
-    expect(await now()).toMatchObject({ attending: 0, waiting: 0, ended: 1 }); expect((await status())!.funnelLast).toBeInstanceOf(Date);
-    await say(10, [false, 'Quero o de 4 meses', 30]); expect(await now()).toMatchObject({ attending: 0, waiting: 1, ended: 0 }); // respondeu e ninguém atendeu
+    expect(await now()).toMatchObject({ attending: 0, waiting: 1 }); expect((await now()).rows[0]).toMatchObject({ stage: 'waiting', replied: false }); expect((await status())!.funnelLast).toBeInstanceOf(Date);
+    await say(10, [false, 'Quero o de 4 meses', 30]); expect(await now()).toMatchObject({ attending: 0, waiting: 1, rows: [{ replied: true }] }); // terminou o funil e ninguém atendeu, tenha escrito ou não
+    const flow = () => asUser(db, owner.id, (tx) => flowSnapshot(tx, org)); let fl = await flow(); expect(fl.stages).toMatchObject({ waiting: { value: 1, extra: 1 }, attending: { value: 0 } });
+    expect(Math.round((Date.now() - Date.parse(fl.oldest!)) / 60_000)).toBe(40); expect(fl.speed).toMatchObject({ attended: 0, median: null }); // a espera conta do fim do funil, não da resposta
+    expect((await list(seller.id, 'waiting')).total).toBe(1); expect((await list(seller.id, 'attending')).total).toBe(0);
+    expect((await asUser(db, seller.id, (tx) => sellerPanel(tx, org))).urgent).toMatchObject({ count: 1, items: [{ mine: true, preview: 'Escreveu depois do funil' }] }); // a atendente vê no painel dela
+    expect((await asUser(db, other.id, (tx) => sellerPanel(tx, org))).urgent?.count).toBe(0);
     await say(10, [true, END, 25]); expect((await now()).attending).toBe(0); // o robô repetir a mensagem não é atendimento
     await say(10, [true, '🎙️ 0:12', 20]); let a = await now(); expect(a).toMatchObject({ attending: 1, waiting: 0, clientWaits: 0 }); expect(a.rows[0]).toMatchObject({ stage: 'attending', name: 'Contato 110' });
     expect(a.events.map((e) => e.kind)).toEqual(['attendant', 'handoff']);
-    await say(10, [false, 'Fechado', 10]); a = await now(); expect(a.clientWaits).toBe(1);
+    await say(10, [false, 'Fechado', 10]); a = await now(); expect(a.clientWaits).toBe(1); fl = await flow(); expect(fl.stages).toMatchObject({ waiting: { value: 0 }, attending: { value: 1, extra: 1 } }); expect(fl.oldest).toBeNull();
+    expect((await asUser(db, seller.id, (tx) => sellerPanel(tx, org))).urgent?.count).toBe(0);
     await say(11, [true, 'Oi, sou a Clara', 9]); expect((await now()).attending).toBe(1); // atendente escreveu antes do fim do funil: não conta
     expect((await list(seller.id, 'attending')).rows).toMatchObject([{ stage: 'attending' }]); expect((await list(other.id, 'attending')).total).toBe(0);
     expect(await asUser(db, seller.id, (tx) => attendingNow(tx, org))).toMatchObject({ attending: 1 }); expect(await asUser(db, other.id, (tx) => attendingNow(tx, org))).toMatchObject({ attending: 0, events: [] });

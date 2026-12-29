@@ -606,3 +606,11 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Migration `20261228000500` em produção | ✅ aplicada em 28/12/2026 antes das telas; conferida com os dados reais (28 pedidos de dezembro, soma das situações igual ao total; sem acesso anônimo) | — |
 | Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
 | Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |
+
+## Visão geral no visual novo (28/12/2026) — ✅ código e testes · 🟡 falta publicar
+
+| Item | Situação | Onde |
+|---|---|---|
+| Vendas do período em destaque, com barras por dia, semana ou mês e o melhor aceso; em um dia só, os últimos 14 dias | ✅ | `components/home/overview.tsx`, `visao-geral/page.tsx` |
+| “Onde está o dinheiro destas vendas”: cada real vendido pela situação do pedido (mesma conta do Funil; aparece para quem vê relatórios) | ✅ | `salesFunnelReport` |
+| Entregas em bloquinhos, mais vendidos, quem vendeu e o que está em aberto; links só para o que a pessoa pode abrir | ✅ | `components/home/overview.tsx` |

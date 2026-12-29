@@ -31,7 +31,7 @@ export function SalesLine({ days }: { days: { day: string; cents: number }[] }) 
   );
 }
 
-export interface Todo { icon: string; title: string; text: string; value?: string; href: string; bad?: boolean }
+export interface Todo { icon: string; title: string; text: string; value?: string; href: string; bad?: boolean; /** cor do ícone no computador */ tone?: 'lime' | 'amber' | 'sky' | 'coral' | 'leaf' }
 export function TodoList({ items, title = 'Precisa de você', empty = 'Tudo em dia. Nada precisa de você agora.' }: { items: Todo[]; title?: string; empty?: string }) {
   return (
     <section className="card !pb-1.5">
@@ -57,26 +57,26 @@ export function todosOf(s: ExecutiveSummary, profit: ProfitReport | null, canSet
   if (f?.payablesOverdueCount) a.push({ bad: true, icon: 'file', title: 'Despesas vencidas', text: n(f.payablesOverdueCount, 'conta em atraso', 'contas em atraso'), value: formatBRL(f.payablesOverdueCents), href: '/financeiro/pagar?status=overdue' });
   if (st?.out) a.push({ bad: true, icon: 'box', title: 'Sem estoque', text: n(st.out, 'produto acabou', 'produtos acabaram'), href: '/estoque' });
   if (f && f.frustrationRate !== null && f.frustrationRate >= 20) a.push({ bad: true, icon: 'alert', title: `Frustração em ${f.frustrationRate.toLocaleString('pt-BR')}%`, text: 'dos pedidos entregues em 60 dias', href: '/financeiro/frustrados' });
-  if (f && f.toCollectCount > f.overdueCount) a.push({ icon: 'inbox', title: 'Entregues e não pagos', text: n(f.toCollectCount, 'pedido para cobrar', 'pedidos para cobrar'), value: formatBRL(f.toCollectCents), href: '/financeiro/receber?bucket=delivered' });
-  if (f?.payablesTodayCount) a.push({ icon: 'file', title: 'Contas vencendo hoje', text: n(f.payablesTodayCount, 'conta', 'contas'), value: formatBRL(f.payablesTodayCents), href: '/financeiro/pagar' });
-  if (l?.incidentsOpen) a.push({ icon: 'alert', title: 'Ocorrências de entrega', text: `${l.incidentsOpen} em aberto`, href: '/ocorrencias' });
-  if (l?.stalled) a.push({ icon: 'logistica', title: 'Envios parados', text: `${n(l.stalled, 'envio', 'envios')} há mais de ${l.stalledDays} dias`, href: '/rastreamento?status=stalled' });
-  if (st?.critical) a.push({ icon: 'box', title: 'Estoque acabando', text: `${n(st.critical, 'produto', 'produtos')} antes da reposição chegar`, href: '/estoque' });
-  if (sv?.queue) a.push({ icon: 'comercial', title: 'Conversas na fila', text: `${sv.queue} sem atendente`, href: '/atendimentos' });
+  if (f && f.toCollectCount > f.overdueCount) a.push({ tone: 'lime', icon: 'inbox', title: 'Entregues e não pagos', text: n(f.toCollectCount, 'pedido para cobrar', 'pedidos para cobrar'), value: formatBRL(f.toCollectCents), href: '/financeiro/receber?bucket=delivered' });
+  if (f?.payablesTodayCount) a.push({ tone: 'amber', icon: 'file', title: 'Contas vencendo hoje', text: n(f.payablesTodayCount, 'conta', 'contas'), value: formatBRL(f.payablesTodayCents), href: '/financeiro/pagar' });
+  if (l?.incidentsOpen) a.push({ tone: 'coral', icon: 'alert', title: 'Ocorrências de entrega', text: `${l.incidentsOpen} em aberto`, href: '/ocorrencias' });
+  if (l?.stalled) a.push({ tone: 'coral', icon: 'logistica', title: 'Envios parados', text: `${n(l.stalled, 'envio', 'envios')} há mais de ${l.stalledDays} dias`, href: '/rastreamento?status=stalled' });
+  if (st?.critical) a.push({ tone: 'amber', icon: 'layers', title: 'Estoque acabando', text: `${n(st.critical, 'produto', 'produtos')} antes da reposição chegar`, href: '/estoque' });
+  if (sv?.queue) a.push({ tone: 'sky', icon: 'comercial', title: 'Conversas na fila', text: `${sv.queue} sem atendente`, href: '/atendimentos' });
   if (sa?.tasksOverdue) a.push({ icon: 'check', title: 'Tarefas atrasadas', text: n(sa.tasksOverdue, 'tarefa', 'tarefas'), href: '/tarefas' });
   if (sa?.drafts) a.push({ icon: 'bag', title: 'Pedidos em rascunho', text: `${sa.drafts} esperando confirmação`, href: '/pedidos?commercial=draft' });
-  if (l?.awaitingShipment) a.push({ icon: 'logistica', title: 'Aguardando envio', text: n(l.awaitingShipment, 'pedido', 'pedidos'), href: '/rastreamento?status=awaiting_shipment' });
+  if (l?.awaitingShipment) a.push({ tone: 'amber', icon: 'box', title: 'Aguardando envio', text: n(l.awaitingShipment, 'pedido', 'pedidos'), href: '/rastreamento?status=awaiting_shipment' });
   if (f?.unreconciledCount) a.push({ icon: 'scale', title: n(f.unreconciledCount, 'recebimento', 'recebimentos'), text: 'conferir no extrato', value: formatBRL(f.unreconciledCents), href: '/financeiro/conciliacao' });
   if (profit && canSetCosts && profit.total.sold > 0 && !profit.settings.some((x) => x.kind === 'tools') && !profit.total.tools) a.push({ icon: 'percent', title: 'Custo das ferramentas', text: 'falta informar o valor', href: '/relatorios?por=custos&p=mes#definir' });
   return a;
 }
 
-/** Topo do Início: vendas do período, a caminho e lucro previsto; no celular, também o que precisa de alguém. */
+/** Topo do Início no celular e tablet: vendas do período, a caminho, lucro previsto e o que precisa de alguém. */
 export function MobileHome({ s, profit, label, todos }: { s: ExecutiveSummary; profit: ProfitReport | null; label: string; todos: Todo[] }) {
   const sa = s.sales, l = s.logistics; const t = profit?.total;
   const f = t && profit ? forecast({ sold: t.sold, net: t.net, profit: t.profit, open: profit.open }, EXPECTED_FRUSTRATION) : null;
   return (
-    <div className={`space-y-3 ${sa && (l || f) ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-3 lg:space-y-0' : ''}`}>
+    <div className="space-y-3 lg:hidden">
       {sa && (
         <Link href="/pedidos" className="m-hero block">
           <p className="m-sub">Vendido · {label.toLowerCase()}</p><p className="m-big"><CountUp key={label} value={sa.month.cents} money /></p><NewSale key={`v${label}`} count={sa.month.orders} />
@@ -86,14 +86,14 @@ export function MobileHome({ s, profit, label, todos }: { s: ExecutiveSummary; p
         </Link>
       )}
       {(l || f) && (
-        <div className="grid grid-cols-2 gap-3 [&>:only-child]:col-span-2 lg:grid-cols-1 lg:[&>:only-child]:col-span-1">
-          {l && <Link href="/rastreamento" className="card glow-rings block lg:!p-5"><p className="text-[13px] text-forest-500">A caminho agora</p><p className="text-[25px] font-bold leading-tight tabular-nums text-forest-900">{l.inRoute}</p>
+        <div className="grid grid-cols-2 gap-3 [&>:only-child]:col-span-2">
+          {l && <Link href="/rastreamento" className="card glow-rings block"><p className="text-[13px] text-forest-500">A caminho agora</p><p className="text-[25px] font-bold leading-tight tabular-nums text-forest-900">{l.inRoute}</p>
             <p className="mt-2 text-xs text-forest-500">{l.awaitingShipment ? `mais ${l.awaitingShipment} aguardando envio` : 'nenhum aguardando envio'}</p></Link>}
-          {f && t && <Link href={`/relatorios?${new URLSearchParams({ por: 'custos', de: profit!.from, ate: profit!.to })}`} className="m-lime on-lime block rounded-[22px] p-4 lg:p-5"><p className="text-[13px] text-forest-600">{f.profit < 0 ? 'Prejuízo previsto' : 'Lucro previsto'}</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums min-[390px]:text-[23px]">{formatBRL(Math.abs(f.profit))}</p>
+          {f && t && <Link href={`/relatorios?${new URLSearchParams({ por: 'custos', de: profit!.from, ate: profit!.to })}`} className="m-lime on-lime block rounded-[22px] p-4"><p className="text-[13px] text-forest-600">{f.profit < 0 ? 'Prejuízo previsto' : 'Lucro previsto'}</p><p className="whitespace-nowrap text-[21px] font-bold leading-[31px] tracking-tight tabular-nums min-[390px]:text-[23px]">{formatBRL(Math.abs(f.profit))}</p>
             {t.sold > 0 ? <>{f.profit > 0 && <div className="m-bar mt-1"><i style={{ width: `${pct(f.profit, t.sold)}%` }} /></div>}<p className="mt-1.5 text-xs text-forest-600">{((f.profit / t.sold) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da venda</p></> : <p className="mt-2 text-xs text-forest-600">sem vendas no período</p>}</Link>}
         </div>
       )}
-      <div className="lg:hidden"><TodoList items={todos} /></div>
+      <TodoList items={todos} />
     </div>
   );
 }

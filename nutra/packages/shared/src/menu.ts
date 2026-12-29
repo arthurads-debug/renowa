@@ -26,6 +26,7 @@ export const MENU: MenuSection[] = [
     i('visao-geral', 'Visão geral', '/visao-geral', 'dashboard.read', 9, 'available'),
     i('tempo-real', 'Tempo real', '/tempo-real', 'realtime.read', 9, 'available'),
     i('mapa', 'Mapa de vendas', '/mapa', 'reports.read', 11, 'available'),
+    i('funil', 'Funil de vendas', '/funil', 'reports.read', 11, 'available'),
     i('relatorios', 'Relatórios', '/relatorios', 'reports.read', 9, 'available'),
     i('notificacoes', 'Notificações', '/notificacoes', 'notifications.read', 8, 'available'),
   ] },
@@ -105,7 +106,7 @@ export function routePermission(pathname: string): MenuItem | undefined {
 // ---------------------------------------------------------------------
 /** Setores da barra lateral. O teste confere que nenhuma tela ficou de fora nem repetida. */
 export const SECTORS: readonly { key: string; label: string; keys: readonly string[] }[] = [
-  { key: 'inicio', label: 'Início', keys: ['visao-geral', 'meu-painel', 'tempo-real', 'mapa', 'relatorios'] },
+  { key: 'inicio', label: 'Início', keys: ['visao-geral', 'meu-painel', 'tempo-real', 'mapa', 'funil', 'relatorios'] },
   { key: 'vendas', label: 'Vendas', keys: ['pedidos', 'atendimentos', 'clientes', 'crm', 'tarefas', 'automacoes'] },
   { key: 'entregas', label: 'Entregas', keys: ['rastreamento', 'ocorrencias', 'devolucoes', 'estoque', 'produtos'] },
   { key: 'marketing', label: 'Marketing', keys: ['trafego', 'conexoes', 'tracking'] },
@@ -162,12 +163,12 @@ const HOME_KEYS = ['meu-painel', 'visao-geral', 'tempo-real', 'mapa', 'notificac
 const TABS: { key: MobileTabKey; label: string; icon: string; subs: { label: string; keys: string[]; href?: string }[] }[] = [
   { key: 'vendas', label: 'Vendas', icon: 'bag', subs: [
     { label: 'Pedidos', keys: ['pedidos'] }, { label: 'Conversas', keys: ['atendimentos'] }, { label: 'Clientes', keys: ['clientes'] },
-    { label: 'Funil', keys: ['crm'] }, { label: 'Tarefas', keys: ['tarefas'] }] },
+    { label: 'CRM', keys: ['crm'] }, { label: 'Tarefas', keys: ['tarefas'] }] },
   { key: 'entregas', label: 'Entregas', icon: 'logistica', subs: [
     { label: 'Rastreio', keys: ['rastreamento'] }, { label: 'Problemas', keys: ['ocorrencias', 'devolucoes'] }, { label: 'Estoque', keys: ['estoque', 'produtos'] }] },
   { key: 'resultados', label: 'Resultados', icon: 'chart', subs: [
     // com acesso ao financeiro, Relatórios abre direto em custos e lucro
-    { label: 'Lucro', keys: ['relatorios', 'dre'] }, { label: 'Anúncios', keys: ['trafego', 'conexoes', 'tracking'] },
+    { label: 'Lucro', keys: ['relatorios', 'dre'] }, { label: 'Funil', keys: ['funil'] }, { label: 'Anúncios', keys: ['trafego', 'conexoes', 'tracking'] },
     { label: 'Financeiro', keys: ['fin-visao', 'receber', 'pagar', 'pagamentos', 'frustrados', 'conciliacao', 'notas'] }] },
 ];
 const GROUPS: { label: string; keys: string[] }[] = [

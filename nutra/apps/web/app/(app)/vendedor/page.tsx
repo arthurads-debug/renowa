@@ -228,7 +228,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         <div>
           <p className="page-eyebrow">{viewing ? 'Painel da vendedora' : 'Meu painel'}</p>
           <h1 className="mt-1 text-2xl font-bold text-forest-900 sm:text-3xl">{viewing ? d.userName ?? 'Vendedora' : `${greeting()}${first ? `, ${first}` : ''}`}</h1>
-          <p className="text-sm capitalize text-forest-400">{longDate()}</p>
+          <p className="text-sm first-letter:uppercase text-forest-400">{longDate()}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {p && p.rank.sellers > 1 && (

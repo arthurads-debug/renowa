@@ -34,3 +34,4 @@ export * from './flows';
 export * from './log123';
 export * from './profit';
 export * from './zive';
+export * from './sales-funnel';

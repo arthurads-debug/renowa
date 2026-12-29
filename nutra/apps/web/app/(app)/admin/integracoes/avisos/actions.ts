@@ -1,10 +1,10 @@
 'use server';
 import { randomInt } from 'node:crypto';
-import { alertConns, alertDone, alertEnqueue, alertTake, platformWhatsappStatus, platformMetaSecret, waAlertConnect, waAlertDisconnect, waAlertRuleRemove, waAlertRuleSave, waAlertScreen } from '@nutra/domain';
+import { alertConns, alertDone, alertEnqueue, alertTake, platformWhatsappStatus, platformMetaSecret, waAlertConnect, waAlertDisconnect, waAlertRuleRemove, waAlertNoticeRemove, waAlertRuleSave, waAlertScreen, waAlertTextDiscard, waAlertTextSave, waAlertTexts } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
-import { WA_ALERT_LANG, waAlert } from '@nutra/shared';
+import { WA_ALERT_LANG, waAlertItems, waSamples } from '@nutra/shared';
 import { act, fields, type ActionState } from '@/lib/actions';
-import { checkConn, submitTemplates } from '@/lib/avisos-core';
+import { checkConn, fillLive, submitTemplates } from '@/lib/avisos-core';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { serviceRun } from '@/lib/whatsapp';
 
@@ -55,15 +55,31 @@ export async function removeRuleAction(_: ActionState, f: FormData): Promise<Act
 export async function testRuleAction(_: ActionState, f: FormData): Promise<ActionState> {
   const org = (await requirePermission('integrations.manage')).org.organizationId;
   const rule = (await asCurrentUser((tx) => waAlertScreen(tx, org))).rules.find((r) => r.id === String(f.get('id') ?? ''));
-  const def = rule && waAlert(rule.kind); const c = (await serviceRun((tx) => alertConns(tx, org)))[0];
-  if (!rule || !def || !c) return { ok: false, message: 'Conecte o WhatsApp de avisos antes.' };
-  if (c.templates[def.template] !== 'APPROVED') return { ok: false, message: 'A Meta ainda não aprovou esse texto.' };
-  const id = await serviceRun((tx) => alertEnqueue(tx, org, rule.userId, rule.kind, { dedupe: `teste-${Date.now()}`, params: def.sample, refs: [] }));
+  const c = (await serviceRun((tx) => alertConns(tx, org)))[0]; const item = rule && c && waAlertItems(await asCurrentUser((tx) => waAlertTexts(tx, org)), c.templates).find((i) => i.kind === rule.kind);
+  if (!rule || !item || !c) return { ok: false, message: 'Conecte o WhatsApp de avisos antes.' };
+  const msg = fillLive(item, waSamples(item.fields));
+  if (!msg) return { ok: false, message: 'A Meta ainda não aprovou esse texto.' };
+  const id = await serviceRun((tx) => alertEnqueue(tx, org, rule.userId, rule.kind, { dedupe: `teste-${Date.now()}`, ...msg, refs: [] }));
   const m = id === null ? undefined : (await serviceRun((tx) => alertTake(tx, org, 1, id)))[0];
   if (!m) return { ok: false, message: 'O teste entrou na fila e sai no próximo minuto.' };
   try {
     const ext = await whatsapp.waSendTemplate({ token: c.token, version: whatsapp.WA_VERSION(process.env.WHATSAPP_API_VERSION || null) }, c.phoneId, m.phone, m.template, WA_ALERT_LANG, m.params);
     await serviceRun((tx) => alertDone(tx, m.id, ext, null));
-  } catch (e) { const msg = say(e, 'Falha ao enviar.'); await serviceRun((tx) => alertDone(tx, m.id, null, msg)); return { ok: false, message: msg }; }
+  } catch (e) { const why = say(e, 'Falha ao enviar.'); await serviceRun((tx) => alertDone(tx, m.id, null, why)); return { ok: false, message: why }; }
   return act(async () => undefined, `Teste enviado para ${rule.name.split(' ')[0]}, com dados de exemplo.`, PATHS);
+}
+/** Salva a versão nova (ou o aviso novo) e já manda para a análise da Meta. O texto aprovado continua valendo até lá. */
+export async function saveTextAction(_: ActionState, f: FormData): Promise<ActionState> {
+  const org = (await requirePermission('integrations.manage')).org.organizationId;
+  const saved = await act((tx, c) => waAlertTextSave(tx, c.org.organizationId, fields(f)), 'Salvo.', PATHS);
+  if (!saved?.ok) return saved;
+  if (!(await serviceRun((tx) => alertConns(tx, org)))[0]) return { ok: true, message: 'Salvo. Conecte o WhatsApp de avisos para enviar à Meta.' };
+  const r = await submitTemplates(serviceRun, org); await act(async () => undefined, '', PATHS);
+  return r.error ? { ok: false, message: `Salvo no Nutra, mas ainda não foi para a Meta. ${r.error}` } : { ok: true, message: 'Enviado para a análise da Meta.' };
+}
+export async function discardTextAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return act((tx, c) => waAlertTextDiscard(tx, c.org.organizationId, String(f.get('kind') ?? ''), Number(f.get('version'))), 'Texto novo descartado.', PATHS);
+}
+export async function removeNoticeAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return act((tx, c) => waAlertNoticeRemove(tx, c.org.organizationId, String(f.get('kind') ?? '')), 'Aviso excluído.', PATHS);
 }

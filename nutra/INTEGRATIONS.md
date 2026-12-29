@@ -292,6 +292,6 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
 
 ## Avisos no WhatsApp da equipe (29/12/2026)
 - **Número:** conta de mensagens própria "Renowa Nutra", separada dos números de atendimento (`private.wa_alert_conn`; chave e PIN no Vault).
-- **Textos:** `packages/shared/src/wa-alerts.ts`, categoria UTILITY, pt_BR. Mudou o texto, muda o nome do modelo (`_v2`): a Meta aprova cada versão. Só sai o que está APPROVED.
+- **Textos:** `packages/shared/src/wa-alerts.ts`, categoria UTILITY, pt_BR. O padrão (v1) já está na Meta e não pode mudar no código. Edições e avisos novos ficam em `wa_alert_texts`: cada mudança é um modelo novo (`_v2`, `_v3`…), e sai sempre a versão APPROVED mais nova. Versão descartada não reaproveita o nome.
 - **Rotina:** `/api/cron/avisos-tick` a cada minuto. Cada aviso tem chave única por pessoa, então sai uma vez só. Recusa passageira tenta de novo; sem resposta da Meta não repete, para não duplicar.
 - **Recibos:** o webhook `/api/webhooks/whatsapp` atualiza entregue, lido ou recusado.

@@ -1,18 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@nutra/database';
-import { addMember, alertReceipt, createCustomer, createOrder, createOrganization, saveProduct, transitionOrder, waAlertConnect, waAlertDisconnect, waAlertRuleRemove, waAlertRuleSave, waAlertScreen, waAlertStatus } from '@nutra/domain';
-import { WA_ALERTS, waParam, waRender } from '@nutra/shared';
+import { addMember, alertReceipt, createCustomer, createOrder, createOrganization, saveProduct, transitionOrder, waAlertConnect, waAlertDisconnect, waAlertRuleRemove, waAlertRuleSave, waAlertNoticeRemove, waAlertScreen, waAlertStatus, waAlertTextDiscard, waAlertTexts, waAlertTextSave } from '@nutra/domain';
+import { WA_ALERTS, WA_CUSTOM_FIELDS, waAlertItems, waCompile, waParam, waProblems, waSamples, waShow } from '@nutra/shared';
 import { runAlerts, submitTemplates } from '../../apps/web/lib/avisos-core';
 import { allowOrgCreation, asService, asUser, createUser, hasDb, testDb, uniqueSlug } from '../support/db';
 
 describe('Textos dos avisos (regras da Meta)', () => {
-  it('lacunas em ordem, nunca no começo, no fim ou coladas, e um exemplo para cada', () => {
-    for (const a of WA_ALERTS) {
-      const g = [...a.text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])); expect(g).toEqual(a.sample.map((_, i) => i + 1));
-      expect(a.text).not.toMatch(/^\s*\{\{|\}\}\s*$|\}\}\s*\{\{/); expect(a.text.length).toBeLessThanOrEqual(1024); expect(waRender(a.text, a.sample)).not.toContain('{{');
-      for (const s of a.sample) expect(waParam(s)).toBe(s);
-    }
-    expect(waParam(' a\n b\t ')).toBe('a b'); expect(waParam('')).toBe('-');
+  it('os quatro textos já enviados à Meta em 29/12/2026 continuam iguais, letra por letra', () => {
+    expect(WA_ALERTS.map((a) => [a.template, waCompile(a.text).text])).toEqual([
+      ['nutra_resumo_dia_v1', 'Resumo do dia {{1}}:\n\n*Vendido:* {{2}} em {{3}}\n*Recebido:* {{4}}\n*Anúncios:* {{5}}\n*Lucro previsto:* {{6}}\n\n*Para cobrar:* {{7}}\n\nOs detalhes estão no painel do Nutra.'],
+      ['nutra_cobrancas_dia_v1', 'Bom dia, {{1}}! Você tem {{2}} para cobrar, somando {{3}}.\n\n*Comece por:* {{4}}\n\nA lista completa está na sua tela inicial do Nutra, na ordem de chegada.'],
+      ['nutra_pedido_chegou_v1', 'O pedido {{1}} chegou na casa de {{2}}.\n\n*Falta receber:* {{3}}\n*Forma de pagamento:* {{4}}\n\nJá pode fazer a cobrança. O pedido está na sua tela inicial do Nutra.'],
+      ['nutra_sem_atendimento_v1', 'Atenção: {{1}} sem atendimento há mais de {{2}}.\n\n*Espera há mais tempo:* {{3}}\n\nAbra Atendimentos no Nutra para responder.'],
+    ]);
+  });
+  it('regras: campo conhecido, não começa nem termina com campo, texto suficiente; todo campo tem exemplo', () => {
+    for (const a of WA_ALERTS) { expect(waProblems(a.text, a.fields)).toEqual([]); expect(waShow(a.text, waSamples(a.fields))).not.toMatch(/[{}]/); for (const x of a.fields) expect(waParam(x.sample)).toBe(x.sample); }
+    const bad = (t: string) => waProblems(t, WA_CUSTOM_FIELDS).length; expect(bad('{vendido} foi o total vendido hoje na loja')).toBe(1); expect(bad('O total vendido hoje na loja foi *{vendido}*.')).toBe(1);
+    expect(bad('Hoje vendemos {outro} na nossa loja toda.')).toBe(1); expect(bad('Hoje vendemos {{1}} na nossa loja toda.')).toBeGreaterThan(0); expect(bad('Oi {nome} {vendido} fim do dia de hoje, pessoal da loja.')).toBe(1); expect(bad('Vendido {vendido} pedidos {pedidos} lucro {lucro} ok')).toBe(1);
+    expect(bad('Bom dia, {nome}! Ontem fechamos {pedidos} na loja, parabéns a todos.')).toBe(0); expect(waCompile('a {nome} b {nome} c')).toEqual({ text: 'a {{1}} b {{2}} c', keys: ['nome', 'nome'] }); expect(waParam(' a\n b\t ')).toBe('a b'); expect(waParam('')).toBe('-');
   });
 });
 
@@ -87,6 +93,28 @@ d('Avisos no WhatsApp da equipe (Postgres real, Meta de imitação)', () => {
     await again('summary'); meta.fail = [400, 131026]; await tick(); expect(await st()).toMatchObject({ status: 'failed' }); expect((await st()).error).toMatch(/não pode receber/); meta.fail = null; expect(await tick()).toMatchObject({ sent: 0 });
     const ext = (await db.pool.query("select external_id from public.wa_alert_log where organization_id = $1 and status = 'sent' limit 1", [org])).rows[0].external_id; await run((tx) => alertReceipt(tx, ext, 'read', null)); await run((tx) => alertReceipt(tx, ext, 'delivered', null));
     expect((await db.pool.query('select status from public.wa_alert_log where external_id = $1', [ext])).rows[0].status).toBe('read');
+  });
+
+  it('editar: o texto aprovado continua saindo até o novo ser aprovado; recusado ou descartado não muda nada', async () => {
+    const save = (x: object) => as(owner.id, (tx) => waAlertTextSave(tx, org, x)); const item = async (k: string) => waAlertItems(await as(owner.id, (tx) => waAlertTexts(tx, org)), meta.templates).find((i) => i.kind === k)!;
+    const again = async () => { await db.pool.query("delete from public.wa_alert_log where organization_id = $1 and kind = 'summary'", [org]); meta.sent.length = 0; await db.pool.query("update private.wa_alert_conn set checked_at = now() - interval '31 minutes'"); await tick(); return meta.sent.find((m) => m.name.startsWith('nutra_resumo')); };
+    await expect(as(seller.id, (tx) => waAlertTextSave(tx, org, { kind: 'summary', body: 'Hoje vendemos {vendido} na loja inteira.' }))).rejects.toThrow(); await expect(save({ kind: 'summary', body: 'Hoje vendemos {pagamento} na loja inteira.' })).rejects.toThrow(/não existe/);
+    await expect(save({ kind: 'c_00000000', title: 'Outro', body: 'Hoje vendemos {vendido} na loja inteira.' })).rejects.toThrow(/não encontrado/);
+    await save({ kind: 'summary', body: 'Oi, {nome}! Hoje foram {pedidos}   na loja.' }); await expect(save({ kind: 'summary', body: 'Oi, {nome}! Hoje foram {pedidos} na loja.' })).rejects.toThrow(/igual/); meta.auto = 'PENDING'; expect(await submitTemplates(run, org, fake)).toEqual({ sent: 1, error: null });
+    expect((await again())!.name).toBe('nutra_resumo_dia_v1'); meta.templates.nutra_resumo_dia_v2 = 'REJECTED'; expect((await again())!.name).toBe('nutra_resumo_dia_v1');
+    meta.templates.nutra_resumo_dia_v2 = 'APPROVED'; const m = (await again())!; expect(m.name).toBe('nutra_resumo_dia_v2'); expect(m.params[1]).toBe('1 pedido'); expect(m.params).toHaveLength(2);
+    await save({ kind: 'summary', body: 'Outra versão do resumo com {vendido} na loja.' }); expect((await item('summary')).latest.version).toBe(3); await as(owner.id, (tx) => waAlertTextDiscard(tx, org, 'summary', 3)); expect((await item('summary')).latest.version).toBe(2);
+    await save({ kind: 'summary', body: 'Mais uma versão do resumo com {vendido} na loja.' }); expect((await item('summary')).latest.template).toBe('nutra_resumo_dia_v4'); await as(owner.id, (tx) => waAlertTextDiscard(tx, org, 'summary', 4)); // nome descartado nunca volta
+  });
+
+  it('aviso criado: sai uma vez por dia na hora escolhida, com as permissões de quem recebe; excluir para tudo', async () => {
+    await expect(as(owner.id, (tx) => waAlertTextSave(tx, org, { body: 'Olá, {nome}! Vendemos {vendido} hoje na loja.' }))).rejects.toThrow(/nome ao aviso/);
+    const k = await as(owner.id, (tx) => waAlertTextSave(tx, org, { title: 'Fechamento', body: 'Olá, {nome}! Vendemos {vendido} hoje na loja. Lucro de {lucro} e espera de {sem_atendimento} no atendimento. Cobrar: {lista} e bom descanso.' })); expect(k).toMatch(/^c_[0-9a-f]{8}$/);
+    const rule = (u: string, hour: number) => as(owner.id, (tx) => waAlertRuleSave(tx, org, { userId: u, kind: k, hour, agreed: 'on' })); await rule(owner.id, 12); await rule(seller.id, 12); meta.auto = 'APPROVED'; await submitTemplates(run, org, fake); meta.sent.length = 0;
+    await db.pool.query("update private.wa_alert_conn set checked_at = now() - interval '31 minutes'"); await tick(); const mine = meta.sent.filter((m) => m.name.startsWith('nutra_aviso_')); expect(mine).toHaveLength(2); expect(mine.map((m) => m.params[2]).sort()).toContain('sem acesso'); expect(mine.some((m) => /R\$/.test(m.params[2]!))).toBe(true); expect(mine[0]!.params[4]).toMatch(/Antônio/);
+    meta.sent.length = 0; await tick(); expect(meta.sent.filter((m) => m.name.startsWith('nutra_aviso_'))).toHaveLength(0);
+    await expect(as(owner.id, (tx) => waAlertNoticeRemove(tx, org, 'summary'))).rejects.toThrow(); await as(owner.id, (tx) => waAlertNoticeRemove(tx, org, k)); expect((await as(owner.id, (tx) => waAlertScreen(tx, org))).rules.some((r) => r.kind === k)).toBe(false);
+    expect(waAlertItems(await as(owner.id, (tx) => waAlertTexts(tx, org)), {}).some((i) => i.custom)).toBe(false); await expect(rule(owner.id, 12)).rejects.toThrow(/não encontrado/); await expect(as(seller.id, (tx) => waAlertNoticeRemove(tx, org, k))).rejects.toThrow();
   });
 
   it('quem sai da equipe para de receber; remover e desconectar param tudo', async () => {

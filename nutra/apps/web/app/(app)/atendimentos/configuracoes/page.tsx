@@ -16,7 +16,7 @@ export default async function Page() {
     <div className="space-y-6">
       <PageHeader eyebrow="Atendimentos" title="Distribuição"
         description="Como as conversas novas chegam aos atendentes. A escolha é feita no banco, com trava: duas mensagens ao mesmo tempo nunca vão para o mesmo “próximo” por engano.">
-        <Link href="/atendimentos" className="btn-secondary">← Atendimentos</Link>
+        <Link href="/atendimentos" className="btn-secondary max-lg:hidden">← Atendimentos</Link>
       </PageHeader>
 
       <section className="card">

@@ -57,7 +57,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Pedido" title={`#${o.number}`} description={`${o.customerName ?? "Cliente"} · criado em ${formatDateTime(o.createdAt)}${o.sellerName ? ` · vendedor ${o.sellerName}` : ''}`}>
-        <Link href="/pedidos" className="btn-secondary">← Pedidos</Link>
+        <Link href="/pedidos" className="btn-secondary max-lg:hidden">← Pedidos</Link>
         {ctx.permissions.has('customers.read') && <Link href={`/clientes/${o.customerId}`} className="btn-secondary">Ver cliente</Link>}
       </PageHeader>
       {o.commercial === 'draft' && ctx.permissions.has('orders.create') && (

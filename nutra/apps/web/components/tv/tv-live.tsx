@@ -8,9 +8,9 @@ export function TvClock() {
   if (!now) return <span className="font-mono text-2xl font-semibold tabular-nums text-white/80 sm:text-4xl">--:--</span>;
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { ...o, timeZone: 'America/Belem' }).format(now);
   return (
-    <div className="text-right leading-tight">
+    <div className="leading-tight max-sm:flex max-sm:w-full max-sm:items-baseline max-sm:justify-between sm:text-right">
       <p className="font-mono text-2xl font-semibold tabular-nums text-white sm:text-4xl">{f({ hour: '2-digit', minute: '2-digit', hour12: false })}<span className="text-lime-300/60">:{f({ second: '2-digit' }).padStart(2, '0')}</span></p>
-      <p className="text-sm capitalize text-white/50">{f({ weekday: 'long', day: '2-digit', month: 'long' })}</p>
+      <p className="text-xs capitalize text-white/50 sm:text-sm">{f({ weekday: 'long', day: '2-digit', month: 'long' })}</p>
     </div>
   );
 }

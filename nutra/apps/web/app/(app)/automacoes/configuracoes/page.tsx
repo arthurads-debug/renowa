@@ -24,7 +24,7 @@ function DeptForm({ d, users }: { d?: ServiceDepartment; users: { id: string; na
           <label key={u.id} className="flex items-center gap-2 text-[13px] text-forest-700">
             <input type="checkbox" name="members" value={u.id} className="accent-leaf-600" defaultChecked={member.has(u.id)} />
             <span className="flex-1 truncate">{u.name}</span>
-            <input type="number" name={`weight_${u.id}`} min={1} max={100} defaultValue={member.get(u.id) ?? 1} className="input !w-16 !px-2 !py-1 !text-[12px]" aria-label={`Peso de ${u.name}`} />
+            <input type="number" name={`weight_${u.id}`} min={1} max={100} defaultValue={member.get(u.id) ?? 1} className="input !w-16 !px-2 !py-1 lg:!text-[12px]" aria-label={`Peso de ${u.name}`} />
           </label>))}</div></fieldset>
     </ActionForm>
   );

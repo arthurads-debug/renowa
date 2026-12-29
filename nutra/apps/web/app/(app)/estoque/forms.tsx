@@ -8,7 +8,7 @@ export function CountForm({ productId, current, first }: { productId: string; cu
     <ActionForm action={stockCountAction} submit={first ? 'Começar a controlar' : 'Salvar contagem'} submitClass="btn text-xs" className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="productId" value={productId} />
       <label className="label">{first ? 'Quantidade na prateleira' : 'Quantidade contada'}
-        <input name="quantity" type="number" min={0} required defaultValue={first ? '' : Math.max(0, current)} className="input mt-1 w-32" />
+        <input name="quantity" type="number" min={0} required defaultValue={first ? '' : Math.max(0, current)} className="input mt-1 block w-32" />
       </label>
     </ActionForm>
   );

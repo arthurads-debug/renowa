@@ -102,7 +102,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD[m]}</option>)}</select>
                     <input type="date" name="paidAt" defaultValue={today} max={today} className="input w-36" aria-label="Data do pagamento" />
                   </ActionForm>
-                  <ActionForm action={cancelPayableAction} submit="Cancelar despesa" submitClass="text-xs font-semibold text-forest-400 hover:text-red-600" inline confirm="Cancelar esta despesa? Ela deixa de contar na DRE.">
+                  <ActionForm action={cancelPayableAction} submit="Cancelar despesa" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-forest-400 hover:text-red-600" inline confirm="Cancelar esta despesa? Ela deixa de contar na DRE.">
                     <input type="hidden" name="payableId" value={r.id} />
                   </ActionForm>
                 </div>

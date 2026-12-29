@@ -171,7 +171,7 @@ export function QuickOrderForm({ creatives, mine, kits, products, ship, edit, cl
               return (
                 <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-forest-100 p-3">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-forest-900">{p.name}</p>
+                    <p className="line-clamp-2 break-words text-sm font-semibold text-forest-900">{p.name}</p>
                     {p.stock !== null && <p className={`text-xs ${q > p.stock ? 'text-red-600' : 'text-forest-400'}`}>{p.stock} em estoque</p>}
                   </div>
                   <button type="button" onClick={() => setQ(p.id, q - 1)} disabled={q === 0} className="grid h-9 w-9 place-items-center rounded-full border border-forest-100 text-forest-600 disabled:opacity-30" aria-label={`Menos ${p.name}`}>−</button>

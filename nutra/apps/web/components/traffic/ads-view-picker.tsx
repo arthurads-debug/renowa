@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { setAdsView } from '@/app/(app)/actions';
+import { Icon } from '@/components/ui/icons';
 
 interface Profile { id: string; label: string; provider: string; accounts: { id: string; name: string; currency: string | null }[] }
 
@@ -48,7 +49,7 @@ export function AdsViewPicker({ profiles, selected }: { profiles: Profile[]; sel
             </form>);
         })}
         <button type="button" onClick={() => setOpen((v) => !v)} className={chip(!!selected && !profiles.some((p) => selected.length === p.accounts.length && p.accounts.every((a) => selected.includes(a.id))))} aria-expanded={open}>
-          Escolher contas <span aria-hidden className={`inline-block transition ${open ? 'rotate-180' : ''}`}>▾</span>
+          Escolher contas <Icon name="back" className={`-mt-0.5 inline-block h-3 w-3 transition ${open ? 'rotate-90' : '-rotate-90'}`} />
         </button>
         <span className="text-sm text-forest-400">Mostrando: {summary}</span>
       </div>

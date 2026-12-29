@@ -73,7 +73,7 @@ export default async function Page() {
                     : h.lastOkAt ? `Último envio confirmado em ${formatDateTime(h.lastOkAt)}` : 'Ainda não testado.'}</p>
                 </div>
                 <ActionForm action={testWebhookAction} submit="Testar" submitClass="btn-secondary text-xs"><input type="hidden" name="webhookId" value={h.id} /></ActionForm>
-                <ActionForm action={removeWebhookAction} submit="Remover" submitClass="text-xs font-semibold text-forest-400 hover:text-red-600" inline confirm="Remover este webhook?">
+                <ActionForm action={removeWebhookAction} submit="Remover" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-forest-400 hover:text-red-600" inline confirm="Remover este webhook?">
                   <input type="hidden" name="webhookId" value={h.id} /></ActionForm>
               </li>);
           })}</ul>)}
@@ -85,7 +85,7 @@ export default async function Page() {
         </ActionForm>
         <details className="rounded-xl bg-forest-50 p-3 text-sm text-forest-600">
           <summary className="cursor-pointer font-semibold text-forest-800">Como pegar o endereço no Pushcut</summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 [overflow-wrap:anywhere]">
             <li>No app Pushcut, em <b>Notifications</b>, crie uma notificação (ex.: &quot;Nutra&quot;).</li>
             <li>Abra a notificação e copie o <b>Webhook URL</b> (https://api.pushcut.io/…/notifications/Nutra).</li>
             <li>Cole acima, salve e toque em <b>Testar</b>.</li>
@@ -117,7 +117,7 @@ export default async function Page() {
               {n.body && <p className="text-sm text-forest-600">{n.body}</p>}
               <p className="mt-1 text-xs text-forest-400">{formatDateTime(n.createdAt)}</p>
             </div>
-            {!n.readAt && <ActionForm action={markReadAction} submit="Lida" submitClass="text-xs font-semibold text-leaf-600 hover:underline" inline><input type="hidden" name="id" value={n.id} /></ActionForm>}
+            {!n.readAt && <ActionForm action={markReadAction} submit="Lida" submitClass="-m-2 p-3 text-xs font-semibold text-leaf-600 hover:underline" inline><input type="hidden" name="id" value={n.id} /></ActionForm>}
           </li>))}
         </ul>
       )}

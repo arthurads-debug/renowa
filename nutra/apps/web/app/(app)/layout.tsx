@@ -4,6 +4,7 @@ import { NutraLogo } from '@/components/brand/logo';
 import { Icon } from '@/components/ui/icons';
 import { SidebarNav } from '@/components/ui/sidebar-nav';
 import { MobileTabs, MobileTop } from '@/components/ui/mobile-nav';
+import { ScrollActive } from '@/components/ui/scroll-active';
 import { ThemeToggle } from '@/components/ui/theme-picker';
 import { importantUnread, myOpenTasks, unreadCount } from '@nutra/domain';
 import { appContext, asCurrentUser, screenRole, type AppContext } from '@/lib/session';
@@ -94,6 +95,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </main>
       </div>
       <MobileTabs nav={nav} unread={unread} />
+      <ScrollActive />
       <TableLabels />
       <ClaudiaDock canSetup={ctx.permissions.has('ai.manage')} tasks={tasks} unread={alerts} />
     </div>

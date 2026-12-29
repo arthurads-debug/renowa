@@ -21,13 +21,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     listPayments(tx, ctx.org.organizationId, { reconciled: done ? 'yes' : 'no', limit: LIMIT, offset: (page - 1) * LIMIT }));
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Financeiro" title="Conciliação" description="Confira cada recebimento no extrato do banco ou da maquininha e marque como conciliado. A leitura automática de extrato ainda não está integrada.">
-        <nav className="flex flex-wrap gap-1 rounded-xl bg-forest-50 p-1">
-          <Link href="?aba=pendentes" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${!done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>A conciliar</Link>
-          <Link href="?aba=conciliados" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>Conciliados</Link>
-        </nav>
-      </PageHeader>
+      <PageHeader eyebrow="Financeiro" title="Conciliação" description="Confira cada recebimento no extrato do banco ou da maquininha e marque como conciliado. A leitura automática de extrato ainda não está integrada." />
       <FinanceNav current="/financeiro/conciliacao" permissions={ctx.permissions} />
+      <nav aria-label="Situação" className="flex w-fit flex-wrap gap-1 rounded-xl bg-forest-50 p-1">
+        <Link href="?aba=pendentes" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${!done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>A conciliar</Link>
+        <Link href="?aba=conciliados" className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${done ? 'bg-white text-forest-900 shadow' : 'text-forest-400'}`}>Conciliados</Link>
+      </nav>
       {rows.length === 0 ? <EmptyState title={done ? 'Nada conciliado ainda' : 'Tudo conciliado'} text={done ? 'Os recebimentos conferidos aparecem aqui.' : 'Não há recebimentos esperando conferência.'} /> : (
         <>
           <p className="text-sm text-forest-500">{total} recebimento(s) · <b className="text-forest-900">{formatBRL(totalCents)}</b></p>
@@ -45,7 +44,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                     {done ? (
                       <div className="flex flex-wrap items-center gap-2 text-xs text-forest-500">
                         <span>{r.reconciledAt && formatDateTime(r.reconciledAt)} · {r.reconciledByName ?? '—'}{r.reconciliationNote && <> · {r.reconciliationNote}</>}</span>
-                        <ActionForm action={reconcileAction} submit="Desfazer" submitClass="text-xs font-semibold text-forest-400 hover:text-red-600" inline>
+                        <ActionForm action={reconcileAction} submit="Desfazer" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-forest-400 hover:text-red-600" inline>
                           <input type="hidden" name="paymentId" value={r.id} /><input type="hidden" name="reconciled" value="0" />
                         </ActionForm>
                       </div>

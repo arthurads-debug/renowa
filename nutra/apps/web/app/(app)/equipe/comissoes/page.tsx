@@ -63,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                   <input name="ratePercent" required placeholder="% ex.: 5" className="input w-24" aria-label="Taxa (%)" />
                   <input type="date" name="effectiveFrom" required defaultValue={businessDate()} className="input w-40" aria-label="Vale a partir de" />
                 </ActionForm>
-                <ActionForm action={planActiveAction} submit={p.active ? 'Desativar' : 'Ativar'} submitClass="text-xs font-semibold text-forest-400 hover:underline" inline>
+                <ActionForm action={planActiveAction} submit={p.active ? 'Desativar' : 'Ativar'} submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-forest-400 hover:underline" inline>
                   <input type="hidden" name="planId" value={p.id} /><input type="hidden" name="active" value={p.active ? '0' : '1'} />
                 </ActionForm>
               </div>

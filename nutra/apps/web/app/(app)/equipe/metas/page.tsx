@@ -106,7 +106,7 @@ export default async function Page() {
               <div className="mt-3"><Progress value={g.actual} max={g.target} /></div>
               <div className="mt-2 flex items-center justify-between text-xs text-forest-400">
                 <span>{fmt(g.metric, g.actual)} de {fmt(g.metric, g.target)}{g.recurrence === 'daily' ? ' hoje' : ''}</span>
-                <ActionForm action={deleteGoalAction} submit="Remover" submitClass="font-semibold text-red-600 hover:underline" inline confirm={`Remover a meta ${g.name}?`}><input type="hidden" name="id" value={g.id} /></ActionForm>
+                <ActionForm action={deleteGoalAction} submit="Remover" submitClass="max-lg:-my-2 max-lg:py-3 font-semibold text-red-600 hover:underline" inline confirm={`Remover a meta ${g.name}?`}><input type="hidden" name="id" value={g.id} /></ActionForm>
               </div>
             </li>);
         })}</ul>

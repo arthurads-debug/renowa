@@ -98,7 +98,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {canManage && !ctx.org.isDemo && (
           <details className="group rounded-xl border border-forest-100 p-4" open={!embedded && !legacyToken}>
             <summary className="cursor-pointer text-sm font-semibold text-forest-800">Número do próprio Business Manager (token de usuário do sistema)</summary>
-            <p className="mt-2 text-sm text-forest-500">Use quando a janela da Meta disser que o portfólio não pode integrar clientes, ou quando o número é da mesma empresa dona do app. No Business Manager: Usuários do sistema › adicionar (Admin) › atribuir a conta do WhatsApp com controle total e o app RENOWA IMOB › Gerar token com <b>whatsapp_business_management</b> e <b>whatsapp_business_messaging</b>, validade &quot;Nunca&quot;. O token vai direto para o cofre e não aparece de novo.</p>
+            <p className="mt-2 break-words text-sm text-forest-500">Use quando a janela da Meta disser que o portfólio não pode integrar clientes, ou quando o número é da mesma empresa dona do app. No Business Manager: Usuários do sistema › adicionar (Admin) › atribuir a conta do WhatsApp com controle total e o app RENOWA IMOB › Gerar token com <b>whatsapp_business_management</b> e <b>whatsapp_business_messaging</b>, validade &quot;Nunca&quot;. O token vai direto para o cofre e não aparece de novo.</p>
             <ActionForm action={connectWhatsappTokenAction} submit={wa.phoneNumberId ? 'Trocar pelo número do token' : 'Conectar com o token'} className="mt-3 space-y-2" reset>
               <label className="label block">Token do usuário do sistema
                 <input name="token" type="password" autoComplete="off" spellCheck={false} required className="input mt-1" placeholder="EAA…" /></label>
@@ -350,8 +350,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
   return (
     <div className="space-y-6">
-      <Link href="/admin/integracoes" className="inline-flex items-center gap-1 text-sm font-medium text-forest-500 hover:text-forest-900">← Integrações</Link>
-      <header className="flex flex-wrap items-center gap-4">
+      <Link href="/admin/integracoes" className="inline-flex items-center gap-1 text-sm font-medium text-forest-500 hover:text-forest-900 max-lg:hidden">← Integrações</Link>
+      <header className="flex flex-wrap items-start gap-4 lg:items-center">
         <IntegrationMark k={key} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2"><h1 className="page-title">{item.name}</h1><StatePill state={item.state} /></div>

@@ -155,7 +155,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                   <td>
                     <details>
                       <summary className="cursor-pointer whitespace-nowrap text-xs font-semibold text-leaf-600">{r.tracked ? 'Contar / configurar' : 'Fazer contagem'}</summary>
-                      <div className="mt-3 min-w-[420px] space-y-3">
+                      <div className="mt-3 space-y-3 text-left sm:min-w-[420px]">
                         {!from123.has(r.productId) && <CountForm productId={r.productId} current={r.quantity} first={!r.tracked} />}
                         {r.tracked && <SettingsForm productId={r.productId} min={r.minQuantity} lead={r.leadDays} />}
                       </div>

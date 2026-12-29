@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
                 <ul className="mb-3 space-y-1 text-sm">{board.stages.map((s) => (
                   <li key={s.id} className="flex items-center justify-between rounded-lg bg-forest-50 px-3 py-1.5">
                     <span>{s.name} <span className="text-xs text-forest-400">({s.kind === 'open' ? 'aberta' : s.kind === 'won' ? 'ganho' : 'perdido'})</span></span>
-                    {s.deals.length === 0 && <ActionForm action={removeStageAction} submit="Remover" submitClass="text-xs font-semibold text-red-600 hover:underline" inline confirm={`Remover a etapa ${s.name}?`}>
+                    {s.deals.length === 0 && <ActionForm action={removeStageAction} submit="Remover" submitClass="max-lg:-my-2 max-lg:py-3 text-xs font-semibold text-red-600 hover:underline" inline confirm={`Remover a etapa ${s.name}?`}>
                       <input type="hidden" name="stageId" value={s.id} /></ActionForm>}
                   </li>))}
                 </ul>

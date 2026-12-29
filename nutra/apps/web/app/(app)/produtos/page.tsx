@@ -40,7 +40,7 @@ export default async function Page() {
                   : <Link href={`/estoque?produto=${p.id}#p-${p.id}`} className={`font-semibold hover:underline ${p.stock <= 0 ? 'text-red-600' : 'text-forest-900'}`}>{p.stock}</Link>}</td>
                 <td>{p.active ? <Tone tone="ok">Ativo</Tone> : <Tone tone="muted">Inativo</Tone>}</td>
                 {canManage && <td><details><summary className="cursor-pointer text-xs font-semibold text-leaf-600">Editar</summary>
-                  <div className="mt-3 min-w-[560px]"><ProductForm p={p} /></div></details></td>}
+                  <div className="mt-3 text-left sm:min-w-[560px]"><ProductForm p={p} /></div></details></td>}
               </tr>))}
             </tbody>
           </table>

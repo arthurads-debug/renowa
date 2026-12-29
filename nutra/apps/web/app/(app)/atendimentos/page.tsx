@@ -71,14 +71,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             {BOXES[k]}{k === 'queue' && s.queue > 0 && <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 text-[11px] text-white">{s.queue}</span>}
           </Link>))}
         </nav>
-        <form className="flex flex-wrap gap-2">
+        <form className="flex flex-wrap gap-2 max-sm:w-full">
           <input type="hidden" name="caixa" value={box} />
           {seeAll && (
-            <select name="atendente" defaultValue={assignee ?? ''} className="input w-44" aria-label="Atendente">
+            <select name="atendente" defaultValue={assignee ?? ''} className="input sm:w-44" aria-label="Atendente">
               <option value="">Todos os atendentes</option>{data.members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
             </select>
           )}
-          <input name="q" defaultValue={sp.q} placeholder="Nome ou telefone" className="input w-48" aria-label="Buscar" />
+          <input name="q" defaultValue={sp.q} placeholder="Nome ou telefone" className="input min-w-0 max-sm:flex-1 sm:w-48" aria-label="Buscar" />
           <button className="btn-secondary">Buscar</button>
         </form>
       </div>

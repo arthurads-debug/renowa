@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useChartWidth } from '@/components/ui/use-chart-width';
 import Link from 'next/link';
 import type { TrafficAd, TrafficDashboard as Data, TrafficTotals } from '@nutra/domain';
 
@@ -141,24 +142,24 @@ function Panel({ i, title, aside, children }: { i: number; title: string; aside?
 /** Investido × faturado por dia, com a linha se desenhando e leitura ao passar o mouse. */
 export function DailyChart({ days }: { days: { day: string; spend: number; revenue: number; orders: number }[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720; const H = 280; const P = { l: 4, r: 4, t: 12, b: 24 };
+  const ref = useRef<SVGSVGElement>(null);
+  const W = useChartWidth(ref, 720); const H = W < 480 ? 210 : 280; const P = { l: 4, r: 4, t: 12, b: 24 };
   const max = Math.max(1, ...days.map((d) => Math.max(d.spend, d.revenue)));
   const x = (i: number) => P.l + (days.length <= 1 ? (W - P.l - P.r) / 2 : (i / (days.length - 1)) * (W - P.l - P.r));
   const y = (v: number) => P.t + (1 - v / max) * (H - P.t - P.b);
   const path = (k: 'spend' | 'revenue') => days.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(d[k]).toFixed(1)}`).join(' ');
   const area = (k: 'spend' | 'revenue') => `${path(k)} L${x(days.length - 1)},${H - P.b} L${x(0)},${H - P.b} Z`;
-  const ref = useRef<SVGSVGElement>(null);
   const onMove = (e: React.PointerEvent) => {
     const r = ref.current?.getBoundingClientRect(); if (!r || days.length === 0) return;
     const i = Math.round(((((e.clientX - r.left) / r.width) * W - P.l) / (W - P.l - P.r)) * (days.length - 1));
     setHover(Math.max(0, Math.min(days.length - 1, i)));
   };
-  const step = Math.max(1, Math.ceil(days.length / 6));
+  const step = Math.max(1, Math.ceil(days.length / (W < 480 ? 4 : 6)));
   const h = hover !== null ? days[hover] : null;
   const hasRevenue = days.some((d) => d.revenue > 0);
   return (
     <div className="relative">
-      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-[280px] w-full touch-none" onPointerMove={onMove} onPointerLeave={() => setHover(null)}
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="w-full touch-none" style={{ height: H }} onPointerMove={onMove} onPointerLeave={() => setHover(null)}
         role="img" aria-label="Investido e faturado por dia">
         <defs>
           <linearGradient id="tdRev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={K.lime} stopOpacity=".55" /><stop offset="1" stopColor={K.lime} stopOpacity="0" /></linearGradient>
@@ -355,7 +356,7 @@ export function TrafficDashboard({ data, today, accounts, lastSync, connectHref 
 
       {accounts === 0 && connectHref && (
         <Link href={connectHref} className="td-in flex items-center justify-between gap-3 rounded-2xl border border-lime-300 bg-lime-50 px-4 py-3 text-sm text-forest-800" style={css({ '--i': 1 })}>
-          Conecte a conta de anúncios para o investimento entrar sozinho todo dia. <span className="font-semibold text-leaf-700">Conectar →</span>
+          Conecte a conta de anúncios para o investimento entrar sozinho todo dia. <span className="shrink-0 whitespace-nowrap font-semibold text-leaf-700">Conectar →</span>
         </Link>
       )}
 

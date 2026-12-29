@@ -17,7 +17,7 @@ export default async function Page() {
         description="Tudo o que o Nutra conversa com outros sistemas fica aqui. Clique em um cartão para conectar ou ver o passo a passo." />
 
       <section className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 sm:text-sm">Funcionando</p><p className="mt-1 text-2xl font-bold text-forest-900">{connected} <span className="text-base font-medium text-forest-300">de {items.length}</span></p></div>
+        <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 max-[359px]:text-[11px] sm:text-sm">Funcionando</p><p className="mt-1 text-2xl font-bold text-forest-900">{connected} <span className="text-base font-medium text-forest-300">de {items.length}</span></p></div>
         <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 sm:text-sm">Prontas</p><p className="mt-1 text-2xl font-bold text-sky-700">{items.filter((i) => i.state === 'ready').length}</p></div>
         <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 sm:text-sm">Pendentes</p><p className={`mt-1 text-2xl font-bold ${todo.some((i) => i.state !== 'ready') ? 'text-amber-600' : 'text-forest-900'}`}>{items.filter((i) => i.state === 'pending' || i.state === 'error').length}</p></div>
       </section>

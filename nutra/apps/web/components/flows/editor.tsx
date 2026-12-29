@@ -50,6 +50,7 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
   const [settings, setSettingsState] = useState<FlowSettings>(flow.settings);
   const [side, setSide] = useState<Side>('props');
   const [palette, setPalette] = useState(true);
+  useEffect(() => { if (window.matchMedia('(max-width: 1023px)').matches) setPalette(false); }, []); // no celular a biblioteca cobriria o desenho
   const [query, setQuery] = useState('');
   const [name, setName] = useState(flow.name);
   const [serverIssues, setServerIssues] = useState<FlowIssue[] | null>(null);
@@ -257,30 +258,30 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
   }, [query]);
 
   const SAVE_TEXT = { saved: save.at ? `Salvo ${fmt(save.at)}` : 'Salvo', dirty: 'Alterações não salvas…', saving: 'Salvando…', error: save.msg ?? 'Erro ao salvar', conflict: save.msg ?? 'Conflito' }[save.state];
-  const iconBtn = 'grid h-8 w-8 place-items-center rounded-lg text-forest-500 transition hover:bg-forest-50 hover:text-forest-900 disabled:opacity-30';
+  const iconBtn = 'grid h-8 w-8 place-items-center max-lg:h-10 max-lg:w-10 rounded-lg text-forest-500 transition hover:bg-forest-50 hover:text-forest-900 disabled:opacity-30';
 
   return (
-    <div className="flex h-[calc(100dvh-9rem)] min-h-[620px] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_1px_2px_rgba(14,33,27,.04)]">
+    <div className="flex h-[calc(100dvh-9rem)] min-h-[620px] flex-col max-lg:h-auto overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_1px_2px_rgba(14,33,27,.04)]">
       {/* Barra superior */}
       <div className="flex flex-wrap items-center gap-2 border-b border-forest-100 px-3 py-2">
         <Link href="/automacoes/fluxos" className="text-xs font-semibold text-forest-400 hover:text-forest-800">← Fluxos</Link>
-        <input aria-label="Nome do fluxo" className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1 text-[15px] font-semibold text-forest-950 outline-none hover:bg-forest-50 focus:bg-forest-50" value={name} disabled={readOnly}
+        <input aria-label="Nome do fluxo" className="min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1 text-[15px] font-semibold text-forest-950 max-lg:order-first max-lg:basis-full max-lg:text-lg outline-none hover:bg-forest-50 focus:bg-forest-50" value={name} disabled={readOnly}
           onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         <span className={`badge ${flow.status === 'active' ? 'bg-leaf-50 text-leaf-700' : flow.status === 'paused' ? 'bg-amber-50 text-amber-700' : 'bg-forest-50 text-forest-600'}`}>
           {{ active: 'Ativo', paused: 'Pausado', draft: 'Rascunho', archived: 'Arquivado' }[flow.status] ?? flow.status}{flow.version ? ` · v${flow.version}` : ''}
         </span>
         <span className={`text-[11.5px] ${save.state === 'error' || save.state === 'conflict' ? 'font-semibold text-red-600' : 'text-forest-400'}`}>{readOnly ? 'Somente leitura' : SAVE_TEXT}</span>
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 max-lg:w-full max-lg:flex-wrap max-lg:gap-1.5 lg:ml-auto">
           <button type="button" title="Desfazer (⌘Z)" className={iconBtn} disabled={readOnly || !hist.current.past.length} onClick={undo}><Undo2 size={16} /></button>
           <button type="button" title="Refazer (⇧⌘Z)" className={iconBtn} disabled={readOnly || !hist.current.future.length} onClick={redo}><Redo2 size={16} /></button>
           <button type="button" title="Copiar seleção (⌘C)" className={iconBtn} disabled={!selected.length} onClick={copy}><Copy size={16} /></button>
           <button type="button" title="Colar (⌘V)" className={iconBtn} disabled={readOnly} onClick={() => paste()}><ClipboardPaste size={16} /></button>
           <button type="button" title="Organizar automaticamente" className={iconBtn} disabled={readOnly || !nodes.length} onClick={layout}><LayoutGrid size={16} /></button>
           <a title="Exportar arquivo" className={iconBtn} href={`/nutra/automacoes/fluxos/${flow.id}/exportar`}><Download size={16} /></a>
-          <span className="mx-1 h-5 w-px bg-forest-100" />
-          <button type="button" className="btn-secondary !px-3 !py-1.5" disabled={pending} onClick={validate}><ShieldCheck size={15} /> Validar</button>
-          {perms.test && <button type="button" className="btn-secondary !px-3 !py-1.5" onClick={() => setSide('test')}><FlaskConical size={15} /> Testar</button>}
-          {perms.publish && !readOnly && <button type="button" className="btn !px-3 !py-1.5" disabled={pending} onClick={() => setPublishing(true)}><Rocket size={15} /> Publicar</button>}
+          <span className="mx-1 h-5 w-px bg-forest-100 max-lg:h-0 max-lg:w-full" />
+          <button type="button" className="btn-secondary !px-3 !py-1.5 max-lg:flex-1 max-lg:!px-1.5" disabled={pending} onClick={validate}><ShieldCheck size={15} /> Validar</button>
+          {perms.test && <button type="button" className="btn-secondary !px-3 !py-1.5 max-lg:flex-1 max-lg:!px-1.5" onClick={() => setSide('test')}><FlaskConical size={15} /> Testar</button>}
+          {perms.publish && !readOnly && <button type="button" className="btn !px-3 !py-1.5 max-lg:flex-1 max-lg:!px-1.5" disabled={pending} onClick={() => setPublishing(true)}><Rocket size={15} /> Publicar</button>}
         </div>
       </div>
       {publishing && (
@@ -293,9 +294,9 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1">
-        {/* Canvas */}
-        <div className="relative min-w-0 flex-1" onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
+      <div className="flex min-h-0 flex-1 max-lg:flex-col">
+        {/* Canvas (no celular, em cima; o painel do bloco vem embaixo) */}
+        <div className="relative min-w-0 flex-1 max-lg:h-[52dvh] max-lg:flex-none" onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }} onDrop={onDrop}>
           <Ctx.Provider value={ctxValue}>
             <ReactFlow<BlockNode, LinkEdge>
               nodes={nodes} edges={edges} nodeTypes={NODE_TYPES}
@@ -309,13 +310,13 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
               fitView fitViewOptions={{ padding: 0.2, maxZoom: 1 }} proOptions={{ hideAttribution: true }}>
               <Background variant={BackgroundVariant.Dots} gap={18} size={1.4} color="#A9C4B7" />
               <Controls showInteractive={false} position="bottom-left" />
-              <MiniMap pannable zoomable position="bottom-right" nodeColor={(n) => ((n as BlockNode).data && byNode.get(n.id)?.some((i) => i.level === 'error') ? '#fca5a5' : '#80C288')} maskColor="rgba(14,33,27,.06)" />
+              <MiniMap className="max-lg:!hidden" pannable zoomable position="bottom-right" nodeColor={(n) => ((n as BlockNode).data && byNode.get(n.id)?.some((i) => i.level === 'error') ? '#fca5a5' : '#80C288')} maskColor="rgba(14,33,27,.06)" />
               <Panel position="top-left">
                 {palette ? (
-                  <div className="flex max-h-[calc(100dvh-16rem)] w-60 flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white/95 shadow-lg backdrop-blur">
+                  <div className="flex max-h-[calc(100dvh-16rem)] w-60 max-lg:max-h-[44dvh] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white/95 shadow-lg backdrop-blur">
                     <div className="flex items-center gap-1.5 border-b border-forest-100 px-2.5 py-2">
                       <Search size={14} className="text-forest-300" />
-                      <input className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-forest-300" placeholder="Buscar bloco…" value={query} onChange={(e) => setQuery(e.target.value)} />
+                      <input className="min-w-0 flex-1 bg-transparent text-[13px] outline-none max-lg:text-base placeholder:text-forest-300" placeholder="Buscar bloco…" value={query} onChange={(e) => setQuery(e.target.value)} />
                       <button type="button" aria-label="Fechar biblioteca" className="text-forest-300 hover:text-forest-700" onClick={() => setPalette(false)}><X size={14} /></button>
                     </div>
                     <div className="nowheel overflow-auto p-1.5">
@@ -345,10 +346,10 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
         </div>
 
         {/* Painel lateral */}
-        <aside className="flex w-[340px] shrink-0 flex-col border-l border-forest-100 bg-white">
+        <aside className="flex w-[340px] shrink-0 flex-col border-l max-lg:w-full max-lg:border-l-0 max-lg:border-t border-forest-100 bg-white">
           <div className="flex gap-0.5 overflow-x-auto border-b border-forest-100 p-1.5">
             {([['props', 'Bloco'], ['settings', 'Fluxo'], ...(perms.test ? [['test', 'Testar']] : []), ['issues', `Validação${errors ? ` (${errors})` : ''}`], ['versions', 'Versões']] as [Side, string][]).map(([k, l]) => (
-              <button key={k} type="button" aria-current={side === k ? 'page' : undefined} className="tab !px-2.5 !py-1 !text-[12.5px]" onClick={() => setSide(k)}>{l}</button>))}
+              <button key={k} type="button" aria-current={side === k ? 'page' : undefined} className="tab !px-2.5 !py-1 !text-[12.5px] max-lg:shrink-0 max-lg:!py-2.5" onClick={() => setSide(k)}>{l}</button>))}
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-auto p-3">
             {side === 'props' && (one ? <Props key={one.id} node={one} ctx={ctxValue} issues={byNode.get(one.id) ?? []} />
@@ -359,7 +360,7 @@ function Editor({ flow, options, versions, perms }: { flow: EditorFlow; options:
                       <button type="button" className="btn-secondary !py-1.5 !text-red-600" onClick={() => { snapshot(); const ids = new Set(selected.map((n) => n.id)); setNodes((ns) => ns.filter((n) => !ids.has(n.id))); }}><Trash size={14} /> Apagar</button></div>}
                   </> : <>
                     <p>Clique num bloco para editar. Arraste de uma saída (à direita do bloco) até outro bloco para ligar.</p>
-                    <ul className="list-disc pl-4 text-[12px] text-forest-400">
+                    <ul className="list-disc pl-4 text-[12px] text-forest-400 max-lg:hidden">
                       <li>Shift + arrastar no canvas: selecionar vários</li><li>⌘C / ⌘V / ⌘D: copiar, colar, duplicar</li><li>⌘Z / ⇧⌘Z: desfazer e refazer</li><li>Delete: apagar seleção</li>
                     </ul>
                   </>}

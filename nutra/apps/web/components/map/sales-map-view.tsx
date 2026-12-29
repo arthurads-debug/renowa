@@ -87,29 +87,33 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         <section id="mapa" className="relative overflow-hidden rounded-2xl bg-[#0F241D] shadow-lg ring-1 ring-black/5">
-          <div className="absolute left-3 top-3 z-10 flex flex-wrap gap-1.5" role="group" aria-label="Mostrar no mapa">
+          {/* no celular os dois grupos dividem as mesmas linhas, sem um cobrir o outro */}
+          <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap gap-1.5 sm:contents">
+          <div className="contents sm:absolute sm:left-3 sm:top-3 sm:z-10 sm:flex sm:flex-wrap sm:gap-1.5" role="group" aria-label="Mostrar no mapa">
             {FILTERS.map((f) => (
               <button key={f.key} type="button" onClick={() => setFilter(f.key)} aria-pressed={filter === f.key}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur transition ${filter === f.key ? 'border-lime-300/70 bg-lime-300/15 text-lime-100' : 'border-white/10 bg-white/5 text-white/60 hover:text-white'}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur transition max-sm:py-2 ${filter === f.key ? 'border-lime-300/70 bg-lime-300/15 text-lime-100' : 'border-white/10 bg-white/5 text-white/60 hover:text-white'}`}>
                 {f.color && <i className="h-2 w-2 rounded-full" style={{ background: f.color }} />}{f.label}
               </button>
             ))}
           </div>
-          <div className="absolute right-3 top-3 z-10 flex gap-1.5">
-            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 1.6, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Globo</button>
-            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 3.3, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Brasil</button>
+          <div className="contents sm:absolute sm:right-3 sm:top-3 sm:z-10 sm:flex sm:gap-1.5">
+            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 1.6, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 max-sm:py-2 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Globo</button>
+            <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 3.3, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 max-sm:py-2 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Brasil</button>
+          </div>
           </div>
           <SalesMapGL sales={sales} filter={filter} focus={focus} selectedId={selected[0] ?? null} onSelect={setSelected} className="h-[480px] sm:h-[600px]" />
           {sel[0] ? (
             // no celular o painel fica abaixo do mapa: um resumo da venda aparece aqui mesmo
-            <a href="#venda" className="absolute bottom-3 left-3 right-14 z-10 flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-white backdrop-blur xl:hidden">
+            <a href="#venda" className="absolute bottom-3 left-3 right-14 z-10 flex max-sm:bottom-[52px] items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-white backdrop-blur xl:hidden">
               <i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR[sel[0].cat] }} />
               <span className="min-w-0 flex-1 truncate"><b>Pedido #{sel[0].number}</b>{sel[0].customer ? ` · ${sel[0].customer}` : ''} · {formatBRL(sel[0].totalCents)}{sel.length > 1 ? ` · +${sel.length - 1}` : ''}</span>
               <span className="shrink-0 font-semibold text-lime-200">Detalhes ↓</span>
             </a>
           ) : (
-            <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[70%] rounded-md bg-black/45 px-2 py-1 text-[11px] text-white/60 backdrop-blur">
-              Arraste para mover · role ou pince para aproximar até a rua · clique numa venda para ver o pedido
+            <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[70%] rounded-md max-sm:bottom-[52px] bg-black/45 px-2 py-1 text-[11px] text-white/60 backdrop-blur">
+              <span className="sm:hidden">Toque numa venda para ver o pedido</span>
+              <span className="max-sm:hidden">Arraste para mover · role ou pince para aproximar até a rua · clique numa venda para ver o pedido</span>
             </div>
           )}
         </section>
@@ -155,9 +159,9 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
               <h2 className="font-semibold text-forest-900">Como ler o mapa</h2>
               <p>Cada ponto é uma venda, na cor da situação do pedido:</p>
               <ul className="space-y-1">
-                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.delivered }} />Entregue</li>
-                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.transit }} />A enviar ou a caminho (aguardando envio, postado, em trânsito, saiu para entrega, aguardando retirada)</li>
-                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: STATUS_COLOR.frustrated }} />Frustrado (não pagou, devolvido ou estornado)</li>
+                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR.delivered }} />Entregue</li>
+                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR.transit }} />A enviar ou a caminho (aguardando envio, postado, em trânsito, saiu para entrega, aguardando retirada)</li>
+                <li className="flex items-center gap-2"><i className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: STATUS_COLOR.frustrated }} />Frustrado (não pagou, devolvido ou estornado)</li>
               </ul>
               <p>De longe, as vendas próximas viram um círculo com o total: verde quando quase todas pagam, vermelho quando muitas frustram. Aproxime para separar as vendas, até ver as ruas.</p>
               <p className="text-xs text-forest-400">Ponto com borda clara: endereço localizado na rua. Borda escura: local aproximado (CEP ou centro da cidade) enquanto o endereço é localizado.</p>

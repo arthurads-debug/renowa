@@ -9,9 +9,9 @@ export function LegalPage({ title, children }: { title: string; children: React.
   return (
     <div className="min-h-screen bg-gradient-to-b from-lime-50 via-white to-white text-forest-900">
       <header className="border-b border-forest-100">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
           <Link href="/login"><NutraLogo size={28} /></Link>
-          <nav className="flex gap-4 text-sm text-forest-700">
+          <nav className="flex gap-4 whitespace-nowrap text-sm text-forest-700">
             <Link href="/privacidade" className="hover:underline">Privacidade</Link>
             <Link href="/exclusao-de-dados" className="hover:underline">Exclusão de dados</Link>
           </nav>

@@ -81,7 +81,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                       {r.externalCode && <span className="font-mono">{r.externalSource === '123log' ? '123log' : 'AfterPay'} {r.externalCode}</span>}
                     </p>
                   </div>
-                  <div className="text-right">
+                  <div className="sm:text-right">
                     <p className={`text-xl font-extrabold tabular-nums ${late ? 'text-red-600' : 'text-forest-900'}`}>{formatBRL(r.balanceCents)}</p>
                     <p className="text-[11px] text-forest-400">em aberto{r.receivedCents > 0 && <> · de {formatBRL(r.totalCents)}</>}</p>
                   </div>

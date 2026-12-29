@@ -22,13 +22,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const today = businessDate();
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Financeiro" title="Pedidos frustrados" description="Entregues e não pagos. Para marcar um pedido como frustrado, use Receber de clientes. Se o cliente pagar depois, confirme o pagamento aqui: o pedido sai da lista.">
-        <form className="flex gap-2">
-          <input name="q" defaultValue={sp.q} placeholder="Nº do pedido ou cliente" className="input w-56" aria-label="Buscar" />
-          <button className="btn-secondary">Buscar</button>
-        </form>
-      </PageHeader>
+      <PageHeader eyebrow="Financeiro" title="Pedidos frustrados" description="Entregues e não pagos. Para marcar um pedido como frustrado, use Receber de clientes. Se o cliente pagar depois, confirme o pagamento aqui: o pedido sai da lista." />
       <FinanceNav current="/financeiro/frustrados" permissions={ctx.permissions} />
+      <form className="flex gap-2">
+        <input name="q" defaultValue={sp.q} placeholder="Nº do pedido ou cliente" className="input min-w-0 max-sm:flex-1 sm:w-56" aria-label="Buscar" />
+        <button className="btn-secondary">Buscar</button>
+      </form>
       {rows.length === 0 ? <EmptyState title="Nenhum pedido frustrado" text="Pedidos entregues e não pagos, marcados como frustrados, aparecem aqui." /> : (
         <>
           <p className="text-sm text-forest-500">{total} pedido(s) · <b className="text-red-600">{formatBRL(totalCents)}</b> não recebidos</p>

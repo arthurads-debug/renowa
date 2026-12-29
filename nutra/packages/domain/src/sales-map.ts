@@ -40,6 +40,13 @@ export async function salesMap(tx: Tx, org: string, raw: unknown): Promise<Sales
   };
 }
 
+/** Estados onde já houve venda, em qualquer data (sigla → pedidos confirmados). */
+export async function salesStates(tx: Tx, org: string): Promise<Record<string, number>> {
+  await requirePermission(tx, org, 'reports.read');
+  const r = (await guard(tx.query<{ m: Record<string, unknown> }>('select public.sales_states($1) as m', [org]))).rows[0]!.m;
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, n(v)]));
+}
+
 /** Uma venda no mapa (um pedido enviado). Nome e endereço vêm nulos para quem não pode vê-los. */
 export interface MapSale {
   id: string; number: number; cat: 'delivered' | 'transit' | 'frustrated'; logistics: string; financial: string;

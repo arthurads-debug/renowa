@@ -636,3 +636,12 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Vendas do período em destaque, com barras por dia, semana ou mês e o melhor aceso; em um dia só, os últimos 14 dias | ✅ | `components/home/overview.tsx`, `visao-geral/page.tsx` |
 | “Onde está o dinheiro destas vendas”: cada real vendido pela situação do pedido (mesma conta do Funil; aparece para quem vê relatórios) | ✅ | `salesFunnelReport` |
 | Entregas em bloquinhos, mais vendidos, quem vendeu e o que está em aberto; links só para o que a pessoa pode abrir | ✅ | `components/home/overview.tsx` |
+
+## Mapa de vendas: Brasil em destaque (28/12/2026) — ✅ código e testes · 🟡 falta publicar
+
+| Item | Situação | Onde |
+|---|---|---|
+| Brasil mais claro que o resto do mundo, com contorno; de perto a pintura some e ficam as ruas | ✅ | `components/map/sales-map-gl.tsx` |
+| Estado que já teve venda (qualquer data) em outra cor, com legenda | ✅ | `20261228000900_sales_states`, `salesStates` |
+| País de fora acende sozinho quando uma venda cai nele | ✅ regra e teste · 🟡 o cadastro e a busca de endereço de hoje só atendem o Brasil | `lib/geo-shape.ts` |
+| Contornos: Natural Earth (domínio público), 1:50 mi no Brasil e vizinhos, 1:110 mi no resto | ✅ | `components/map/brasil.json`, `paises.json` |

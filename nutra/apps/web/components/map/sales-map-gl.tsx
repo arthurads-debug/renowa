@@ -3,13 +3,17 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef } from 'react';
 import type { ExpressionSpecification, GeoJSONSource, Map as MLMap, MapGeoJSONFeature, Popup, StyleSpecification } from 'maplibre-gl';
 import type { MapSale } from '@nutra/domain';
+import { countryOf, isAbroad, type Country, type Shape } from '@/lib/geo-shape';
 
 /**
  * Mapa de vendas: globo que, ao aproximar, vira o mapa das ruas (MapLibre + OpenFreeMap, dados do OpenStreetMap).
  * Cada venda é um ponto; de longe, as vendas próximas se juntam num grupo com o total, colorido pela parcela de frustrados.
+ * O Brasil fica em destaque, com os estados que já venderam em outra cor; país de fora só acende quando recebe uma venda.
  * Venda sem endereço localizado na rua fica perto do CEP/centro da cidade (posição fixa pelo id) e com borda escura.
  */
 export const STATUS_COLOR = { delivered: '#6CC24A', transit: '#F2B544', frustrated: '#EF5350' } as const;
+/** Brasil e lugares que já venderam (o resto do mundo fica na cor da terra). */
+export const PLACE_COLOR = { brazil: '#23503F', sold: '#357A4B', line: '#B4E07A' } as const;
 export type MapFilter = 'all' | 'delivered' | 'transit' | 'frustrated';
 export interface MapFocus { lat: number; lng: number; zoom: number; key: number }
 
@@ -18,11 +22,14 @@ const BRAZIL: [number, number] = [-52, -14.5];
 
 /** Paleta da marca aplicada ao estilo escuro do OpenFreeMap (ids das camadas lidos do estilo publicado). */
 const C = {
-  land: '#12302A', water: '#0A1A15', green: '#163A30', building: '#1A4034', buildingLine: '#24503F',
+  land: '#0F2822', water: '#0A1A15', green: '#163A30', building: '#1A4034', buildingLine: '#24503F',
   roadMinor: '#1E4536', roadMajor: '#2C5D48', roadCase: 'rgba(170,230,140,0.16)', motorway: '#3F7D5C',
   boundary: 'rgba(190,240,120,0.45)', boundaryState: 'rgba(190,240,120,0.22)', text: '#B5DCC0', textDim: '#7FB394', halo: '#0A1A15',
 };
 function brandStyle(s: StyleSpecification): StyleSpecification {
+  // a água sobe para cima dos parques: os países pintados logo abaixo dela ganham o litoral certo
+  const w = s.layers.findIndex((l) => l.id === 'water'), at = s.layers.findIndex((l) => l.id === 'waterway');
+  if (w >= 0 && at > w) s.layers.splice(at - 1, 0, ...s.layers.splice(w, 1));
   for (const l of s.layers) {
     const p = ((l as { paint?: Record<string, unknown> }).paint ??= {}); const id = l.id;
     const set = (k: string, v: unknown) => { p[k] = v; };
@@ -57,6 +64,35 @@ function brandStyle(s: StyleSpecification): StyleSpecification {
   return s;
 }
 
+/** De perto as ruas e bairros contam a história: a pintura some aos poucos. */
+const fade = (v: number, from = 6, to = 9): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], from, v, to, 0];
+/** Só o continente ganha contorno: as ilhas da foz do Amazonas viravam uma mancha de luz vistas de longe. */
+const mainland = (s: Shape): Shape => (s.type === 'Polygon' ? s : { type: 'Polygon', coordinates: s.coordinates.reduce((a, p) => (p[0]!.length > a[0]!.length ? p : a)) });
+function paintPlaces(map: MLMap, brazil: { outline: Shape; states: unknown }, sold: string[]) {
+  const under = map.getLayer('water') ? 'water' : undefined;
+  map.addSource('brasil', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: mainland(brazil.outline) } as never });
+  map.addSource('estados', { type: 'geojson', data: brazil.states as never });
+  map.addSource('paises', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'paises-venda', type: 'fill', source: 'paises', paint: { 'fill-color': PLACE_COLOR.sold, 'fill-opacity': fade(1) } }, under);
+  map.addLayer({ id: 'brasil', type: 'fill', source: 'estados', paint: { 'fill-color': PLACE_COLOR.brazil, 'fill-opacity': fade(1) } }, under);
+  map.addLayer({ id: 'estados-venda', type: 'fill', source: 'estados', filter: ['in', ['get', 'uf'], ['literal', sold]], paint: { 'fill-color': PLACE_COLOR.sold, 'fill-opacity': fade(1) } }, under);
+  for (const src of ['paises', 'brasil']) {
+    map.addLayer({ id: `${src}-brilho`, type: 'line', source: src, layout: { 'line-join': 'round' }, paint: { 'line-color': PLACE_COLOR.line, 'line-width': 6, 'line-blur': 7, 'line-opacity': fade(0.24, 4.5, 7) } });
+    map.addLayer({ id: `${src}-linha`, type: 'line', source: src, layout: { 'line-join': 'round' }, paint: { 'line-color': PLACE_COLOR.line, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.8, 4, 1.3], 'line-opacity': fade(0.7, 4.5, 7) } });
+  }
+}
+/** Acende os países de fora que têm venda. A lista de contornos só é baixada se houver alguma. */
+async function lightAbroad(map: MLMap, sales: MapSale[], outline: Shape) {
+  const out = sales.filter((s) => isAbroad(s, outline));
+  let on: Country[] = [];
+  if (out.length) {
+    const all = (await import('./paises.json')).default.features as unknown as Country[];
+    const names = new Set(out.map((s) => countryOf([s.lng, s.lat], all)));
+    on = all.filter((c) => names.has(c.properties.name));
+  }
+  (map.getSource('paises') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: on } as never);
+}
+
 /** Desloca a venda aproximada de forma fixa (pelo id), para cada venda ser um ponto e não empilhar no centro. */
 function spot(s: MapSale): [number, number] {
   if (s.precision === 'address' || s.precision === 'street') return [s.lng, s.lat];
@@ -81,22 +117,24 @@ const share: ExpressionSpecification = ['/', ['get', 'f'], ['max', 1, ['+', ['ge
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const CAT_LABEL = { delivered: 'Entregue', transit: 'A enviar / a caminho', frustrated: 'Frustrado' } as const;
 
-export function SalesMapGL({ sales, filter, focus, selectedId, onSelect, className }: {
-  sales: MapSale[]; filter: MapFilter; focus: MapFocus | null; selectedId: string | null;
+export function SalesMapGL({ sales, sold, filter, focus, selectedId, onSelect, className }: {
+  sales: MapSale[]; sold: string[]; filter: MapFilter; focus: MapFocus | null; selectedId: string | null;
   onSelect: (ids: string[]) => void; className?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const ready = useRef(false);
-  const latest = useRef({ sales, filter, onSelect });
-  latest.current = { sales, filter, onSelect };
+  const outline = useRef<Shape | null>(null);
+  const latest = useRef({ sales, sold, filter, onSelect });
+  latest.current = { sales, sold, filter, onSelect };
 
   useEffect(() => {
     let cancelled = false; let popup: Popup | null = null;
     (async () => {
       const ml = await import('maplibre-gl');
       ml.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).href);
-      const style = brandStyle(await (await fetch(STYLE_URL)).json() as StyleSpecification);
+      const [raw, brazil] = await Promise.all([fetch(STYLE_URL).then((r) => r.json() as Promise<StyleSpecification>), import('./brasil.json').then((m) => m.default as unknown as { outline: Shape; states: unknown })]);
+      const style = brandStyle(raw);
       if (cancelled || !box.current) return;
       const map = new ml.Map({
         container: box.current, style, center: BRAZIL, zoom: 2.3, maxZoom: 18.5,
@@ -108,7 +146,8 @@ export function SalesMapGL({ sales, filter, focus, selectedId, onSelect, classNa
 
       map.on('error', (e) => console.error('[mapa]', e.error?.message));
       map.on('load', () => {
-        const { sales: s, filter: f } = latest.current;
+        const { sales: s, sold: ufs, filter: f } = latest.current;
+        paintPlaces(map, brazil, ufs); outline.current = brazil.outline; void lightAbroad(map, s, brazil.outline).catch((e) => console.error('[mapa]', (e as Error).message));
         map.addSource('sales', {
           type: 'geojson', data: salesGeoJSON(s, f), cluster: true, clusterMaxZoom: 14, clusterRadius: 44,
           clusterProperties: {
@@ -187,6 +226,17 @@ export function SalesMapGL({ sales, filter, focus, selectedId, onSelect, classNa
     const map = mapRef.current; if (!map || !ready.current) return;
     (map.getSource('sales') as GeoJSONSource | undefined)?.setData(salesGeoJSON(sales, filter));
   }, [sales, filter]);
+
+  // o período mudou ou entrou venda nova com a tela aberta
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready.current || !outline.current) return;
+    void lightAbroad(map, sales, outline.current).catch((e) => console.error('[mapa]', (e as Error).message));
+  }, [sales]);
+  const ufs = sold.join();
+  useEffect(() => {
+    const map = mapRef.current; if (!map || !ready.current) return;
+    map.setFilter('estados-venda', ['in', ['get', 'uf'], ['literal', ufs ? ufs.split(',') : []]]);
+  }, [ufs]);
 
   useEffect(() => {
     const map = mapRef.current; if (!map || !ready.current) return;

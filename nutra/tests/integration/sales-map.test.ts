@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@nutra/database';
 import {
-  addAddress, addMember, createCustomer, createOrder, createOrganization, executiveSummary, geoAddressPending, geoPending, salesMap, salesMapOrders, saveProduct, transitionOrder,
+  addAddress, addMember, createCustomer, createOrder, createOrganization, executiveSummary, geoAddressPending, geoPending, salesMap, salesMapOrders, salesStates, saveProduct, transitionOrder,
 } from '@nutra/domain';
 import { businessDate, ROLES } from '@nutra/shared';
 import { geocodeAddresses, geocodePending, type ServiceRun } from '../../apps/web/lib/geo-core';
@@ -120,6 +120,8 @@ d('Mapa de vendas e resumo executivo (Postgres real)', () => {
 
     const day = businessDate();
     const sales = await asUser(db, owner.id, (tx) => salesMapOrders(tx, org, { from: day, to: day }));
+    const uf = await asUser(db, mkt.id, (tx) => salesStates(tx, org)); expect(uf.PA).toBeGreaterThan(0); expect(uf.SP).toBeGreaterThan(0); expect(uf.AC).toBeUndefined();
+    await expect(asUser(db, seller.id, (tx) => salesStates(tx, org))).rejects.toMatchObject({ code: 'forbidden' });
     expect(sales).toHaveLength(5); // 6 confirmados (um ainda não enviado); "Lugar Nenhum" não tem ponto nem pelo CEP
     const sp = sales.filter((x) => x.city === 'São Paulo');
     expect(sp).toHaveLength(3);

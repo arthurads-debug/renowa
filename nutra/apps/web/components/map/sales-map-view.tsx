@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import type { MapSale, SalesMap } from '@nutra/domain';
 import { FINANCIAL_STATUS, LOGISTICS_STATUS, formatBRL, formatDateTime } from '@nutra/shared';
-import { STATUS_COLOR, type MapFilter, type MapFocus } from './sales-map-gl';
+import { UFS } from '@/lib/geo-shape';
+import { PLACE_COLOR, STATUS_COLOR, type MapFilter, type MapFocus } from './sales-map-gl';
 
 const SalesMapGL = dynamic(() => import('./sales-map-gl').then((m) => m.SalesMapGL), {
   ssr: false, loading: () => <div className="grid h-full place-items-center text-sm text-white/50">Carregando o mapa…</div>,
@@ -40,7 +41,8 @@ const PRECISION_LABEL: Record<MapSale['precision'], string> = {
 };
 const CAT_LABEL = { delivered: 'Entregue', transit: 'A enviar / a caminho', frustrated: 'Frustrado' } as const;
 
-export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[] }) {
+export function SalesMapView({ data, sales, sold }: { data: SalesMap; sales: MapSale[]; /** siglas dos estados que já venderam, em qualquer data */ sold: string[] }) {
+  const soldUfs = sold.filter((u) => UFS.has(u));
   const [filter, setFilter] = useState<MapFilter>('all');
   const [selected, setSelected] = useState<string[]>([]);
   const [focus, setFocus] = useState<MapFocus | null>(null);
@@ -102,7 +104,7 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
             <button type="button" onClick={() => setFocus({ lat: -14.5, lng: -52, zoom: 3.3, key: Date.now() })} className="rounded-full border border-white/10 bg-white/5 px-3 py-1 max-sm:py-2 text-xs font-semibold text-white/70 backdrop-blur transition hover:text-white">Brasil</button>
           </div>
           </div>
-          <SalesMapGL sales={sales} filter={filter} focus={focus} selectedId={selected[0] ?? null} onSelect={setSelected} className="h-[480px] sm:h-[600px]" />
+          <SalesMapGL sales={sales} sold={soldUfs} filter={filter} focus={focus} selectedId={selected[0] ?? null} onSelect={setSelected} className="h-[480px] sm:h-[600px]" />
           {sel[0] ? (
             // no celular o painel fica abaixo do mapa: um resumo da venda aparece aqui mesmo
             <a href="#venda" className="absolute bottom-3 left-3 right-14 z-10 flex max-sm:bottom-[52px] items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs text-white backdrop-blur xl:hidden">
@@ -112,6 +114,10 @@ export function SalesMapView({ data, sales }: { data: SalesMap; sales: MapSale[]
             </a>
           ) : (
             <div className="pointer-events-none absolute bottom-3 left-3 z-10 max-w-[70%] rounded-md max-sm:bottom-[52px] bg-black/45 px-2 py-1 text-[11px] text-white/60 backdrop-blur">
+              <span className="mb-0.5 flex flex-wrap gap-x-3 text-white/85">
+                <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px]" style={{ background: PLACE_COLOR.sold }} />Já vendeu ({soldUfs.length} {soldUfs.length === 1 ? 'estado' : 'estados'})</span>
+                {soldUfs.length < UFS.size && <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-[3px] ring-1 ring-white/25" style={{ background: PLACE_COLOR.brazil }} />Ainda sem venda</span>}
+              </span>
               <span className="sm:hidden">Toque numa venda para ver o pedido</span>
               <span className="max-sm:hidden">Arraste para mover · role ou pince para aproximar até a rua · clique numa venda para ver o pedido</span>
             </div>

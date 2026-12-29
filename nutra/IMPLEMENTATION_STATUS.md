@@ -663,5 +663,5 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Quem recebe cada aviso, com hora ou espera, e confirmação de que a pessoa concordou | ✅ | `/admin/integracoes/avisos`, `packages/domain/src/wa-alerts.ts` |
 | Resumo do dia, cobranças do dia, pedido chegou e cliente sem atendimento, com as permissões de quem recebe | ✅ testado com Meta de imitação | `apps/web/lib/avisos-core.ts`, `/api/cron/avisos-tick` |
 | Envio real | ❌ falta: textos aprovados (enviados em 29/12/2026), cartão e escolher quem recebe | — |
-| Editar os textos e criar avisos novos; o texto aprovado continua saindo até a Meta aprovar o novo | ✅ código e testes · ❌ não publicado | `wa_alert_texts` (migration `20261229000300`), `avisos/text-editor.tsx` |
+| Editar os textos e criar avisos novos; o texto aprovado continua saindo até a Meta aprovar o novo | ✅ publicado em 29/12/2026 | `wa_alert_texts` (migration `20261229000300`), `avisos/text-editor.tsx` |
 | Migration `20261229000200_wa_alerts.sql` | ✅ aplicada em 29/12/2026 | `supabase/migrations` |

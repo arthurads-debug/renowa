@@ -648,7 +648,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | País de fora acende sozinho quando uma venda cai nele | ✅ regra e teste · 🟡 o cadastro e a busca de endereço de hoje só atendem o Brasil | `lib/geo-shape.ts` |
 | Contornos: Natural Earth (domínio público), 1:50 mi no Brasil e vizinhos, 1:110 mi no resto | ✅ | `components/map/brasil.json`, `paises.json` |
 
-## Tela da atendente: cobrança primeiro e atendimentos (29/12/2026) — ✅ código e testes · 🟡 falta publicar
+## Tela da atendente: cobrança primeiro e atendimentos — ✅ publicada em 29/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|

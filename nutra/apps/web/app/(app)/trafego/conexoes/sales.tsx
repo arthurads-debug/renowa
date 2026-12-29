@@ -4,7 +4,7 @@ import { ActionForm } from '@/components/ui/action-form';
 import { Tone } from '@/components/ui/status-badge';
 import { removeDatasetAction, saveDatasetAction } from './actions';
 
-/** Envio de vendas ao Facebook pelo pedido. Só vira "Conectado" depois que o Facebook aceita uma venda de verdade. */
+/** Envio automático das vendas confirmadas ao Facebook. Só vira "Conectado" depois que o Facebook aceita uma venda de verdade. */
 export function SalesToFacebook({ d }: { d: MetaDataset | null }) {
   const form = (
     <div className="space-y-3">
@@ -27,9 +27,9 @@ export function SalesToFacebook({ d }: { d: MetaDataset | null }) {
     <section id="vendas-facebook" className="card scroll-mt-24 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-forest-900">Enviar vendas ao Facebook</h2>
-        {!d ? <Tone tone="muted">Aguardando credenciais</Tone> : d.lastError ? <Tone tone="bad">Último envio falhou</Tone> : d.lastOkAt ? <Tone tone="ok">Conectado</Tone> : <Tone tone="warn">Falta enviar a primeira venda</Tone>}
+        {!d ? <Tone tone="muted">Aguardando credenciais</Tone> : d.lastError ? <Tone tone="bad">Último envio falhou</Tone> : d.lastOkAt ? <Tone tone="ok">Conectado</Tone> : <Tone tone="warn">Aguardando a primeira venda</Tone>}
       </div>
-      <p className="text-sm text-forest-500">Em cada pedido confirmado, você escolhe o valor e clica em Enviar ao Facebook. A venda precisa ter no máximo 7 dias.</p>
+      <p className="text-sm text-forest-500">Depois de ligado, cada venda confirmada vai sozinha em poucos minutos, com o valor do pedido. As confirmadas nos últimos 7 dias também vão. O cliente precisa ter telefone.</p>
       {d ? (
         <>
           <p className="text-sm text-forest-600">{d.name ?? 'Conjunto de dados'} · <span className="tabular-nums">{d.datasetId}</span>
@@ -38,7 +38,7 @@ export function SalesToFacebook({ d }: { d: MetaDataset | null }) {
           {d.lastError && <p role="alert" className="break-words text-sm text-red-600">{d.lastError}</p>}
           <details><summary className="cursor-pointer text-sm font-semibold text-forest-600">Trocar ou desconectar</summary>
             <div className="mt-3 space-y-4">{form}
-              <ActionForm action={removeDatasetAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar? O código de acesso é apagado e não dá mais para enviar vendas até colar outro." /></div></details>
+              <ActionForm action={removeDatasetAction} submit="Desconectar" submitClass="btn-secondary text-red-600" confirm="Desconectar? O código de acesso é apagado e as vendas param de ir até você colar outro." /></div></details>
         </>
       ) : form}
     </section>

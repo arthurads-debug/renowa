@@ -462,6 +462,11 @@ export async function startManualConversion(tx: Tx, org: string, raw: unknown): 
   await guard(tx.query('select public.capi_manual_start($1,$2,$3)', [org, c.orderId, c.valueCents]));
   return c.orderId;
 }
+/** Somente serviço. Reserva as vendas confirmadas que ainda não foram ao Facebook (todas as empresas com o envio ligado). */
+export async function saleConversionTargets(tx: Tx, limit = 10): Promise<{ org: string; orderId: string }[]> {
+  const { rows } = await guard(tx.query<{ organization_id: string; order_id: string }>('select * from public.capi_sale_targets($1)', [limit]));
+  return rows.map((r) => ({ org: r.organization_id, orderId: r.order_id }));
+}
 /** Somente serviço. */
 export async function manualConversionPrepare(tx: Tx, org: string, orderId: string): Promise<{ datasetId: string; token: string; phone: string; valueCents: number; eventTime: number } | null> {
   const r = (await guard(tx.query<{ r: Record<string, unknown> | null }>('select public.capi_manual_prepare($1,$2) as r', [org, orderId]))).rows[0]!.r;

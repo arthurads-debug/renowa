@@ -559,6 +559,14 @@ Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking:
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
 
+## Vendas confirmadas vão sozinhas ao Facebook (28/12/2026) — ✅ código e testes · ✅ migration `20261228000600_capi_auto_sales` aplicada em produção (28/12/2026, autorizado) · ✅ publicação autorizada (28/12/2026) · 🟡 falta o código de acesso da Meta
+| Item | Estado | Evidência |
+|---|---|---|
+| Causa: só ia sozinha a venda com clique do anúncio pelo WhatsApp oficial; as conversas da ZiveChatz não trazem o clique (0 de 1.300) e nenhum conjunto de dados estava ligado. Nenhuma venda foi enviada até hoje | ✅ | consulta em produção, só leitura |
+| Venda confirmada dos últimos 7 dias, com telefone, vai a cada minuto pelo conjunto de dados; uma vez por pedido, com o valor do pedido; falha espera e tenta até 8 vezes; código trocado tenta logo | ✅ | `public.capi_sale_targets`, `sendConfirmedSales`; `order-creative.test.ts` |
+| Pedido › cartão "Facebook": mostra que vai sozinha e permite adiantar ou trocar o valor antes | ✅ código | `pedidos/[id]/facebook.tsx` |
+| Envio real aceito pela Meta | 🟡 | falta o código de acesso do conjunto de dados da conta TINEN GERACOES |
+
 ## Ajustes de visualização no celular (28/12/2026) — ✅ código · ✅ publicado (28/12/2026, autorizado)
 | Item | Estado | Evidência |
 |---|---|---|

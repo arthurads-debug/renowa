@@ -9,7 +9,7 @@ import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, flows, funnelConsumer, runFunnels } from '@nutra/automation-engine';
 import { whatsapp } from '@nutra/integrations';
 import type { Runner } from './ads';
-import { capiConsumer, capiOrderEventsConsumer, sendPendingOrderEvents, sendPendingPurchases } from './capi';
+import { capiConsumer, capiOrderEventsConsumer, sendConfirmedSales, sendPendingOrderEvents, sendPendingPurchases } from './capi';
 import { pushConsumer } from './push';
 import { flowAi } from './flow-ai';
 
@@ -97,6 +97,8 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
   if (pulse || untracked) await drainOnce(db, consumers).catch(() => undefined);
   // compras para a Meta: envio pela internet fora das transações; falha aqui não trava as automações
   const purchases = await sendPendingPurchases().catch((e) => { console.error('[capi]', (e as Error).message); return undefined; });
+  // vendas sem clique do WhatsApp oficial: vão pelo telefone ao conjunto de dados, se a empresa ligou o envio
+  await sendConfirmedSales().catch((e) => { console.error('[capi-vendas]', (e as Error).message); });
   // etapas do pedido (enviado, entregue, cancelado, devolvido): depois das compras, para a compra sair primeiro
   await sendPendingOrderEvents().catch((e) => { console.error('[capi-order]', (e as Error).message); });
   // funis: mensagens do robô (fora das transações; esperas longas voltam no próximo minuto)

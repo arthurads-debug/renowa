@@ -25,6 +25,7 @@
 - `DATABASE_URL` usa o usuário dedicado `nutra_app` (não o `postgres`): só pode assumir `authenticated` e `service_role`; senha gerada localmente, enviada ao banco apenas como verificador SCRAM. Mitigação: só servidor; papel trocado em toda transação de usuário (`withUser`); `withService` restrito a worker/webhooks.
 - O Postgres local de testes usa a camada `supabase/local/00_supabase_compat.sql` (nunca aplicar em produção).
 - Política de senha mínima: 8 caracteres no formulário; configure também no Supabase (Auth › Policies) e ative confirmação de e-mail.
+- Primeira senha (`public.set_first_password`): grava o hash bcrypt em `auth.users` por função do banco, sem service role key. Quem define a senha a conhece; por isso vale só para o proprietário de organização real e só antes do primeiro acesso (sem login, sem sessão, sem senha própria), nunca com a pessoa em outra organização real ou na equipe da plataforma. Se ela entrar depois em uma dessas, a senha é apagada uma vez e as sessões encerradas (exceção: organização que ela mesma abre); um token de acesso já emitido ainda vale na API do Supabase até expirar (padrão 1 hora), embora o site o recuse na hora. Risco aceito: até a pessoa trocar a senha, quem a definiu consegue entrar no lugar dela. Fica na auditoria (`memberships.first_password`) sem a senha.
 
 ## Relato de vulnerabilidades
 Contato direto com o responsável técnico da Renowa.

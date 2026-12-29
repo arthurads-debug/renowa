@@ -1,6 +1,6 @@
 'use server';
 import { revalidatePath } from 'next/cache';
-import { changeMemberRole, inviteMember, revokeInvitation, setMemberStatus } from '@nutra/domain';
+import { changeMemberRole, inviteMember, revokeInvitation, setFirstPassword, setMemberStatus } from '@nutra/domain';
 import { asCurrentUser } from '@/lib/session';
 import { toState, type ActionState } from '@/lib/actions';
 
@@ -26,4 +26,8 @@ export async function changeRoleAction(_: ActionState, f: FormData) {
 }
 export async function statusAction(_: ActionState, f: FormData) {
   return run((tx, ctx) => setMemberStatus(tx, ctx.org.organizationId, { membershipId: f.get('membershipId'), status: f.get('status') }), 'Situação alterada.');
+}
+export async function firstPasswordAction(_: ActionState, f: FormData): Promise<ActionState> {
+  return run((tx, ctx) => setFirstPassword(tx, ctx.org.organizationId, { membershipId: f.get('membershipId'), password: f.get('password') }),
+    `Senha definida. ${String(f.get('username') ?? 'A pessoa')} já entra com o e-mail e esta senha.`);
 }

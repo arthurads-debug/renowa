@@ -18,6 +18,8 @@ export const createOperationInput = z.object({ name: z.string().trim().min(2).ma
 export const addMemberInput = z.object({ email: z.string().trim().email().max(254), role: roleKey });
 export const changeRoleInput = z.object({ membershipId: uuid, role: roleKey });
 export const memberStatusInput = z.object({ membershipId: uuid, status: z.enum(['active', 'suspended']) });
+/** Senha inicial: mesmas regras do login; o bcrypt do Supabase Auth só aceita até 72 bytes. */
+export const firstPasswordInput = z.object({ membershipId: uuid, password: z.string().min(8).refine((v) => new TextEncoder().encode(v).length <= 72) });
 export const auditFilter = z.object({
   entityType: z.string().max(60).optional(),
   action: z.string().max(80).optional(),

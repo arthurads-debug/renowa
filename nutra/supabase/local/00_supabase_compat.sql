@@ -15,8 +15,20 @@ create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
   raw_user_meta_data jsonb default '{}'::jsonb,
-  created_at timestamptz default now()
+  encrypted_password text,
+  email_confirmed_at timestamptz,
+  last_sign_in_at timestamptz,
+  is_sso_user boolean not null default false,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
+-- Bancos locais criados antes destas colunas
+alter table auth.users add column if not exists encrypted_password text, add column if not exists email_confirmed_at timestamptz,
+  add column if not exists last_sign_in_at timestamptz, add column if not exists is_sso_user boolean not null default false,
+  add column if not exists updated_at timestamptz default now();
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade);
+create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, provider text not null);
+grant select, insert, update, delete on auth.sessions, auth.identities to service_role;
 
 grant select, insert, update, delete on auth.users to service_role;
 

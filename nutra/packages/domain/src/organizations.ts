@@ -1,5 +1,5 @@
 import type { Tx } from '@nutra/database';
-import { addMemberInput, changeRoleInput, createOperationInput, createOrganizationInput, memberStatusInput, updateOrganizationInput, uuid } from '@nutra/validation';
+import { addMemberInput, changeRoleInput, createOperationInput, createOrganizationInput, firstPasswordInput, memberStatusInput, updateOrganizationInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
 import { DomainError, guard } from './errors';
 
@@ -69,6 +69,21 @@ export async function setMemberStatus(tx: Tx, orgId: string, raw: unknown): Prom
   await requirePermission(tx, orgId, 'permissions.manage');
   const r = await guard(tx.query('update public.memberships set status = $3 where organization_id = $1 and id = $2', [orgId, input.membershipId, input.status]));
   if (r.rowCount === 0) throw new DomainError('not_found', 'Membro não encontrado.');
+}
+
+/** Quem ainda não entrou → se o proprietário já definiu a senha (só o proprietário recebe a lista). */
+export async function firstPasswordPending(tx: Tx, orgId: string): Promise<Map<string, boolean>> {
+  const { rows } = await guard(tx.query<{ id: string; defined: boolean }>('select membership_id as id, defined from public.first_password_pending($1)', [orgId]));
+  return new Map(rows.map((r) => [r.id, r.defined]));
+}
+
+/** Primeira senha de quem nunca entrou, definida (ou corrigida) pelo proprietário (regras e auditoria no banco). */
+export async function setFirstPassword(tx: Tx, orgId: string, raw: unknown): Promise<void> {
+  const input = firstPasswordInput.safeParse(raw);
+  if (!input.success) throw new DomainError('invalid', 'A senha precisa ter de 8 a 72 caracteres.');
+  if (input.data.password !== input.data.password.trim()) throw new DomainError('invalid', 'A senha não pode começar nem terminar com espaço.');
+  await requirePermission(tx, orgId, 'permissions.manage');
+  await guard(tx.query('select public.set_first_password($1, $2, $3)', [orgId, input.data.membershipId, input.data.password]));
 }
 
 // ---------------------------------------------------------------------

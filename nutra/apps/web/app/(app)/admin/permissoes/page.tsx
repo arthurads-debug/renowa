@@ -1,12 +1,13 @@
-import { listInvitations, listMembers } from '@nutra/domain';
+import { firstPasswordPending, listInvitations, listMembers } from '@nutra/domain';
 import { ALL_PERMISSIONS, PERMISSIONS, ROLES, ROLE_KEYS, canAssignRole } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { formatDateTime } from '@nutra/shared';
-import { AddMember, MemberRow, RevokeInvitation } from './forms';
+import { AddMember, FirstPasswords, MemberRow, RevokeInvitation } from './forms';
 
 export default async function Page() {
   const ctx = await requirePermission('permissions.read');
-  const [members, invitations] = await asCurrentUser((tx) => Promise.all([listMembers(tx, ctx.org.organizationId), listInvitations(tx, ctx.org.organizationId)]));
+  const [members, invitations, waiting] = await asCurrentUser((tx) => Promise.all([
+    listMembers(tx, ctx.org.organizationId), listInvitations(tx, ctx.org.organizationId), firstPasswordPending(tx, ctx.org.organizationId)]));
   const canManage = ctx.permissions.has('permissions.manage');
   const assignable = ROLE_KEYS.filter((r) => canAssignRole(ctx.org.role, r)).map((k) => ({ key: k, name: ROLES[k].name }));
   return (
@@ -15,6 +16,7 @@ export default async function Page() {
       {canManage && <div className="card"><h2 className="mb-1 text-lg font-bold text-forest-900">Convidar membro</h2>
         <p className="mb-3 text-sm text-forest-400">Se a pessoa já tem conta, entra na hora. Se não tem, o convite fica pendente e vira acesso quando ela criar a conta com este e-mail e entrar (o Nutra não envia e-mail de convite: envie o link de acesso você mesmo).</p>
         <AddMember roles={assignable} /></div>}
+      <FirstPasswords people={members.filter((m) => waiting.has(m.membershipId)).map((m) => ({ id: m.membershipId, name: m.fullName, email: m.email, defined: waiting.get(m.membershipId) === true }))} />
       {invitations.length > 0 && (
         <div className="card overflow-x-auto">
           <h2 className="mb-3 text-lg font-bold text-forest-900">Convites pendentes ({invitations.length})</h2>

@@ -11,7 +11,7 @@ describe('Menu do celular', () => {
   it('proprietário vê as 5 abas, e Lucro abre em custos do mês', () => {
     const nav = mobileNav(buildMenu(perms('owner'), 'owner'));
     expect(nav.tabs.map((t) => t.label)).toEqual(['Início', 'Vendas', 'Entregas', 'Resultados', 'Menu']);
-    expect(nav.tabs[3]!.subs.map((s) => s.label)).toEqual(['Lucro', 'Anúncios', 'Financeiro']);
+    expect(nav.tabs[3]!.subs.map((s) => s.label)).toEqual(['Lucro', 'Funil', 'Anúncios', 'Financeiro']);
     expect(nav.tabs[3]!.href).toBe('/relatorios?por=custos&p=mes');
   });
   it('nenhum cargo ganha nem perde tela em relação ao menu do computador', () => {

@@ -600,3 +600,17 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Texto da última mensagem do funil é editável em Integrações › ZiveChatz | ✅ | `components/zive-panel.tsx` |
 | A ZiveChatz não diz se quem escreveu foi robô ou pessoa: a regra usa o texto do funil; se ele mudar lá, precisa mudar aqui | 🟡 limite conhecido | `INTEGRATIONS.md` |
 | Atraso de até cerca de 1 min (leitura por minuto) | 🟡 limite conhecido | — |
+
+## Computador no estilo do celular e Funil de vendas (28/12/2026) — ✅ código e testes · ✅ publicação autorizada em 28/12/2026
+
+| Item | Situação | Onde |
+|---|---|---|
+| Início do computador refeito: vendas em destaque, lucro previsto, a caminho, "Precisa de você", funil resumido e quatro números. Visual aprovado pelo usuário na prévia | ✅ | `components/home/desktop-home.tsx`; prévia em `docs/previas/` |
+| Tela Funil de vendas: sete etapas do anúncio ao pagamento, maior gargalo com estimativa de pedidos, semanas, onde estão os pedidos e campanhas | ✅ | `/funil`; `packages/shared/src/sales-funnel.ts`; `sales-funnel.test.ts` (unitário e Postgres) |
+| Só conta como perda quem já teve resposta; gargalo exige amostra mínima e queda além do acaso; compara com o período anterior de mesmo tamanho | ✅ | `tests/unit/sales-funnel.test.ts` |
+| Cargo Marketing vê os totais sem abrir a lista de pedidos; vendedor não acessa | ✅ | `20261228000500_sales_funnel.sql` (só cria uma função de leitura) |
+| Cartões sem borda, pílulas e item ativo em verde-lima em todas as telas do computador; Nina no pé da barra lateral | ✅ | `globals.css`, `layout.tsx`, `claudia.tsx` |
+| Celular: Funil em Resultados; a aba "Funil" de Vendas passou a se chamar CRM | ✅ | `packages/shared/src/menu.ts` |
+| Migration `20261228000500` em produção | ✅ aplicada em 28/12/2026 antes das telas; conferida com os dados reais (28 pedidos de dezembro, soma das situações igual ao total; sem acesso anônimo) | — |
+| Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
+| Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |

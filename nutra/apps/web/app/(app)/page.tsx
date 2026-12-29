@@ -1,17 +1,18 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { adCampaignsPanel, executiveSummary, servicePeriod, profitReport, trafficDashboard, type ExecutiveSummary } from '@nutra/domain';
+import { adCampaignsPanel, executiveSummary, servicePeriod, profitReport, salesFunnelReport, trafficDashboard } from '@nutra/domain';
 import { buildMenu, formatBRL, GOAL_METRICS, ROLES, type GoalMetric } from '@nutra/shared';
 import { Icon } from '@/components/ui/icons';
 import { Progress } from '@/components/ui/bars';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { DailyChart } from '@/components/traffic/dashboard';
+import { DesktopHome, type HomeKpi } from '@/components/home/desktop-home';
 import { MobileHome, todosOf } from '@/components/home/mobile-home';
 import { CampaignTable, HourChart } from '@/components/home/ads-panel';
 import { ITEM_ICON } from '@/components/ui/sidebar-nav-icons';
 import { IntegrationMark, StatePill } from '@/components/ui/integration-card';
 import { integrationHub } from '@/lib/integration-hub';
-import { periodFrom, periodName, type Period } from '@/lib/period';
+import { periodFrom, periodName } from '@/lib/period';
 import { PeriodForm } from '@/components/ui/period-form';
 import { AdsViewPicker } from '@/components/traffic/ads-view-picker';
 import { adsView, type AdsView } from '@/lib/ads-view';
@@ -25,18 +26,6 @@ function greeting() {
   return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
 }
 const longDate = () => new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Belem' }).format(new Date());
-
-/** Atalhos principais, na ordem em que a equipe mais usa (só os que o cargo pode abrir). */
-const SHORTCUTS = [
-  { key: 'pedidos', label: 'Pedidos', icon: 'logistica' },
-  { key: 'atendimentos', label: 'Atendimentos', icon: 'comercial' },
-  { key: 'clientes', label: 'Clientes', icon: 'equipe' },
-  { key: 'rastreamento', label: 'Rastreamento', icon: 'logistica' },
-  { key: 'mapa', label: 'Mapa de vendas', icon: 'globe' },
-  { key: 'trafego', label: 'Tráfego', icon: 'marketing' },
-  { key: 'fin-visao', label: 'Financeiro', icon: 'financeiro' },
-  { key: 'tarefas', label: 'Tarefas', icon: 'check' },
-] as const;
 
 type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 const TONE: Record<Tone, string> = {
@@ -81,28 +70,6 @@ function fillDays(from: string, to: string, rows: { day: string; spend: number; 
   return out;
 }
 
-interface Alert { tone: 'bad' | 'warn'; text: string; href: string }
-
-/** Pontos de atenção: o que precisa de alguém agora, do mais grave para o menos grave. */
-function alertsOf(s: ExecutiveSummary, period: Period): Alert[] {
-  const a: Alert[] = [];
-  const f = s.finance, l = s.logistics, st = s.stock, sv = s.service, sa = s.sales, t = s.traffic;
-  if (f?.overdueCount) a.push({ tone: 'bad', text: `${f.overdueCount} pedido(s) entregue(s) há mais de 7 dias sem pagamento · ${formatBRL(f.overdueCents)}`, href: '/financeiro/receber' });
-  if (f?.payablesOverdueCount) a.push({ tone: 'bad', text: `${f.payablesOverdueCount} conta(s) a pagar vencida(s) · ${formatBRL(f.payablesOverdueCents)}`, href: '/financeiro/pagar' });
-  if (st?.out) a.push({ tone: 'bad', text: `${st.out} produto(s) sem estoque`, href: '/estoque' });
-  if (f && f.frustrationRate !== null && f.frustrationRate >= 20) a.push({ tone: 'bad', text: `Frustração em ${f.frustrationRate}% dos pedidos entregues (60 dias)`, href: '/financeiro/frustrados' });
-  if (t?.roasMonth !== null && t?.roasMonth !== undefined && t.roasMonth < 1) a.push({ tone: 'bad', text: `ROAS (${periodName(period).toLowerCase()}) em ${t.roasMonth.toFixed(2)}: vendendo menos do que investe`, href: '/trafego' });
-  if (f?.payablesTodayCount) a.push({ tone: 'warn', text: `${f.payablesTodayCount} conta(s) vencendo hoje · ${formatBRL(f.payablesTodayCents)}`, href: '/financeiro/pagar' });
-  if (l?.incidentsOpen) a.push({ tone: 'warn', text: `${l.incidentsOpen} ocorrência(s) de entrega em aberto`, href: '/ocorrencias' });
-  if (l?.stalled) a.push({ tone: 'warn', text: `${l.stalled} envio(s) parado(s) há mais de ${l.stalledDays} dias`, href: '/rastreamento' });
-  if (st?.critical) a.push({ tone: 'warn', text: `${st.critical} produto(s) acabando antes da reposição chegar`, href: '/estoque' });
-  if (sv?.queue) a.push({ tone: 'warn', text: `${sv.queue} conversa(s) na fila sem atendente`, href: '/atendimentos' });
-  if (sa?.tasksOverdue) a.push({ tone: 'warn', text: `${sa.tasksOverdue} tarefa(s) atrasada(s)`, href: '/tarefas' });
-  if (sa?.drafts) a.push({ tone: 'warn', text: `${sa.drafts} pedido(s) em rascunho esperando confirmação`, href: '/pedidos' });
-  if (l?.awaitingShipment) a.push({ tone: 'warn', text: `${l.awaitingShipment} pedido(s) aguardando envio`, href: '/rastreamento' });
-  return a;
-}
-
 export default async function Home({ searchParams }: { searchParams: Promise<{ p?: string; de?: string; ate?: string }> }) {
   const ctx = await appContext();
   // Conta só de TV (sem nenhuma outra tela) vai direto para o painel.
@@ -111,13 +78,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   if ((await screenRole(ctx)) === 'seller') redirect('/vendedor');
   const items = buildMenu(ctx.permissions).flatMap((s) => s.items).filter((i) => i.status === 'available');
   const byKey = new Map(items.map((i) => [i.key, i]));
-  const shortcuts = SHORTCUTS.filter((s) => byKey.has(s.key)).map((s) => ({ ...s, href: byKey.get(s.key)!.href }));
   const org = ctx.org.organizationId;
   // tudo na tela é do período escolhido (padrão: hoje)
   const period = periodFrom(await searchParams, 'hoje');
   const canAds = ctx.permissions.has('marketing.read'); const canService = ctx.permissions.has('conversations.read');
   const canProfit = ctx.permissions.has('finance.read') && ctx.permissions.has('reports.read');
-  const [[view, s, dash, campaigns, service, profit], hub] = await Promise.all([
+  const [[view, s, dash, campaigns, service, profit, funnel, first], hub] = await Promise.all([
     asCurrentUser(async (tx) => {
       // contas de anúncio escolhidas para ver (todas, um perfil ou contas avulsas)
       const view: AdsView | null = canAds ? await adsView(tx, org) : null;
@@ -129,12 +95,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
         canAds ? await adCampaignsPanel(tx, org, { from: period.from, to: period.to, accounts }) : [],
         canService ? await servicePeriod(tx, org, period.from, period.to) : null,
         canProfit ? await profitReport(tx, org, { from: period.from, to: period.to }) : null,
+        ctx.permissions.has('reports.read') ? await salesFunnelReport(tx, org, period, canAds) : null,
+        (await tx.query<{ n: string | null }>('select full_name as n from public.profiles where id = auth.uid()')).rows[0]?.n?.trim().split(/\s+/)[0] ?? '',
       ] as const;
     }),
     ctx.permissions.has('integrations.read') ? integrationHub(ctx).then((h) => h.items) : Promise.resolve([]),
   ]);
   const todo = hub.filter((i) => i.state === 'ready' || i.state === 'pending' || i.state === 'error');
-  const alerts = alertsOf(s, period);
   const sa = s.sales, t = s.traffic, f = s.finance;
   const hasPanel = !!(sa || t || f);
   const oneDay = period.from === period.to;
@@ -142,26 +109,36 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
   const linkClicks = campaigns.reduce((a, c) => a + c.linkClicks, 0);
   const chartDays = dash ? dash.days.map((d) => ({ day: d.key.slice(0, 10), spend: d.spendCents, revenue: d.revenueCents, orders: d.orders })) : [];
 
+  const todos = todosOf(s, profit, ctx.permissions.has('finance.manage'));
+  const filled = dash && !oneDay ? fillDays(period.from, period.to, chartDays) : [];
+  const talks = dash && !oneDay ? new Map(dash.days.map((d) => [d.key.slice(0, 10), d.conversations])) : null;
+  const kpis: HomeKpi[] = [
+    ...(t ? [
+      { icon: 'marketing', tone: 'leaf', label: 'Investido em anúncios', href: '/trafego', value: formatBRL(t.monthCents), sub: t.costPerOrderMonthCents !== null ? `${formatBRL(t.costPerOrderMonthCents)} por pedido` : t.monthCents ? 'nenhum pedido no período' : 'sem investimento no período', series: filled.map((d) => d.spend) },
+      { icon: 'chart', tone: t.roasMonth !== null && t.roasMonth < 1 ? 'coral' : 'lime', label: 'Retorno dos anúncios', href: '/trafego', value: t.roasMonth === null ? '—' : `${t.roasMonth.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}×`, sub: 'vendido ÷ investido', series: filled.map((d) => d.revenue), color: '#7CBF3B' }] : []),
+    ...(ads ? [{ icon: 'comercial', tone: 'sky', label: 'Conversas dos anúncios', href: '/trafego', value: ads.conversations.toLocaleString('pt-BR'), sub: ads.conversations ? `${brlOr(per(ads.spendCents, ads.conversations))} cada uma` : 'nenhuma no período', series: filled.map((d) => talks?.get(d.day) ?? 0), color: '#2F9BD8' }] : []),
+    ...(f ? [{ icon: 'financeiro', tone: 'leaf', label: 'Recebido', href: '/financeiro/pagamentos', value: formatBRL(f.receivedMonthCents), sub: 'entrou no período, de qualquer pedido' }] : []),
+  ];
+
   return (
-    <div className="space-y-6">
-      <header className="hidden flex-wrap items-end justify-between gap-3 lg:flex">
+    <div className="space-y-6 lg:space-y-4">
+      <header className="hidden flex-wrap items-end justify-between gap-4 lg:flex">
         <div>
-          <p className="page-eyebrow">{greeting()} · <span className="capitalize">{longDate()}</span></p>
-          <h1 className="page-title mt-1">{ctx.org.organizationName}</h1>
-          <p className="mt-1.5 text-sm text-forest-500">{hasPanel ? 'Como a operação está agora. Valores ao vivo, direto do banco.' : <>Você entrou como <b className="font-semibold text-forest-700">{ROLES[ctx.org.role].name}</b>.</>}</p>
+          <p className="flex items-center gap-3 text-[13px] text-forest-500"><span className="first-letter:uppercase">{longDate()}</span>{hasPanel && <AutoRefresh seconds={60} />}</p>
+          <h1 className="page-title mt-1">{greeting()}{first ? `, ${first}` : ''}</h1>
+          {!hasPanel && <p className="mt-1.5 text-sm text-forest-500">Você entrou como <b className="font-semibold text-forest-700">{ROLES[ctx.org.role].name}</b>.</p>}
         </div>
-        <div className="flex items-center gap-2">
-          {hasPanel && <AutoRefresh seconds={60} />}
-          {byKey.has('visao-geral') && <Link href="/visao-geral" className="btn-secondary">Relatório completo <Icon name="arrow" /></Link>}
-        </div>
+        {hasPanel && <div className="head-period"><PeriodForm {...period} /></div>}
       </header>
 
-      {hasPanel && <PeriodForm {...period} />}
-      {hasPanel && <MobileHome s={s} profit={profit} label={periodName(period)} todos={todosOf(s, profit, ctx.permissions.has('finance.manage'))} />}
+      {hasPanel && <div className="lg:hidden"><PeriodForm {...period} /></div>}
+      {hasPanel && <MobileHome s={s} profit={profit} label={periodName(period)} todos={todos} />}
+      {hasPanel && <DesktopHome s={s} profit={profit} label={periodName(period)} period={period} todos={todos} funnel={funnel} kpis={kpis}
+        funnelHref={`/funil?${new URLSearchParams(period.preset === 'custom' ? { de: period.from, ate: period.to } : { p: period.preset })}`} />}
       {hasPanel && view && <AdsViewPicker profiles={view.profiles} selected={view.selected} />}
 
       {hasPanel && (
-        <section aria-label={`Resultado · ${periodName(period)}`} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <section aria-label={`Resultado · ${periodName(period)}`} className="grid grid-cols-2 gap-3 lg:hidden">
           {sa && <Kpi icon="logistica" label="Faturamento agendado" href="/pedidos" value={formatBRL(sa.month.cents)}
             sub={<>{sa.month.orders} pedido(s) · ticket {formatBRL(sa.month.ticketCents)}{sa.month.canceled ? ` · ${sa.month.canceled} cancelado(s)` : ''}</>} />}
           {t && <Kpi icon="marketing" label="Investido em anúncios" href="/trafego" value={formatBRL(t.monthCents)}
@@ -174,7 +151,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
       )}
 
       {(ads || service) && (
-        <section aria-labelledby="anuncios" className="space-y-3">
+        <section aria-labelledby="anuncios" className="space-y-3 lg:pt-3">
           <h2 id="anuncios" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Anúncios e atendimento · {periodName(period)}</h2>
           <div className="card grid grid-cols-2 divide-forest-50 !p-0 sm:grid-cols-4 xl:grid-cols-8 xl:divide-x">
             {ads && <>
@@ -192,10 +169,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
         </section>
       )}
 
-      {(dash || alerts.length > 0) && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          {dash && (
-            <section className="card lg:col-span-2">
+      {dash && (
+            <section className="card">
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="font-semibold text-forest-900">{oneDay ? 'Pedidos e conversas do WhatsApp por hora' : 'Investido × faturado por dia'}</h2>
                 <span className="flex items-center gap-3 text-xs text-forest-500">
@@ -210,30 +185,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
               </div>
               {oneDay ? <><HourChart hours={dash.hours} />{dash.hours.every((h) => h.conversations === 0) && ads && ads.conversations > 0 && <p className="mt-2 text-xs text-forest-400">As {ads.conversations} conversas dos anúncios vêm da Meta sem a hora; por hora contam só as que chegam pelo WhatsApp oficial no Nutra.</p>}</> : <DailyChart days={fillDays(period.from, period.to, chartDays)} />}
             </section>
-          )}
-          <section className={`card max-lg:hidden ${dash ? '' : 'lg:col-span-3'}`} aria-labelledby="saude">
-            <h2 id="saude" className="font-semibold text-forest-900">Saúde da operação</h2>
-            {alerts.length === 0
-              ? <p className="mt-3 flex items-center gap-2 text-sm text-leaf-600"><Icon name="check" /> Tudo em dia. Nada precisa de você agora.</p>
-              : <ul className="mt-3 space-y-1.5">
-                  {alerts.slice(0, 7).map((x) => (
-                    <li key={x.text}>
-                      <Link href={x.href} className="flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-[13px] text-forest-700 transition hover:bg-forest-50">
-                        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${x.tone === 'bad' ? 'bg-red-500' : 'bg-amber-400'}`} aria-hidden />
-                        <span className="flex-1">{x.text}</span>
-                      </Link>
-                    </li>
-                  ))}
-                  {alerts.length > 7 && <li className="px-2 text-xs text-forest-400">e mais {alerts.length - 7}</li>}
-                </ul>}
-          </section>
-        </div>
       )}
 
       {canAds && <CampaignTable rows={campaigns} />}
 
       {(s.logistics || s.service || s.goals.length > 0) && (
-        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Agora</h2>
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-forest-400 lg:pt-3">Agora</h2>
       )}
       {(s.logistics || s.service || s.goals.length > 0) && (
         <div className="grid gap-4 md:grid-cols-3">
@@ -243,7 +200,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
               <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
                 <div><dt className="text-xs text-forest-500">Aguardando envio</dt><dd className="text-xl font-bold tabular-nums text-forest-900">{s.logistics.awaitingShipment}</dd></div>
                 <div><dt className="text-xs text-forest-500">A caminho</dt><dd className="text-xl font-bold tabular-nums text-forest-900">{s.logistics.inRoute}</dd></div>
-                <div><dt className="text-xs text-forest-500">Taxa de entrega (30d)</dt><dd className="text-xl font-bold tabular-nums text-leaf-600">{s.logistics.deliveryRate30d === null ? '—' : `${s.logistics.deliveryRate30d}%`}</dd></div>
+                <div><dt className="text-xs text-forest-500">Taxa de entrega (30d)</dt><dd className="text-xl font-bold tabular-nums text-leaf-600">{s.logistics.deliveryRate30d === null ? '—' : `${s.logistics.deliveryRate30d.toLocaleString('pt-BR')}%`}</dd></div>
                 <div><dt className="text-xs text-forest-500">Devoluções ativas</dt><dd className={`text-xl font-bold tabular-nums ${s.logistics.returnsActive ? 'text-amber-600' : 'text-forest-900'}`}>{s.logistics.returnsActive}</dd></div>
               </dl>
             </Link>
@@ -279,19 +236,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
         </div>
       )}
 
-      {shortcuts.length > 0 && (
-        <section aria-labelledby="atalhos" className="space-y-3 max-lg:hidden">
-          <h2 id="atalhos" className="text-[13px] font-semibold uppercase tracking-wider text-forest-400">Atalhos</h2>
-          <div className="flex flex-wrap gap-2">
-            {shortcuts.map((x) => (
-              <Link key={x.key} href={x.href} className="inline-flex items-center gap-2 rounded-xl border border-forest-100 bg-white px-3.5 py-2 text-sm font-medium text-forest-800 transition hover:border-forest-200 hover:bg-forest-50">
-                <span className="text-forest-500"><Icon name={x.icon} /></span>{x.label}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-
       <nav className="grid grid-cols-2 gap-3 lg:hidden" aria-label="Mais do Início">
         {(['tempo-real', 'mapa', 'visao-geral', 'meu-painel'] as const).filter((k) => byKey.has(k)).map((k) => (
           <Link key={k} href={byKey.get(k)!.href} className="card flex min-h-[56px] items-center gap-3 text-sm font-bold text-forest-900"><Icon name={ITEM_ICON[k] ?? 'spark'} className="h-5 w-5 shrink-0" />{byKey.get(k)!.label}</Link>
@@ -307,7 +251,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ p
             </div>
             <Link href="/admin/integracoes" className="btn-secondary">Abrir integrações <Icon name="arrow" /></Link>
           </div>
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {todo.map((i) => (
               <li key={i.key}>
                 <Link href={i.href} className="flex items-center gap-3 rounded-xl border border-forest-50 p-2.5 transition hover:border-forest-100 hover:bg-forest-50/50">

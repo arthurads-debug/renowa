@@ -159,7 +159,7 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
   return (
     <>
       {peek && bubble && (
-        <div className={`fixed bottom-[calc(154px+env(safe-area-inset-bottom))] left-3 lg:bottom-[76px] right-3 z-40 flex items-end justify-end sm:left-auto ${leaving ? 'claudia-leave' : ''}`} role="status">
+        <div className={`fixed bottom-[calc(154px+env(safe-area-inset-bottom))] left-3 lg:bottom-6 right-3 z-40 flex items-end justify-end sm:left-auto lg:left-[268px] lg:right-auto ${leaving ? 'claudia-leave' : ''}`} role="status">
           <div className={`claudia-bubble relative min-w-0 rounded-2xl sm:mb-14 sm:mr-[-6px] border border-forest-100 bg-white p-3 pr-8 text-xs shadow-[0_18px_44px_-20px_rgba(15,36,29,.45)] ${bubble.href ? 'sm:max-w-[236px]' : 'sm:max-w-[300px]'} max-w-full`}>
             <button type="button" onClick={() => dismiss(bubble)} aria-label="Dispensar aviso" className="absolute right-1.5 top-1.5 grid h-6 w-6 max-lg:right-0 max-lg:top-0 max-lg:h-9 max-lg:w-9 place-items-center rounded-full text-forest-400 transition hover:bg-forest-50 hover:text-forest-800">×</button>
             {bubble.href ? (
@@ -185,16 +185,16 @@ export function ClaudiaDock({ canSetup, tasks = null, unread = 0 }: { canSetup: 
 
       <button type="button" onClick={() => { setOpen((o) => !o); setMode('chat'); if (nudge) setSeen(nudge.key); }} aria-expanded={open}
         aria-label={open ? 'Fechar a Nina' : tasks && tasks.count > 0 ? `Falar com a Nina: ${plural(tasks.count, 'tarefa aberta', 'tarefas abertas')}` : 'Falar com a Nina'}
-        className={`fixed bottom-[calc(98px+env(safe-area-inset-bottom))] right-3 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] p-1.5 lg:bottom-5 sm:right-5 sm:py-2 sm:pl-2 sm:pr-4 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70 ${blinking ? `nina-alert ${late ? 'is-late' : ''}` : ''}`}>
+        className={`fixed bottom-[calc(98px+env(safe-area-inset-bottom))] right-3 z-40 flex items-center gap-2 rounded-full bg-[#0F241D] p-1.5 sm:right-5 sm:py-2 sm:pl-2 sm:pr-4 lg:bottom-[78px] lg:left-3.5 lg:right-auto lg:w-[228px] lg:gap-2.5 lg:rounded-[18px] lg:bg-white/[.09] lg:shadow-none lg:ring-0 lg:hover:bg-white/[.14] text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(15,36,29,.6)] ring-1 ring-lime-300/30 transition hover:ring-lime-300/70 ${blinking ? `nina-alert ${late ? 'is-late' : ''}` : ''}`}>
         <span className="relative block"><Face size={34} live />
           {blinking && <span aria-hidden className={`nina-light absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D] ${late ? 'bg-amber-300' : 'bg-lime-300'}`}>{tasks!.count > 9 ? '9+' : tasks!.count}</span>}
           {!blinking && unread > 0 && !open && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-lime-300 px-1 text-[9px] font-bold text-forest-900 ring-2 ring-[#0F241D]">{unread > 9 ? '9+' : unread}</span>}
         </span>
-        <span className="hidden sm:inline">Nina</span>
+        <span className="hidden text-left leading-tight sm:inline">Nina<span className="hidden text-[11.5px] font-medium text-[#B9D0C4] lg:block">Pergunte sobre a operação</span></span>
       </button>
 
       {open && (
-        <section role="dialog" aria-label="Nina, assistente" className="fixed inset-x-3 bottom-[calc(154px+env(safe-area-inset-bottom))] z-40 lg:bottom-20 flex max-h-[65vh] lg:max-h-[75vh] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_24px_60px_-20px_rgba(15,36,29,.45)] sm:inset-x-auto sm:right-5 sm:w-[400px]">
+        <section role="dialog" aria-label="Nina, assistente" className="fixed inset-x-3 bottom-[calc(154px+env(safe-area-inset-bottom))] z-40 lg:bottom-5 flex max-h-[65vh] lg:max-h-[75vh] flex-col overflow-hidden rounded-2xl border border-forest-100 bg-white shadow-[0_24px_60px_-20px_rgba(15,36,29,.45)] sm:inset-x-auto sm:right-5 sm:w-[400px] lg:left-[270px] lg:right-auto">
           <header className="flex items-center justify-between bg-[#0F241D] px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <Face size={36} live />

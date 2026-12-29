@@ -3,7 +3,7 @@ import type { Db } from '@nutra/database';
 import {
   adAccountsDiscovered, adCodesReport, addMember, attributeInbound, capiPrepare, capiResult, capiRetryTargets, capiSummary, chooseAdAccounts, chooseAdCampaigns, createAdCodes, createOrganization,
   ingestInbound, listAdAccounts, listOrderCreatives, listPlatformCampaigns, manualConversionPrepare, manualConversionResult, metaDatasetStatus, myDefaultCreative, orderAdOrigin, orderConversion, quickOrder,
-  removeMetaDataset, saveMetaDataset, saveProduct, setCampaignSeller, setOrderCreative, startManualConversion, storeAdLogin, storeAdSync, trafficDashboard, transitionOrder,
+  removeMetaDataset, saleConversionTargets, saveMetaDataset, saveProduct, setCampaignSeller, setOrderCreative, startManualConversion, storeAdLogin, storeAdSync, trafficDashboard, transitionOrder,
 } from '@nutra/domain';
 import { asService, asUser, createUser, hasDb, testDb, uniqueSlug, allowOrgCreation } from '../support/db';
 
@@ -107,6 +107,28 @@ d('Criativo no pedido e envio manual da venda ao Facebook (Postgres real)', () =
     const old = await sale(seller.id);
     await asService(db, (tx) => tx.query("update public.orders set confirmed_at = now() - interval '7 days' where id = $1", [old]));
     await expect(start(owner.id, '100', old)).rejects.toThrow(/7 dias/);
+  });
+
+  it('venda confirmada vai sozinha: uma vez só, sem telefone ou antiga fica fora, falha espera e tenta de novo', async () => {
+    const take = async () => (await asService(db, (tx) => saleConversionTargets(tx, 50))).filter((t) => t.org === org).map((t) => t.orderId);
+    const sql = (q: string, id: string) => asService(db, (tx) => tx.query(q, [id]));
+    await take(); // vendas dos testes anteriores
+    const o = await sale(seller.id); const draft = await sale(seller.id, { confirm: '0' }); const old = await sale(seller.id); const noPhone = await sale(seller.id);
+    await sql("update public.orders set confirmed_at = now() - interval '7 days' where id = $1", old);
+    await sql('update public.customers set phone = null where id = (select customer_id from public.orders where id = $1)', noPhone);
+    await expect(asUser(db, owner.id, (tx) => saleConversionTargets(tx, 50))).rejects.toThrow();
+    expect(await take()).toEqual([o]);
+    expect(await take()).toEqual([]); // já reservada
+    expect(await asService(db, (tx) => manualConversionPrepare(tx, org, draft))).toBeNull();
+    expect((await asService(db, (tx) => manualConversionPrepare(tx, org, o)))!.valueCents).toBe(20000);
+
+    await asService(db, (tx) => manualConversionResult(tx, org, o, false, 'recusado'));
+    expect(await take()).toEqual([]); // espera antes de repetir
+    await asUser(db, owner.id, (tx) => saveMetaDataset(tx, org, { datasetId: '123456', token: `${TOKEN}-novo`, name: 'Pixel Teste' }));
+    expect(await take()).toEqual([o]); // código trocado: tenta logo
+    await asService(db, (tx) => manualConversionResult(tx, org, o, true, null));
+    expect(await take()).toEqual([]);
+    expect(await asUser(db, owner.id, (tx) => orderConversion(tx, org, o))).toMatchObject({ status: 'sent', valueCents: 20000 });
   });
 
   it('venda de clique de anúncio: o automático e o manual nunca enviam a mesma', async () => {

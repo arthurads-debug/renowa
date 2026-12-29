@@ -1,6 +1,6 @@
 import 'server-only';
 import { getDb, withService, type Tx } from '@nutra/database';
-import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets, manualConversionPrepare, manualConversionResult } from '@nutra/domain';
+import { capiDatasetSave, capiOrderEventEnqueue, capiOrderEventPrepare, capiOrderEventResult, capiOrderEventTargets, capiPrepare, capiResult, capiRetryTargets, manualConversionPrepare, manualConversionResult, saleConversionTargets } from '@nutra/domain';
 import type { InlineConsumer } from '@nutra/events/outbox';
 import { metaAds, metaCapi, whatsapp } from '@nutra/integrations';
 import { adsEnv } from './env';
@@ -103,7 +103,16 @@ export async function sendPendingOrderEvents(limit = 30): Promise<{ sent: number
 
 export const metaVersion = () => metaAds.META_VERSION(adsEnv().meta?.version);
 
-/** Envia a venda que a gestão pediu (reservada por startManualConversion). Devolve null se deu certo, ou o motivo. */
+/** Vendas confirmadas que vão sozinhas ao conjunto de dados, pelo telefone do cliente. Chamado a cada minuto. */
+export async function sendConfirmedSales(limit = 10): Promise<{ sent: number; failed: number }> {
+  const out = { sent: 0, failed: 0 };
+  for (const t of await withService(getDb(), (tx) => saleConversionTargets(tx, limit))) {
+    if (await sendManualPurchase(t.org, t.orderId) === null) out.sent++; else out.failed++;
+  }
+  return out;
+}
+
+/** Envia a venda reservada (pela rotina ou pelo botão do pedido, em startManualConversion). Devolve null se deu certo, ou o motivo. */
 export async function sendManualPurchase(org: string, orderId: string): Promise<string | null> {
   const db = getDb(); const run = <T,>(fn: (tx: Tx) => Promise<T>) => withService(db, fn);
   const p = await run((tx) => manualConversionPrepare(tx, org, orderId));

@@ -30,7 +30,7 @@ export default function Page() {
           Usamos só a permissão de leitura (<code>ads_read</code> na Meta). Não criamos, alteramos nem pausamos anúncios.
         </li>
         <li>
-          <strong>Vendas enviadas à Meta:</strong> quando a empresa decide informar uma venda ao Facebook para medir seus anúncios, enviamos o valor,
+          <strong>Vendas enviadas à Meta:</strong> quando a empresa liga o envio de vendas ao Facebook para medir seus anúncios, enviamos de cada venda confirmada o valor,
           a data, um número interno do pedido e o telefone do cliente transformado em um código irreversível (SHA-256). Nome, endereço, CPF
           e os produtos comprados não são enviados.
         </li>

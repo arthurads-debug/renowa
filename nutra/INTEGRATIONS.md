@@ -104,6 +104,8 @@ Fontes: marketing-api/conversions-api/business-messaging (seção "Ads That Clic
 - **No Nutra:** pedido confirmado (evento `order.commercial_status_changed` → `confirmed`) entra na fila só se a conversa do pedido tem `ad_ctwa_clid`; a rotina de cada minuto envia fora da transação. Sem `WHATSAPP_ACCESS_TOKEN` ou sem número conectado, fica "Aguardando" com o motivo em Tracking e é enviado quando a conexão existir (até 7 dias, 8 tentativas). **Nunca executado contra a API real** (depende do WhatsApp Cloud API conectado).
 
 ## API de Conversões — envio manual da venda (documentação oficial lida em 2026-12-21)
+
+> Desde 28/12/2026 a venda confirmada vai sozinha por este mesmo caminho (`sendConfirmedSales`, a cada minuto); o botão do pedido só adianta o envio.
 Fontes: marketing-api/conversions-api/ using-the-api, get-started, parameters/server-event, parameters/customer-information-parameters, parameters/custom-data, deduplicate-pixel-and-server-events; reference/ads-pixel.
 - **Evento:** `POST https://graph.facebook.com/{v}/{DATASET_ID}/events?access_token=` com `{"data":[{"event_name":"Purchase","event_time":<epoch s>,"event_id":"nutra-<pedido>","action_source":"chat","user_data":{"ph":["<sha256>"]},"custom_data":{"currency":"BRL","value":259.9,"order_id":"<pedido>"}}]}`. `action_source: chat` = venda por app de mensagens. As páginas lidas não mostram o corpo da resposta de sucesso: o Nutra considera aceito o HTTP 2xx sem `error` (e recusa se vier `events_received: 0`).
 - **Telefone:** só dígitos, com código do país, sem zeros à esquerda, SHA-256 (exemplo da página coberto em `tests/unit/meta-capi.test.ts`).

@@ -637,7 +637,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | “Onde está o dinheiro destas vendas”: cada real vendido pela situação do pedido (mesma conta do Funil; aparece para quem vê relatórios) | ✅ | `salesFunnelReport` |
 | Entregas em bloquinhos, mais vendidos, quem vendeu e o que está em aberto; links só para o que a pessoa pode abrir | ✅ | `components/home/overview.tsx` |
 
-## Mapa de vendas: Brasil em destaque (28/12/2026) — ✅ código e testes · 🟡 falta publicar
+## Mapa de vendas: Brasil em destaque — ✅ publicado em 28/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|

@@ -1,4 +1,5 @@
 {
+  "crons": [{ "path": "/api/pulso", "schedule": "0 10 * * *" }],
   "headers": [
     {
       "source": "/conectar/(.*)",

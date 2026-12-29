@@ -2,16 +2,16 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { supabaseServer } from '@/lib/supabase';
+import { supabaseEmailLinks } from '@/lib/supabase';
 import { publicOrigin } from '@/lib/env';
 import type { ActionState } from '@/lib/actions';
 
-const GENERIC = 'Se houver uma conta com este e-mail, enviamos um link para criar uma nova senha. Abra o link neste mesmo navegador.';
+const GENERIC = 'Se houver uma conta com este e-mail, enviamos um link para criar uma nova senha. Use sempre o e-mail mais recente: cada link vale uma vez só.';
 
 export async function requestReset(_: ActionState, form: FormData): Promise<ActionState> {
   const p = z.string().trim().email().max(254).safeParse(form.get('email'));
   if (!p.success) return { ok: false, message: 'Informe um e-mail válido.' };
-  const sb = await supabaseServer();
+  const sb = supabaseEmailLinks();
   if (!sb) redirect('/aguardando-credenciais');
   const origin = publicOrigin(await headers());
   const { error } = await sb.auth.resetPasswordForEmail(p.data, { redirectTo: `${origin}/nutra/auth/callback?next=/redefinir-senha` });

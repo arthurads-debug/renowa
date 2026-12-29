@@ -559,7 +559,7 @@ Conversas da ZiveChatz deixaram de somar em "Conversas iniciadas" e no Tracking:
 
 Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.config.ts` e o teste.
 
-## Vendas confirmadas vão sozinhas ao Facebook (28/12/2026) — ✅ código e testes · ⏳ não publicado · ⏳ migration `20261228000600_capi_auto_sales` não aplicada em produção · 🟡 falta o código de acesso da Meta
+## Vendas confirmadas vão sozinhas ao Facebook (28/12/2026) — ✅ código e testes · ✅ migration `20261228000600_capi_auto_sales` aplicada em produção (28/12/2026, autorizado) · ✅ publicação autorizada (28/12/2026) · 🟡 falta o código de acesso da Meta
 | Item | Estado | Evidência |
 |---|---|---|
 | Causa: só ia sozinha a venda com clique do anúncio pelo WhatsApp oficial; as conversas da ZiveChatz não trazem o clique (0 de 1.300) e nenhum conjunto de dados estava ligado. Nenhuma venda foi enviada até hoje | ✅ | consulta em produção, só leitura |

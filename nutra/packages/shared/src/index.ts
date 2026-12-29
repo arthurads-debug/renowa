@@ -1,5 +1,6 @@
 export * from './rbac';
 export * from './menu';
+export * from './people';
 export * from './money';
 export * from './time';
 export * from './orders';

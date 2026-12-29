@@ -8,6 +8,8 @@ export const memberWhatsappInput = z.object({
   whatsapp: z.preprocess((v) => (typeof v === 'string' ? (v.replace(/\D/g, '') || undefined) : v),
     z.string().regex(/^(\d{10,11}|\d{12,15})$/, 'WhatsApp com DDD + número').optional()),
 });
+/** Perfil da própria pessoa. O WhatsApp segue a regra de memberWhatsappInput. */
+export const profileInput = z.object({ name: z.string().trim().min(2).max(120), whatsapp: z.unknown() });
 export const pushSubscriptionInput = z.object({
   endpoint: z.string().url().startsWith('https://').max(1000),
   keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),

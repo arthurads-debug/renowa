@@ -204,6 +204,7 @@ const at = (path: string, href: string) => path === href || path.startsWith(`${h
 /** Em qual aba (e subaba) está uma rota; `exact` = é a própria tela do menu, não um detalhe dentro dela. */
 export function mobilePlace(nav: MobileNav, path: string): { tab: MobileTabKey; sub?: MobileSub; item?: MenuItem; exact: boolean } {
   if (path === '/' || path === '/menu') return { tab: path === '/' ? 'inicio' : 'menu', exact: true };
+  if (path === '/perfil') return { tab: 'menu', exact: true };
   let best: { tab: MobileTabKey; sub?: MobileSub; item: MenuItem } | undefined;
   const see = (tab: MobileTabKey, item: MenuItem, sub?: MobileSub) => { if (at(path, item.href) && (!best || item.href.length > best.item.href.length)) best = { tab, sub, item }; };
   for (const t of nav.tabs) for (const s of t.subs) for (const it of s.items) see(t.key, it, s);

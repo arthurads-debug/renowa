@@ -12,6 +12,7 @@ Migrations em `supabase/migrations` (ordem lexicográfica). Timestamps `timestam
 | `organizations` | empresa (tenant); `timezone` padrão `America/Belem` | select: membro ativo · update: `settings.manage` |
 | `operations` | operações/unidades dentro da org | select: membro · insert/update: `settings.manage` |
 | `profiles` | 1:1 com `auth.users` (criado por gatilho) | o próprio ou quem tem `permissions.read` numa org comum |
+| `profile_photos` | foto da pessoa (JPEG até 200 KB); `profiles.photo_version` identifica a atual. Gravação só por `set_my_photo`; nome por `set_my_name` | a própria pessoa ou quem está ativo com ela numa organização real |
 | `memberships` | usuário × org × cargo × status (`active`/`suspended`) | o próprio ou `permissions.read`; escrita `permissions.manage` + gatilho `guard_membership` |
 | `membership_operations` | restringe o membro a operações (vazio = todas) | `permissions.read`/`manage` |
 | `integration_connections` | status por provedor; **sem segredos**; `connected` exige `last_tested_at` (CHECK) | select `integrations.read`; escrita só service_role |

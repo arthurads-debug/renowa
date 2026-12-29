@@ -30,8 +30,9 @@ export function MobileTop({ nav, name, unread, canOrder, canNotify, children }: 
   const { tab, sub, item, exact } = mobilePlace(nav, path);
   const t = nav.tabs.find((x) => x.key === tab)!;
   const home = path === '/' || path === '/vendedor';
-  const covered = home || (exact && item !== undefined); // o título da tela já aparece aqui em cima
-  const back = item && exact ? (tab === 'menu' ? '/menu' : '/') : item?.href ?? (path === '/vendedor/pedido' ? '/pedidos' : '/');
+  const profile = path === '/perfil';
+  const covered = home || (exact && (item !== undefined || profile)); // o título da tela já aparece aqui em cima
+  const back = profile ? '/menu' : item && exact ? (tab === 'menu' ? '/menu' : '/') : item?.href ?? (path === '/vendedor/pedido' ? '/pedidos' : '/');
   const inTab = sub && exact;
   return (
     <div data-covered={covered || undefined} className="contents">
@@ -62,7 +63,7 @@ export function MobileTop({ nav, name, unread, canOrder, canNotify, children }: 
         ) : path === '/menu' ? null : (
           <div className="flex items-center gap-3">
             <Link href={back} className="m-round" aria-label="Voltar"><Icon name="back" className="h-5 w-5" /></Link>
-            {covered && <h1 className="flex-1 text-[22px] font-bold leading-tight tracking-tight text-forest-900">{item!.label}</h1>}
+            {covered && <h1 className="flex-1 text-[22px] font-bold leading-tight tracking-tight text-forest-900">{profile ? 'Meu perfil' : item!.label}</h1>}
           </div>
         )}
       </div>

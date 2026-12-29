@@ -357,9 +357,10 @@ export async function moveDeal(tx: Tx, org: string, raw: unknown): Promise<void>
 }
 
 /** Pessoas ativas da organização (para escolher responsáveis). Sem dados de clientes. */
-export async function listActiveMembers(tx: Tx, org: string): Promise<{ userId: string; name: string; role: string }[]> {
-  const { rows } = await tx.query('select user_id, name, role_key from public.member_directory($1)', [org]);
-  return rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role_key }));
+export async function listActiveMembers(tx: Tx, org: string): Promise<{ userId: string; name: string; role: string; photo: string | null }[]> {
+  const { rows } = await tx.query(`select d.user_id, d.name, d.role_key, case when private.can_see_photo(d.user_id) then p.photo_version end as photo_version from public.member_directory($1) d
+    left join public.profiles p on p.id = d.user_id order by d.name`, [org]);
+  return rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role_key, photo: r.photo_version ?? null }));
 }
 
 /**

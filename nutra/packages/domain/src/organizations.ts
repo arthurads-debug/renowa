@@ -39,15 +39,15 @@ export async function setOperationActive(tx: Tx, orgId: string, operationId: str
   if (r.rowCount === 0) throw new DomainError('not_found', 'Operação não encontrada.');
 }
 
-export interface MemberRow { membershipId: string; userId: string; email: string; fullName: string | null; role: string; status: string; createdAt: Date }
+export interface MemberRow { membershipId: string; userId: string; email: string; fullName: string | null; role: string; status: string; createdAt: Date; photo: string | null }
 
 export async function listMembers(tx: Tx, orgId: string): Promise<MemberRow[]> {
   await requirePermission(tx, orgId, 'permissions.read');
   const { rows } = await tx.query(`
-    select m.id, m.user_id, p.email, p.full_name, m.role_key, m.status, m.created_at
+    select m.id, m.user_id, p.email, p.full_name, case when private.can_see_photo(p.id) then p.photo_version end as photo_version, m.role_key, m.status, m.created_at
       from public.memberships m join public.profiles p on p.id = m.user_id
      where m.organization_id = $1 order by m.status, p.email`, [orgId]);
-  return rows.map((r) => ({ membershipId: r.id, userId: r.user_id, email: r.email, fullName: r.full_name, role: r.role_key, status: r.status, createdAt: r.created_at }));
+  return rows.map((r) => ({ membershipId: r.id, userId: r.user_id, email: r.email, fullName: r.full_name, role: r.role_key, status: r.status, createdAt: r.created_at, photo: r.photo_version }));
 }
 
 export async function addMember(tx: Tx, orgId: string, raw: unknown): Promise<string> {

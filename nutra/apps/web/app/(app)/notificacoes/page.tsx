@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { listNotifications, myPushDevices, myWebhooks, myWhatsapp } from '@nutra/domain';
-import { formatDateTime } from '@nutra/shared';
+import { formatDateTime, formatPhoneBR } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { EmptyState, PageHeader } from '@/components/ui/page-header';
 import { ActionForm } from '@/components/ui/action-form';
@@ -9,7 +9,6 @@ import { addWebhookAction, markReadAction, removeWebhookAction, saveWhatsappActi
 import { PushSetup } from './push-setup';
 import { JourneySimulator } from './journey-simulator';
 
-const fmtPhone = (d: string | null) => { const m = d ? /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d) : null; return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d ?? ''; };
 
 export const metadata = { title: 'Notificações' };
 export const dynamic = 'force-dynamic';
@@ -46,7 +45,7 @@ export default async function Page() {
           </div>
           <ActionForm action={saveWhatsappAction} submit="Salvar WhatsApp" submitClass="btn-secondary" className="flex flex-wrap items-end gap-2">
             <label className="label flex-1">DDD + número
-              <input name="whatsapp" inputMode="tel" defaultValue={fmtPhone(wa)} placeholder="(11) 98765-4321" className="input mt-1" /></label>
+              <input name="whatsapp" inputMode="tel" defaultValue={formatPhoneBR(wa)} placeholder="(11) 98765-4321" className="input mt-1" /></label>
           </ActionForm>
         </div>
       </section>

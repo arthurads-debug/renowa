@@ -11,6 +11,8 @@ let app: ChildProcess; let auth: Server;
 let recover: { body: Record<string, unknown>; redirect: string } | null = null;
 let newPassword: string | null = null;
 
+test.setTimeout(60_000); // a cena 3D do login é lenta com vários navegadores ao mesmo tempo
+
 test.beforeAll(async () => {
   auth = createServer((req, res) => {
     let raw = '';

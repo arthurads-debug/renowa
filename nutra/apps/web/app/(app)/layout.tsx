@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { buildMenu, desktopNav, mobileNav, ROLES, type NavEntry } from '@nutra/shared';
 import { NutraLogo } from '@/components/brand/logo';
+import { Avatar } from '@/components/ui/avatar';
 import { Icon } from '@/components/ui/icons';
 import { SidebarNav } from '@/components/ui/sidebar-nav';
 import { MobileTabs, MobileTop } from '@/components/ui/mobile-nav';
 import { ScrollActive } from '@/components/ui/scroll-active';
 import { ThemeToggle } from '@/components/ui/theme-picker';
-import { importantUnread, myOpenTasks, unreadCount } from '@nutra/domain';
+import { importantUnread, myOpenTasks, myProfile, unreadCount, type MyProfile } from '@nutra/domain';
 import { appContext, asCurrentUser, screenRole, type AppContext } from '@/lib/session';
 import { signOut } from '../login/actions';
 import { deleteDemoAction, switchOrg, switchView } from './actions';
@@ -18,9 +19,8 @@ export const dynamic = 'force-dynamic';
 // a Nina pode consultar o site algumas vezes antes de responder
 export const maxDuration = 60;
 
-function Sidebar({ ctx, nav, unread, view }: { ctx: AppContext; nav: NavEntry[]; unread: number; view: string }) {
+function Sidebar({ ctx, nav, unread, view, me }: { ctx: AppContext; nav: NavEntry[]; unread: number; view: string; me: MyProfile }) {
   const roleText = `${ROLES[ctx.org.role].name}${ctx.org.role === 'owner' && view === 'seller' ? ' · vendo como vendedor' : ''}`;
-  const initials = (ctx.user.email ?? '?').slice(0, 2).toUpperCase();
   return (
     <>
       <div className="px-4 pb-3 pt-5">
@@ -54,9 +54,12 @@ function Sidebar({ ctx, nav, unread, view }: { ctx: AppContext; nav: NavEntry[];
       <div aria-hidden className="h-[70px] shrink-0" />
 
       <div className="border-t border-white/10 p-3">
-        <div className="flex items-center gap-3 rounded-xl px-1.5 py-1">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-lime-200 text-[11px] font-bold text-forest-900">{initials}</span>
-          <p className="min-w-0 flex-1 truncate text-xs text-white/60">{ctx.user.email}</p>
+        <div className="flex items-center gap-1 rounded-xl px-0.5">
+          <Link href="/perfil" title={ctx.user.email} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 transition hover:bg-white/10">
+            <Avatar userId={ctx.user.id} name={me.name} email={ctx.user.email} photo={me.photo} className="h-9 w-9 rounded-[11px] text-[11px]" />
+            <span className="min-w-0"><b className="block truncate text-sm font-semibold leading-tight">{me.name?.split(/\s+/)[0] ?? ctx.user.email}</b>
+              <span className="text-xs text-white/60">{me.name ? 'Ver perfil' : 'Completar perfil'}</span></span>
+          </Link>
           <ThemeToggle />
           <form action={signOut}>
             <button title="Sair" aria-label="Sair" className="grid h-8 w-8 place-items-center rounded-lg text-white/50 transition hover:bg-white/10 hover:text-white"><Icon name="logout" /></button>
@@ -72,7 +75,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const view = await screenRole(ctx);
   const menu = buildMenu(ctx.permissions, view);
   const nav = mobileNav(menu);
-  const name = (await asCurrentUser((tx) => tx.query<{ n: string | null }>('select full_name as n from public.profiles where id = auth.uid()')).then((r) => r.rows[0]?.n?.trim().split(/\s+/)[0]).catch(() => undefined)) || ctx.org.organizationName;
+  const me = await asCurrentUser((tx) => myProfile(tx, ctx.org.organizationId)).catch((): MyProfile => ({ name: null, photo: null, whatsapp: null }));
+  const name = me.name?.split(/\s+/)[0] || ctx.org.organizationName;
   const real = ctx.memberships.find((m) => !m.isDemo);
   const unread = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => unreadCount(tx, ctx.org.organizationId)).catch(() => 0) : 0;
   const alerts = ctx.permissions.has('notifications.read') ? await asCurrentUser((tx) => importantUnread(tx, ctx.org.organizationId)).catch(() => 0) : 0;
@@ -82,7 +86,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {/* no app instalado, a barra de status do aparelho fica sobre esta faixa */}
       <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-[#0F241D] lg:hidden" />
       <aside className="glow glow-soft sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col overflow-hidden text-white lg:flex">
-        <Sidebar ctx={ctx} nav={desktopNav(menu)} unread={unread} view={view} />
+        <Sidebar ctx={ctx} nav={desktopNav(menu)} unread={unread} view={view} me={me} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

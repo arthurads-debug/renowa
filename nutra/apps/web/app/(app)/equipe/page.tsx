@@ -1,13 +1,12 @@
 import { listActiveMembers, teamPerformance, teamWhatsapp } from '@nutra/domain';
-import { ROLES, formatBRL } from '@nutra/shared';
+import { ROLES, formatBRL, formatPhoneBR } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { periodFrom } from '@/lib/period';
 import { PageHeader } from '@/components/ui/page-header';
+import { Avatar } from '@/components/ui/avatar';
 import { ActionForm } from '@/components/ui/action-form';
 import { saveWhatsappAction } from '../notificacoes/actions';
 import { TeamNav } from './nav';
-
-const fmtPhone = (d: string | null | undefined) => { const m = d ? /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d) : null; return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d ?? ''; };
 
 export const metadata = { title: 'Colaboradores' };
 
@@ -29,7 +28,7 @@ export default async function Page() {
         return (
           <li key={m.userId} className="card">
             <div className="flex items-center gap-3">
-              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-lime-200 to-leaf-400 font-bold text-forest-900">{m.name.slice(0, 2).toUpperCase()}</span>
+              <Avatar userId={m.userId} name={m.name} photo={m.photo} className="h-12 w-12 rounded-2xl" />
               <div className="min-w-0"><p className="truncate font-semibold text-forest-900">{m.name}</p><p className="text-xs text-forest-400">{ROLES[m.role as keyof typeof ROLES]?.name ?? m.role}</p></div>
             </div>
             <dl className="mt-4 grid grid-cols-[1fr_1.7fr_1fr] gap-2 text-center">
@@ -41,7 +40,7 @@ export default async function Page() {
               <ActionForm action={saveWhatsappAction} submit="Salvar" submitClass="btn-secondary text-xs" className="mt-3 flex items-end gap-2">
                 <input type="hidden" name="userId" value={m.userId} />
                 <label className="label flex-1 text-xs">WhatsApp
-                  <input name="whatsapp" inputMode="tel" defaultValue={fmtPhone(phones.get(m.userId))} placeholder="(11) 98765-4321" className="input mt-1 py-1.5 text-sm" /></label>
+                  <input name="whatsapp" inputMode="tel" defaultValue={formatPhoneBR(phones.get(m.userId))} placeholder="(11) 98765-4321" className="input mt-1 py-1.5 text-sm" /></label>
               </ActionForm>)}
           </li>);
       })}</ul>

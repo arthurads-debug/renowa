@@ -2,6 +2,7 @@ import { firstPasswordPending, listInvitations, listMembers } from '@nutra/domai
 import { ALL_PERMISSIONS, PERMISSIONS, ROLES, ROLE_KEYS, canAssignRole } from '@nutra/shared';
 import { asCurrentUser, requirePermission } from '@/lib/session';
 import { formatDateTime } from '@nutra/shared';
+import { Avatar } from '@/components/ui/avatar';
 import { AddMember, FirstPasswords, MemberRow, RevokeInvitation } from './forms';
 
 export default async function Page() {
@@ -35,7 +36,8 @@ export default async function Page() {
           <thead><tr><th>Pessoa</th><th>Cargo</th><th>Situação</th><th>Desde</th><th>Ações</th></tr></thead>
           <tbody>{members.map((m) => (
             <tr key={m.membershipId}>
-              <td>{m.fullName ?? '—'}<div className="text-xs text-forest-400">{m.email}</div></td>
+              <td><div className="flex items-center gap-3"><Avatar userId={m.userId} name={m.fullName} email={m.email} photo={m.photo} className="h-9 w-9 rounded-xl text-[11px]" />
+                <div className="min-w-0">{m.fullName ?? '—'}<div className="text-xs text-forest-400">{m.email}</div></div></div></td>
               <td>{ROLES[m.role as keyof typeof ROLES]?.name ?? m.role}</td>
               <td>{m.status === 'active' ? 'Ativo' : 'Suspenso'}</td>
               <td className="whitespace-nowrap text-xs">{formatDateTime(m.createdAt)}</td>

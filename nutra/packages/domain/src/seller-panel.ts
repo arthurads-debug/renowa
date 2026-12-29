@@ -1,6 +1,7 @@
 import type { Tx } from '@nutra/database';
 import { revenueTierInput, sellerTargetsInput, uuid } from '@nutra/validation';
 import { requirePermission } from './access';
+import { attendingNow } from './conversations';
 import { DomainError, guard } from './errors';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -42,13 +43,17 @@ export async function sellerPanel(tx: Tx, org: string): Promise<SellerPanel> {
   await requirePermission(tx, org, 'dashboard.read');
   const { rows } = await guard(tx.query<{ j: RawPanel }>('select public.seller_panel($1) as j', [org]));
   const j = rows[0]!.j;
+  // quem terminou o funil da ZiveChatz e ninguém atendeu também é urgente (a RLS limita às conversas da pessoa)
+  const me = j.urgent ? (await tx.query<{ id: string }>('select auth.uid() as id')).rows[0]!.id : null;
+  const zive = j.urgent ? (await attendingNow(tx, org)).rows.filter((r) => r.stage === 'waiting' && (!r.assigneeId || r.assigneeId === me)) : [];
   return {
     today: j.today, weekStart: j.week_start, monthStart: j.month_start,
     sales: { todayOrders: n(j.sales.today_orders), todayCents: n(j.sales.today_cents), yesterdayCents: n(j.sales.yesterday_cents),
       monthOrders: n(j.sales.month_orders), monthCents: n(j.sales.month_cents), monthReceivedCents: n(j.sales.month_received_cents) },
     targets: (j.targets ?? []).map((t) => ({ period: t.period, metric: t.metric, target: n(t.target), actual: n(t.actual), from: t.from, to: t.to })),
-    urgent: j.urgent ? { count: n(j.urgent.count), items: (j.urgent.items ?? []).map((u) => ({ id: u.id, name: u.name, mine: u.mine === true, since: u.since,
-      preview: u.last_preview ?? null, unread: n(u.unread_count) })) } : null,
+    urgent: j.urgent ? { count: n(j.urgent.count) + zive.length, items: [...(j.urgent.items ?? []).map((u) => ({ id: u.id, name: u.name, mine: u.mine === true, since: u.since,
+      preview: u.last_preview ?? null, unread: n(u.unread_count) })), ...zive.map((r) => ({ id: r.id, name: r.name ?? 'Contato', mine: r.assigneeId === me, since: r.since.toISOString(),
+      preview: r.replied ? 'Escreveu depois do funil' : 'Ainda não escreveu', unread: 0 }))].slice(0, 8) } : null,
     service: j.service ? { mineUnread: n(j.service.mine_unread), mineOpen: n(j.service.mine_open), queue: n(j.service.queue) } : null,
     follow: { unpaid: n(j.follow.unpaid), unpaidCents: n(j.follow.unpaid_cents), drafts: n(j.follow.drafts), incidents: n(j.follow.incidents),
       awaitingShipment: n(j.follow.awaiting_shipment) },

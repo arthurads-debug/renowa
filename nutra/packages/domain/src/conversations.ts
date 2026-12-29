@@ -43,11 +43,9 @@ export interface ConversationRow {
   /** 'zivechatz': veio de lá, só para leitura (enquanto o atendimento não for aberto no Nutra). */ source: string | null;
   /** Depois do funil da ZiveChatz, nas últimas 24 h e ainda sem pedido. */ stage: AttendStage | null;
 }
-/** attending: a atendente já respondeu; waiting: o cliente respondeu ao fim do funil e ninguém atendeu; ended: chegou ao fim e não respondeu. */
-export type AttendStage = 'attending' | 'waiting' | 'ended';
-const STAGE = `case when c.source = 'zivechatz' and c.funnel_ended_at is not null and c.last_message_at > now() - interval '24 hours'
-      and not private.conv_sold(c.organization_id, c.id, c.customer_id, c.funnel_ended_at)
-    then case when c.attended_at is not null then 'attending' when c.last_inbound_at > c.funnel_ended_at then 'waiting' else 'ended' end end`;
+/** attending: a atendente já falou com a pessoa; waiting: terminou o funil e ninguém atendeu, tenha escrito ou não. A regra fica no banco (private.zive_stage). */
+export type AttendStage = 'attending' | 'waiting';
+const STAGE = 'private.zive_stage(c)';
 
 const mapRow = (r: Record<string, unknown>): ConversationRow => ({
   id: r.id as string, contactName: r.contact_name as string | null, waId: r.contact_wa_id as string, customerId: r.customer_id as string | null,
@@ -56,30 +54,31 @@ const mapRow = (r: Record<string, unknown>): ConversationRow => ({
   lastInboundAt: r.last_inbound_at as Date | null, preview: r.last_preview as string | null, source: r.source as string | null, stage: (r.stage as AttendStage | null) ?? null,
 });
 
-export interface AttendingRow { id: string; name: string | null; waId: string; stage: 'attending' | 'waiting'; assigneeName: string | null; /** começo do atendimento, ou fim do funil para quem espera */ since: Date;
-  lastMessageAt: Date; /** a última mensagem é do cliente: ele espera resposta */ clientWaits: boolean }
+export interface AttendingRow { id: string; name: string | null; waId: string; stage: 'attending' | 'waiting'; assigneeId: string | null; assigneeName: string | null; /** começo do atendimento, ou fim do funil para quem espera */ since: Date;
+  lastMessageAt: Date; /** a última mensagem é do cliente: ele espera resposta */ clientWaits: boolean; /** escreveu depois do fim do funil */ replied: boolean }
 export interface AttendEvent { at: Date; kind: 'handoff' | 'attendant'; conversationId: string; who: string; attendant: string | null }
-export interface Attending { rows: AttendingRow[]; attending: number; clientWaits: number; waiting: number; ended: number; events: AttendEvent[] }
-/** Quem está em atendimento agora depois do funil da ZiveChatz. A RLS limita ao que a pessoa vê. */
+export interface Attending { rows: AttendingRow[]; attending: number; clientWaits: number; waiting: number; events: AttendEvent[] }
+/** Quem terminou o funil da ZiveChatz: ainda sem atendimento, ou com a atendente. A RLS limita ao que a pessoa vê. */
 export async function attendingNow(tx: Tx, org: string): Promise<Attending> {
   await requirePermission(tx, org, 'conversations.read');
   const all = (await tx.query(`
-    select c.id, coalesce(nullif(trim(cu.name), ''), nullif(trim(c.contact_name), '')) as name, c.contact_wa_id, c.funnel_ended_at, c.attended_at, c.last_message_at,
-           coalesce(c.last_inbound_at >= c.last_message_at, false) as client_waits, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, ${STAGE} as stage
+    select c.id, coalesce(nullif(trim(cu.name), ''), nullif(trim(c.contact_name), '')) as name, c.contact_wa_id, c.assignee_user_id, c.funnel_ended_at, c.attended_at, c.last_message_at,
+           coalesce(c.last_inbound_at >= c.last_message_at, false) as client_waits, coalesce(c.last_inbound_at > c.funnel_ended_at, false) as replied, coalesce(nullif(trim(p.full_name), ''), p.email) as assignee_name, ${STAGE} as stage
       from public.conversations c left join public.customers cu on cu.id = c.customer_id left join public.profiles p on p.id = c.assignee_user_id
      where c.organization_id = $1 and c.funnel_ended_at is not null and c.last_message_at > now() - interval '24 hours'`, [org])).rows;
-  const rows = all.filter((r) => r.stage === 'attending' || r.stage === 'waiting').map((r): AttendingRow => ({ id: r.id, name: r.name, waId: r.contact_wa_id, stage: r.stage, assigneeName: r.assignee_name,
-    since: r.stage === 'waiting' ? r.funnel_ended_at : r.attended_at, lastMessageAt: r.last_message_at, clientWaits: r.client_waits }));
-  // primeiro quem ainda não foi atendido, depois quem espera resposta (o mais antigo antes), depois as conversas mais recentes
-  const rank = (r: AttendingRow) => (r.stage === 'waiting' ? 0 : r.clientWaits ? 1 : 2);
-  rows.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? b.lastMessageAt.getTime() - a.lastMessageAt.getTime() : a.lastMessageAt.getTime() - b.lastMessageAt.getTime()));
+  const rows = all.filter((r) => r.stage === 'attending' || r.stage === 'waiting').map((r): AttendingRow => ({ id: r.id, name: r.name, waId: r.contact_wa_id, stage: r.stage, assigneeId: r.assignee_user_id, assigneeName: r.assignee_name,
+    since: r.stage === 'waiting' ? r.funnel_ended_at : r.attended_at, lastMessageAt: r.last_message_at, clientWaits: r.client_waits, replied: r.replied }));
+  // sem atendimento: primeiro quem escreveu, depois quem acabou de terminar (ainda dá para atender na hora);
+  // em atendimento: quem espera resposta há mais tempo, depois as conversas mais recentes
+  const rank = (r: AttendingRow) => (r.stage === 'waiting' ? (r.replied ? 0 : 1) : r.clientWaits ? 2 : 3);
+  const key = (r: AttendingRow) => (r.stage === 'waiting' ? -r.since.getTime() : r.clientWaits ? r.lastMessageAt.getTime() : -r.lastMessageAt.getTime());
+  rows.sort((a, b) => rank(a) - rank(b) || key(a) - key(b));
   const day = Date.now() - 86_400_000; const first = (v: string | null) => v?.trim().split(/\s+/)[0] ?? null;
   const events = all.flatMap((r) => [{ at: r.funnel_ended_at as Date, kind: 'handoff' as const }, ...(r.attended_at ? [{ at: r.attended_at as Date, kind: 'attendant' as const }] : [])]
     .map((e) => ({ ...e, conversationId: r.id as string, who: first(r.name) ?? 'Contato', attendant: first(r.assignee_name) })))
     .filter((e) => e.at.getTime() >= day).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 30);
   const count = (f: (r: AttendingRow) => boolean) => rows.filter(f).length;
-  return { rows, attending: count((r) => r.stage === 'attending'), clientWaits: count((r) => r.stage === 'attending' && r.clientWaits), waiting: count((r) => r.stage === 'waiting'),
-    ended: all.filter((r) => r.stage === 'ended').length, events };
+  return { rows, attending: count((r) => r.stage === 'attending'), clientWaits: count((r) => r.stage === 'attending' && r.clientWaits), waiting: count((r) => r.stage === 'waiting'), events };
 }
 
 /** Quantas conversas da ZiveChatz a pessoa vê (a RLS limita às dela). */
@@ -113,7 +112,8 @@ export async function listConversations(tx: Tx, org: string, raw: unknown = {}):
              when 'pending' then c.status = 'pending'
              when 'closed' then c.status = 'closed' and c.source is null
              when 'zivechatz' then c.source = 'zivechatz'
-             when 'attending' then ${STAGE} in ('attending', 'waiting')
+             when 'attending' then ${STAGE} = 'attending'
+             when 'waiting' then ${STAGE} = 'waiting'
              else true end
        and ($3::uuid is null or c.assignee_user_id = $3)
        and ($4::text is null or lower(coalesce(c.contact_name, '')) like $4 or lower(coalesce(cu.name, '')) like $4

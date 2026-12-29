@@ -1,3 +1,4 @@
+import { span } from '@/lib/span';
 import Form from 'next/form';
 import Link from 'next/link';
 import { listActiveMembers, listProducts, sellerDashboard, sellerPanel, type SellerDashboard, type SellerPanel, type SellerTarget, type SellerTier } from '@nutra/domain';
@@ -17,13 +18,6 @@ function greeting() {
 }
 const longDate = () => new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ }).format(new Date());
 
-/** Há quanto tempo o lead espera ("12 min", "3 h", "2 dias"). */
-function waited(iso: string): string {
-  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (m < 60) return `${m} min`;
-  const h = Math.round(m / 60);
-  return h < 48 ? `${h} h` : `${Math.round(h / 24)} dias`;
-}
 const fmt = (metric: string, v: number) => (GOAL_METRICS[metric as GoalMetric]?.money ? formatBRL(v) : v.toLocaleString('pt-BR'));
 const pct = (a: number, b: number) => Math.round((a / Math.max(1, b)) * 100);
 const compact = (cents: number) => {
@@ -272,7 +266,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                 Atendimento urgente
               </p>
               <p className="mt-2 text-6xl font-extrabold tabular-nums leading-none">{u.count}</p>
-              <p className="mt-2 text-sm text-white/60">{u.count === 1 ? 'lead passou' : 'leads passaram'} por todo o funil de automação e {u.count === 1 ? 'espera' : 'esperam'} uma pessoa responder.</p>
+              <p className="mt-2 text-sm text-white/60">{u.count === 1 ? 'lead passou' : 'leads passaram'} por todo o funil e {u.count === 1 ? 'espera' : 'esperam'} atendimento. O tempo conta desde o fim do funil.</p>
+              {u.count > u.items.length && <Link href="/atendimentos?caixa=waiting" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#CFF5A8] px-4 py-2.5 text-sm font-semibold text-[#132B24]">Ver todos os {u.count} <Icon name="arrow" className="h-4 w-4" /></Link>}
             </div>
             <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[.03]">{u.items.map((l) => (
               <li key={l.id}>
@@ -282,7 +277,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
                     <span className="flex items-center gap-2"><span className="truncate font-semibold">{l.name}</span>{!l.mine && <span className="rounded bg-white/10 px-1.5 text-[10px] uppercase tracking-wide text-white/60">fila</span>}</span>
                     {l.preview && <span className="block truncate text-xs text-white/50">{l.preview}</span>}
                   </span>
-                  <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{waited(l.since)}</span><span className="text-white/60">esperando</span></span>
+                  <span className="shrink-0 text-right text-xs"><span className="block font-semibold text-lime-200">{span((Date.now() - Date.parse(l.since)) / 1000)}</span><span className="text-white/60">esperando</span></span>
                 </Link>
               </li>))}
             </ul>

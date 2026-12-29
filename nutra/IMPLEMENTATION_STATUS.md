@@ -607,7 +607,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
 | Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |
 
-## Visão geral no visual novo (28/12/2026) — ✅ código e testes · 🟡 falta publicar
+## Visão geral no visual novo — ✅ publicada em 28/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|

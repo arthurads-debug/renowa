@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Icon } from '@/components/ui/icons';
 import { requirePermission } from '@/lib/session';
 import { integrationHub } from '@/lib/integration-hub';
 import { PageHeader } from '@/components/ui/page-header';
@@ -21,6 +23,13 @@ export default async function Page() {
         <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 sm:text-sm">Prontas</p><p className="mt-1 text-2xl font-bold text-sky-700">{items.filter((i) => i.state === 'ready').length}</p></div>
         <div className="card !p-3 sm:!p-4"><p className="text-xs text-forest-500 sm:text-sm">Pendentes</p><p className={`mt-1 text-2xl font-bold ${todo.some((i) => i.state !== 'ready') ? 'text-amber-600' : 'text-forest-900'}`}>{items.filter((i) => i.state === 'pending' || i.state === 'error').length}</p></div>
       </section>
+
+      {ctx.permissions.has('integrations.manage') && (
+        <Link href="/admin/integracoes/avisos" className="card flex items-center gap-3.5">
+          <span className="fn-tile is-leaf"><Icon name="bell" className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><b className="fn-h block">Avisos no WhatsApp</b><span className="block text-sm text-forest-500">Escolha quem recebe o resumo do dia, as cobranças e os alertas no WhatsApp.</span></span>
+          <Icon name="next" />
+        </Link>)}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {items.map((i) => <IntegrationCard key={i.key} item={i} />)}

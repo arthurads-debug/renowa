@@ -656,3 +656,11 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Situação do contato tirada da conversa (sem mensagem desde a chegada, última mensagem, cliente escreveu) | ✅ · 🟡 mostra que houve mensagem, não que foi cobrança | idem |
 | Sem atendimento e Em atendimento na tela dela, só com as conversas dela | ✅ | `attendingNow(…, of)`, `vendedor/page.tsx` |
 | Gestor vê a tela de cada vendedora em “Ver painel de” | ✅ exige `team.read` | idem |
+
+## Avisos no WhatsApp da equipe (29/12/2026) — ✅ código e testes · ❌ não publicado (aguarda aprovação da tela e dos textos)
+| Item | Situação | Onde |
+|---|---|---|
+| Quem recebe cada aviso, com hora ou espera, e confirmação de que a pessoa concordou | ✅ | `/admin/integracoes/avisos`, `packages/domain/src/wa-alerts.ts` |
+| Resumo do dia, cobranças do dia, pedido chegou e cliente sem atendimento, com as permissões de quem recebe | ✅ testado com Meta de imitação | `apps/web/lib/avisos-core.ts`, `/api/cron/avisos-tick` |
+| Envio real | ❌ falta: nome aprovado pela Meta, cartão, chave, textos aprovados e WhatsApp cadastrado de quem recebe | — |
+| Migration `20261229000200_wa_alerts.sql` | ❌ não aplicada em produção | `supabase/migrations` |

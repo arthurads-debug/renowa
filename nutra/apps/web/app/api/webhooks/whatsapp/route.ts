@@ -1,6 +1,6 @@
 import { after } from 'next/server';
 import { getDb, withService } from '@nutra/database';
-import { attributeInbound, ingestEcho, ingestHistory, ingestInbound, ingestStatus, markWhatsappSync, orgForPhoneNumber, recordReplyId, syncContact } from '@nutra/domain';
+import { alertReceipt, attributeInbound, ingestEcho, ingestHistory, ingestInbound, ingestStatus, markWhatsappSync, orgForPhoneNumber, recordReplyId, syncContact } from '@nutra/domain';
 import { whatsapp } from '@nutra/integrations';
 import { waWebhookSecrets } from '@/lib/wa-config';
 import { drainEvents } from '@/lib/whatsapp';
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
           await attributeInbound(tx, org, m.waId, m.body, m.referral);
         }
       }
-      for (const s of statuses) { const org = await orgOf(s.phoneNumberId); if (org) await ingestStatus(tx, org, s); }
+      for (const s of statuses) { const org = await orgOf(s.phoneNumberId); if (org) await ingestStatus(tx, org, s); else await alertReceipt(tx, s.externalId, s.status, s.error); } // sem empresa: pode ser o número de avisos
       // Coexistência: o que a atendente mandou pelo celular entra como mensagem de saída
       for (const e of coex.echoes) { const org = await orgOf(e.phoneNumberId); if (org) await ingestEcho(tx, org, e.phoneNumberId, e); }
       // Histórico antigo: só registra (sem automação, sem atribuição de campanha); chunks podem vir fora de ordem

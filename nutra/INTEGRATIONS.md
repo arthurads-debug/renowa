@@ -289,3 +289,9 @@ Documentação oficial lida em 08/12/2026: doc.focusnfe.com.br — `llms.txt`, `
 - **Limites:** mensagem sem ID (a chave é hora em ms + lado + ordem); mídia só como texto (visto com dados reais: "🎙️ Áudio", "🎙️ 0:12", "📷 Foto", "🎥 Vídeo", "🖼️ Figurinha", "📞 Ligação de voz"), mostrado como vem; sem anúncio de origem. O aviso n8n por conexão (`message.upsert`, só recebidas) traz o campo `raw` e pode ter a origem do anúncio: ainda não visto com mensagem real.
 - **Robô ou pessoa:** a mensagem não traz autor. Com dados reais (28/12/2026), o funil termina em "Posso agendar a sua entrega?" (602 conversas) e os 25 pedidos seguiram a ordem fim do funil → mensagem da atendente → venda. Áudio do robô chega como "🎙️ Áudio"; o gravado na hora costuma vir com duração ("🎙️ 0:12").
 - **No Nutra:** `packages/integrations/src/zivechatz.ts`, `apps/web/lib/zive-core.ts`, `/api/oauth/zivechatz`, `/api/cron/zive-tick` (a cada minuto). Conversas com `source = 'zivechatz'` e `status = 'closed'`: fora das filas, avisos, funis e automações.
+
+## Avisos no WhatsApp da equipe (29/12/2026)
+- **Número:** conta de mensagens própria "Renowa Nutra", separada dos números de atendimento (`private.wa_alert_conn`; chave e PIN no Vault).
+- **Textos:** `packages/shared/src/wa-alerts.ts`, categoria UTILITY, pt_BR. Mudou o texto, muda o nome do modelo (`_v2`): a Meta aprova cada versão. Só sai o que está APPROVED.
+- **Rotina:** `/api/cron/avisos-tick` a cada minuto. Cada aviso tem chave única por pessoa, então sai uma vez só. Recusa passageira tenta de novo; sem resposta da Meta não repete, para não duplicar.
+- **Recibos:** o webhook `/api/webhooks/whatsapp` atualiza entregue, lido ou recusado.

@@ -3,7 +3,7 @@ import { geocodeAddresses, geocodePending } from './geo-core';
 import { syncAfterpay } from './afterpay-core';
 import { syncLog123 } from './log123-core';
 import { processNfe } from './focus-core';
-import { getDb, withService, withUser } from '@nutra/database';
+import { getDb, withService, withUser, type Tx } from '@nutra/database';
 import { dailyPulseCheck, integrationFailed, revenueTiersCheck, sendBegin, sendFinish, stopConversationFunnel, trackingWatch } from '@nutra/domain';
 import { drainOnce } from '@nutra/events/outbox';
 import { automationConsumer, flows, funnelConsumer, runFunnels } from '@nutra/automation-engine';
@@ -121,6 +121,8 @@ export async function drainEvents(rounds = 4): Promise<{ published: number; fail
 }
 
 export const serviceRun: Runner = (fn) => withService(getDb(), fn);
+/** Como a própria pessoa: valem as permissões e a RLS dela. */
+export const userRun = <T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> => withUser(getDb(), userId, fn);
 
 /** Dependências do motor de fluxos (o simulador usa outras, de teste). */
 export const flowDeps = (): flows.FlowDeps => ({

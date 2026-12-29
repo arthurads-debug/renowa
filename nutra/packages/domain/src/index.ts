@@ -36,3 +36,4 @@ export * from './log123';
 export * from './profit';
 export * from './zive';
 export * from './sales-funnel';
+export * from './wa-alerts';

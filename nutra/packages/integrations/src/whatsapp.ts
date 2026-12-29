@@ -387,3 +387,19 @@ export function parseCoexistence(payload: unknown): WaCoexistence {
   }
   return out;
 }
+
+// =====================================================================
+// Avisos da equipe (número próprio da empresa)
+// - Situação: GET /{phone-number-id}?fields=display_phone_number,verified_name,status,name_status
+// - Criar modelo: POST /{waba-id}/message_templates {name, language, category:'UTILITY', components:[{type:'BODY', text, example:{body_text:[[…]]}}]}
+// =====================================================================
+export interface WaPhoneInfo { display: string | null; name: string | null; status: string | null; nameStatus: string | null }
+export async function waPhoneInfo(cfg: WaConfig, phoneId: string, f?: typeof fetch): Promise<WaPhoneInfo> {
+  const r = await waFetch(cfg, `${phoneId}?fields=display_phone_number,verified_name,status,name_status`, {}, f);
+  return { display: str(r.display_phone_number), name: str(r.verified_name), status: str(r.status), nameStatus: str(r.name_status) };
+}
+export async function waCreateTemplate(cfg: WaConfig, wabaId: string, t: { name: string; language: string; text: string; sample: string[] }, f?: typeof fetch): Promise<string> {
+  const r = await waFetch(cfg, `${wabaId}/message_templates`, { method: 'POST', body: JSON.stringify({ name: t.name, language: t.language, category: 'UTILITY',
+    components: [{ type: 'BODY', text: t.text, example: { body_text: [t.sample] } }] }) }, f);
+  return str(r.status) ?? 'PENDING';
+}

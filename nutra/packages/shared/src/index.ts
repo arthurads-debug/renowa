@@ -11,3 +11,4 @@ export * from './conversations';
 export * from './marketing';
 export * from './notifications';
 export * from './sales-funnel';
+export * from './wa-alerts';

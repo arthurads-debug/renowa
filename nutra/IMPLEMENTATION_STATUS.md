@@ -607,7 +607,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
 | Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |
 
-## Fluxo ao vivo refeito e espera de quem termina o funil (28/12/2026) — ✅ código e testes · 🟡 não publicado (aguarda autorização)
+## Fluxo ao vivo refeito e espera de quem termina o funil (28/12/2026) — ✅ publicado em 28/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|
@@ -617,10 +617,9 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Saíram do fluxo: tarefas, clientes novos, negociação, ganhos e rascunhos (sem uso na operação) | ✅ | idem |
 | Velocidade do dia: atendidos, espera típica (mediana) e atendidos em até 1 minuto | ✅ | `flow_snapshot.speed` |
 | Quem espera aparece também no "Atendimento urgente" do painel da vendedora e na caixa "Sem atendimento" | ✅ | `packages/domain/src/seller-panel.ts`, `/atendimentos?caixa=waiting` |
-| Migration `20261228000700` em produção | 🟡 aplicar junto com a publicação; sem ela Tempo real, Atendimentos e Meu painel dão erro | — |
+| Migration `20261228000700` em produção | ✅ aplicada em 28/12/2026 antes das telas; conferida com os totais reais (70 esperando, 122 em atendimento) | — |
 | A ZiveChatz é lida de minuto em minuto: a espera pode aparecer com até cerca de 1 min de atraso | 🟡 limite conhecido | — |
 | Depois de 24 h sem mensagem a pessoa sai da lista, mesmo sem atendimento | 🟡 regra atual | `private.zive_stage` |
-
 
 ## Visão geral no visual novo — ✅ publicada em 28/12/2026
 

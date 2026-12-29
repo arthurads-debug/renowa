@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
         {/* Formulário */}
         <section className="relative flex flex-col items-center justify-center gap-4 p-6 pb-14 sm:p-10">
-          {erro === 'link' && <p role="alert" className="w-full max-w-[420px] rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-200">O link expirou ou já foi usado. Peça um novo em “Esqueci minha senha” (e abra-o neste mesmo navegador).</p>}
+          {erro === 'link' && <p role="alert" className="w-full max-w-[420px] rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-200">O link expirou ou já foi usado. Peça um novo em “Esqueci minha senha” e abra o e-mail mais recente.</p>}
           <AuthForms />
         </section>
       </div>

@@ -2,7 +2,7 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { supabaseServer } from '@/lib/supabase';
+import { supabaseEmailLinks, supabaseServer } from '@/lib/supabase';
 import type { ActionState } from '@/lib/actions';
 import { publicOrigin } from '@/lib/env';
 
@@ -22,7 +22,7 @@ export async function signUp(_: ActionState, form: FormData): Promise<ActionStat
   const p = creds.extend({ fullName: z.string().trim().min(2).max(120) })
     .safeParse({ email: form.get('email'), password: form.get('password'), fullName: form.get('fullName') });
   if (!p.success) return { ok: false, message: p.error.issues.map((i) => i.message).join('; ') };
-  const sb = await supabaseServer();
+  const sb = supabaseEmailLinks();
   if (!sb) redirect('/aguardando-credenciais');
   const { error } = await sb.auth.signUp({ email: p.data.email, password: p.data.password, options: {
     data: { full_name: p.data.fullName },

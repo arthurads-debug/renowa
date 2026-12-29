@@ -593,7 +593,7 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | A ZiveChatz não diz se quem escreveu foi robô ou pessoa: a regra usa o texto do funil; se ele mudar lá, precisa mudar aqui | 🟡 limite conhecido | `INTEGRATIONS.md` |
 | Atraso de até cerca de 1 min (leitura por minuto) | 🟡 limite conhecido | — |
 
-## Computador no estilo do celular e Funil de vendas (28/12/2026) — ✅ código e testes · 🟡 não publicado (aguarda autorização)
+## Computador no estilo do celular e Funil de vendas (28/12/2026) — ✅ código e testes · ✅ publicação autorizada em 28/12/2026
 
 | Item | Situação | Onde |
 |---|---|---|
@@ -603,5 +603,6 @@ Ao atualizar para o Next 16, apagar o arquivo da correção, a regra em `next.co
 | Cargo Marketing vê os totais sem abrir a lista de pedidos; vendedor não acessa | ✅ | `20261228000500_sales_funnel.sql` (só cria uma função de leitura) |
 | Cartões sem borda, pílulas e item ativo em verde-lima em todas as telas do computador; Nina no pé da barra lateral | ✅ | `globals.css`, `layout.tsx`, `claudia.tsx` |
 | Celular: Funil em Resultados; a aba "Funil" de Vendas passou a se chamar CRM | ✅ | `packages/shared/src/menu.ts` |
-| Migration `20261228000500` em produção | 🟡 falta aplicar junto com a publicação; sem ela o Início e o Funil dão erro | — |
+| Migration `20261228000500` em produção | ✅ aplicada em 28/12/2026 antes das telas; conferida com os dados reais (28 pedidos de dezembro, soma das situações igual ao total; sem acesso anônimo) | — |
+| Os dados de anúncio começam em 15/12/2026: até haver dois períodos completos, a comparação das etapas de anúncio fica limitada | 🟡 limite dos dados | — |
 | Etapas de anúncio contam só os anúncios; pedidos contam todas as origens | 🟡 limite conhecido, avisado na tela | — |

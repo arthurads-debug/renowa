@@ -5,18 +5,39 @@ import { googleAuth } from "./connections.js";
 
 // Versão da API: o Google desliga cada versão cerca de 1 ano depois do lançamento.
 // Sem GOOGLE_ADS_API_VERSION, descobre a mais nova ativa (a que responde 401 sem login; desligada responde 404).
-let verCache = { v: null, at: 0 };
+// Uma versão ainda não lançada também pode responder 401 e só dar 404 com login: call() a descarta e desce uma.
+const NEWEST = 32, OLDEST = 22;
+let verCache = { n: null, at: 0 };
+const notReleased = new Map(); // versão → até quando ignorar
 async function VER() {
   if (process.env.GOOGLE_ADS_API_VERSION) return process.env.GOOGLE_ADS_API_VERSION;
-  if (verCache.v && Date.now() - verCache.at < 6 * 3600_000) return verCache.v;
-  for (let n = 32; n >= 22; n--) {
+  if (verCache.n && Date.now() - verCache.at < 6 * 3600_000) return `v${verCache.n}`;
+  for (let n = NEWEST; n >= OLDEST; n--) {
+    if (notReleased.get(n) > Date.now()) continue;
     try {
       const r = await fetch(`https://googleads.googleapis.com/v${n}/customers:listAccessibleCustomers`, { signal: AbortSignal.timeout(4000) });
-      if (r.status !== 404) { verCache = { v: `v${n}`, at: Date.now() }; return verCache.v; }
+      if (r.status !== 404) { verCache = { n, at: Date.now() }; return `v${n}`; }
     } catch { /* tenta a próxima */ }
   }
-  verCache = { v: "v26", at: Date.now() };
-  return verCache.v;
+  verCache = { n: 26, at: Date.now() };
+  return "v26";
+}
+
+// Chama a API na versão ativa; se o Google disser que o método não existe nela, tenta a anterior
+async function call(path, init) {
+  for (;;) {
+    const v = await VER();
+    const res = await fetch(`https://googleads.googleapis.com/${v}/${path}`, init);
+    if (res.ok) return res.json();
+    const text = await res.text();
+    const n = Number(v.slice(1));
+    if (res.status === 404 && /method not found/i.test(text) && !process.env.GOOGLE_ADS_API_VERSION && n > OLDEST) {
+      notReleased.set(n, Date.now() + 24 * 3600_000);
+      if (verCache.n === n) verCache = { n: null, at: 0 };
+      continue;
+    }
+    throw new Error(`Google Ads API (${res.status}): ${text}`);
+  }
 }
 
 const tokens = new Map(); // refresh token → access token
@@ -49,13 +70,10 @@ async function headers(g, loginCustomerId) {
 
 async function search(g, customerId, query, loginCustomerId) {
   const h = await headers(g, loginCustomerId);
-  const url = `https://googleads.googleapis.com/${await VER()}/customers/${digits(customerId)}/googleAds:search`;
   const out = [];
   let pageToken;
   do {
-    const res = await fetch(url, { method: "POST", headers: h, body: JSON.stringify({ query, pageToken }) });
-    if (!res.ok) throw new Error(`Google Ads API (${res.status}): ${await res.text()}`);
-    const data = await res.json();
+    const data = await call(`customers/${digits(customerId)}/googleAds:search`, { method: "POST", headers: h, body: JSON.stringify({ query, pageToken }) });
     out.push(...(data.results || []));
     pageToken = data.nextPageToken;
   } while (pageToken);
@@ -66,9 +84,7 @@ async function search(g, customerId, query, loginCustomerId) {
 // Cada conta volta com o loginCustomerId certo (o gerente por onde ela é acessada), sem ninguém digitar ID.
 export async function listGoogleAccounts(ref) {
   const g = await googleAuth(ref);
-  const res = await fetch(`https://googleads.googleapis.com/${await VER()}/customers:listAccessibleCustomers`, { headers: await headers(g) });
-  if (!res.ok) throw new Error(`Google Ads API (${res.status}): ${await res.text()}`);
-  const ids = ((await res.json()).resourceNames || []).map((r) => r.split("/")[1]);
+  const ids = ((await call("customers:listAccessibleCustomers", { headers: await headers(g) })).resourceNames || []).map((r) => r.split("/")[1]);
   const found = new Map();
   const errors = [];
   await Promise.all(ids.slice(0, 50).map(async (id) => {
